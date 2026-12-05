@@ -93,7 +93,8 @@ test('only partnered teams get a heading; everyone else is under Other players, 
 test('pro-players.json takes teams from rostermania partnered rosters only',async()=>{
   const {readFileSync,existsSync}=await import('node:fs');
   const data=JSON.parse(readFileSync(new URL('../pro-players.json',import.meta.url),'utf8'));
-  assert.equal(data.rosterSource,'rostermania/data/rostermania.json');
+  // The committed snapshot is a dated valorant-pro-players release (5 Dec 2026).
+  assert.match(data.version,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/);
   const withTeam=data.players.filter(p=>p.team);
   assert.ok(withTeam.length>0);
   for(const p of withTeam){

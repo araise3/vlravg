@@ -1,15 +1,59 @@
 # Pro player library
 
-`pro-players.json` is the static search index used by the landing page. It is
-built from two sibling repositories:
+`pro-players.json` is the static search index used by the landing page.
+
+## Own repository (5 Dec 2026)
+
+On request, the list moved to its own public repository,
+[araise3/valorant-pro-players](https://github.com/araise3/valorant-pro-players)
+(local checkout `../valorant-pro-players`), so others can contribute and
+download it. Its source is `players.json` there: the same player records as
+before, sorted by handle. Contributions come as pull requests, checked by its
+Check workflow (valid PUUIDs, no PUUID or handle listed twice, consistent
+teams, canonical formatting; the run summary lists the player changes), or as
+issue forms (add a player or account, fix a player, remove an account; an owner
+asking to remove their own account needs no proof). Every change to
+`players.json` on its `main` publishes a dated release (`v2026.12.05`, then
+`v2026.12.05.2` the same day) with `pro-players.json` (the records plus
+`version`, `playerCount`, `accountCount`, `partnerPlayerCount`),
+`pro-players.csv` (one row per account) and a list of the changes. The first
+release, `v2026.12.05`, is this repository's list as of 30 Nov 2026 (416
+players, 422 accounts). Data is CC BY 4.0, scripts MIT.
+
+How vlravg uses it:
+
+- `npm run build` writes `dist/pro-players.json` from the newest release
+  (`resolveProPlayers` in `scripts/pro-players-source.mjs`, called from
+  `vite.config.mjs`). If the download fails or the file does not look like a
+  library (no players array, fewer than 100 players, a player without a valid
+  PUUID), it warns and serves the committed snapshot instead.
+  `PRO_PLAYERS_SOURCE=snapshot` skips the download.
+- The committed `pro-players.json` is that snapshot. The dev server, the tests
+  and `.github/scripts/refresh-rr-history.mjs` read it. Refresh it with
+  `node scripts/pro-players-source.mjs`.
+- A new release reaches the site at its next build; nothing triggers a deploy
+  when the list changes.
+- The rostermania team sync below now rewrites the sibling's `players.json`
+  (validated and formatted with that repository's own `scripts/lib.mjs`);
+  commit it there to publish. The rostermania expectation counts are printed by
+  the run and no longer stored in the file; the counts recorded below are
+  history. The first sync after the move (rostermania updated 5 Dec 2026)
+  dropped bud from BLG, put Lysoar on WBG, and counted 396 expected players
+  (159 partnered), 269 listed, 127 missing.
+
+## Building and history
+
+The records were built from two sibling repositories; since 5 Dec 2026 the
+sync reads and writes `../valorant-pro-players/players.json`:
 
 ```bash
-node scripts/build-pro-player-library.mjs [vct-2026-data-analysis] [rostermania]
+node scripts/build-pro-player-library.mjs [valorant-pro-players] [rostermania]
 ```
 
-- **Accounts** (handles, PUUIDs, countries) come from `vct-2026-data-analysis`
+- **Accounts** (handles, PUUIDs, countries) came from `vct-2026-data-analysis`
   (`src/lib/trackerLinks.json`). That folder no longer exists there (22 Nov 2026),
-  so the script falls back to the current `pro-players.json` as its account base.
+  so the script used the current `pro-players.json` as its account base; now it
+  is the new repository's `players.json`.
 - **Teams** come from `rostermania` (`data/rostermania.json`, the VCT 2027
   off-season tracker; on request, 22 Nov 2026). A pro gets a team, team code and
   region only when they are on a **partnered** team's current roster there
@@ -106,6 +150,14 @@ node scripts/build-pro-player-library.mjs [vct-2026-data-analysis] [rostermania]
   Rostermania's tracker.gg links need no change there: its daily cron
   (06:00 UTC) reads the deployed `pro-players.json` and links rows by folded
   name, so Zayce and Ryan get links on the first sync after this deploys.
+- **Boaster, yay, zekken alt and tkzin (30 Nov 2026).** On request, added
+  Boaster (`BossBoi#1010`, EU, GB, matched to Gentle Mates `M8` in
+  rostermania), yay (`yay#661`, NA, US, listed under "Other players"),
+  zekken's alt (`NJ SUPERSOLDIER#5193`, NA, appended to `zekken` on `NRG`), and
+  tkzin (`LOUD t k#7777`, NA, BR, matched to `LOUD` in rostermania). PUUIDs
+  from `/api/account`. Rebuild against rostermania: 416 players / 422
+  accounts, 119 on partnered rosters; 403 expected (160 partnered), 273 listed,
+  130 missing.
 - Partner team logos are rostermania's team icons, shrunk to 48px in
   `assets/teams/<code>.png`.
 

@@ -4,11 +4,19 @@ import { loadProPlayers, mergeTrackedPlayers, proPlayersFromLibrary } from '../.
 
 test('the committed pro library supplies every resolved account to the refresh queue', async () => {
   const players = await loadProPlayers();
-  assert.equal(players.length, 418);
+  assert.equal(players.length, 422);
   assert.equal(new Set(players.map(player => player.puuid)).size, players.length);
   assert.ok(players.every(player => player.platform === 'pc'));
   assert.ok(players.some(player => player.pro_handle === 'zekken'
     && player.puuid === '57bf3aff-d0e2-5ef3-a446-1fcfe199853d'));
+  assert.ok(players.some(player => player.pro_handle === 'zekken'
+    && player.puuid === '452b1f8c-3913-5fa3-85a0-7ab0744b082f'));
+  assert.ok(players.some(player => player.pro_handle === 'Boaster'
+    && player.puuid === 'c3133fa9-e9a2-578c-a193-b2d3f5aa94c7'));
+  assert.ok(players.some(player => player.pro_handle === 'yay'
+    && player.puuid === 'f92dd35a-65f3-51fe-9eeb-37585f351587'));
+  assert.ok(players.some(player => player.pro_handle === 'tkzin'
+    && player.puuid === '4e43fa24-834d-590f-b6e0-aa7244bf9fc7'));
   assert.ok(players.some(player => player.pro_handle === 'aspas'
     && player.puuid === '56e7a83e-b9c0-59c9-8485-0254134dbacf'));
 });
@@ -41,14 +49,13 @@ test('stored tracking state wins when a pro is already enrolled', () => {
   }]);
 });
 
-test('the committed pro library counts non-partnered roster players as expected without giving them teams', async () => {
+test('the committed pro library lists non-partnered roster players without giving them teams', async () => {
   const { readFile } = await import('node:fs/promises');
   const library = JSON.parse(await readFile(new URL('../pro-players.json', import.meta.url), 'utf8'));
-  assert.equal(library.expectedPlayerCount, 391);
-  assert.equal(library.expectedPartnerPlayerCount, 154);
-  assert.equal(library.expectedListedCount + library.expectedMissingCount, library.expectedPlayerCount);
-  assert.ok(library.expectedPlayerCount > library.expectedPartnerPlayerCount);
-  assert.ok(library.expectedListedCount > library.partnerPlayerCount, 'non-partnered roster players count as listed');
+  // Since 5 Dec 2026 the snapshot is a valorant-pro-players release; the
+  // rostermania expectation counts are printed by the sync, not stored.
+  assert.equal(library.playerCount, library.players.length);
+  assert.ok(library.partnerPlayerCount < library.playerCount, 'non-partnered roster players are listed too');
   // kolosha is on NAVI, a non-partnered rostermania roster: expected, but still teamless.
   const kolosha = library.players.find(player => player.handle === 'kolosha');
   assert.equal(kolosha.team, null);

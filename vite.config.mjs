@@ -3,19 +3,24 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import {resolveProPlayers} from './scripts/pro-players-source.mjs';
 
 // Files Cloudflare Pages serves as-is next to the built app. `assets/` keeps
 // its URL (/assets/...), so Vite's own output goes to /_app instead.
-const STATIC_FILES=['assets','legacy','_redirects','favicon.svg','pro-players.json','showcase.html','riot-probe.html'];
+const STATIC_FILES=['assets','legacy','_redirects','favicon.svg','showcase.html','riot-probe.html'];
 
 function copyStaticFiles(){
   return{
     name:'vlravg-copy-static',
     apply:'build',
-    closeBundle(){
+    async closeBundle(){
       for(const file of STATIC_FILES){
         if(fs.existsSync(file))fs.cpSync(file,path.join('dist',file),{recursive:true});
       }
+      // The pro library is the newest valorant-pro-players release, or the
+      // committed snapshot when that cannot be fetched.
+      const pros=await resolveProPlayers();
+      fs.writeFileSync(path.join('dist','pro-players.json'),pros.text);
     },
   };
 }

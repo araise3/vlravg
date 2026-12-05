@@ -1,15 +1,8 @@
 {
-  "source": "vct-2026-data-analysis/src/lib/trackerLinks.json",
-  "rosterSource": "rostermania/data/rostermania.json",
-  "rosterUpdatedAt": "2026-11-24T16:10:53.000Z",
-  "playerCount": 413,
-  "accountCount": 418,
-  "resolvedPuuidCount": 418,
-  "partnerPlayerCount": 114,
-  "expectedPlayerCount": 391,
-  "expectedPartnerPlayerCount": 154,
-  "expectedListedCount": 266,
-  "expectedMissingCount": 125,
+  "version": "v2026.12.05.2",
+  "playerCount": 416,
+  "accountCount": 422,
+  "partnerPlayerCount": 119,
   "players": [
     {
       "handle": "77even",
@@ -195,11 +188,11 @@
     },
     {
       "handle": "ara",
-      "team": null,
-      "teamCode": null,
-      "region": "EMEA",
+      "team": "FULL SENSE",
+      "teamCode": "FS",
+      "region": "Pacific",
       "baseRegion": "EMEA",
-      "countryCode": "ro",
+      "countryCode": "RO",
       "accounts": [
         {
           "puuid": "f57c3ac7-a0f4-5e41-9489-c17cd6870b4e"
@@ -545,6 +538,19 @@
       ]
     },
     {
+      "handle": "Boaster",
+      "team": "Gentle Mates",
+      "teamCode": "M8",
+      "region": "EMEA",
+      "baseRegion": "EMEA",
+      "countryCode": "GB",
+      "accounts": [
+        {
+          "puuid": "c3133fa9-e9a2-578c-a193-b2d3f5aa94c7"
+        }
+      ]
+    },
+    {
       "handle": "Boni",
       "team": null,
       "teamCode": null,
@@ -624,8 +630,8 @@
     },
     {
       "handle": "bud",
-      "team": "Bilibili Gaming",
-      "teamCode": "BLG",
+      "team": null,
+      "teamCode": null,
       "region": "China",
       "baseRegion": "China",
       "countryCode": "CN",
@@ -857,12 +863,12 @@
       ]
     },
     {
-      "handle": "comeback",
-      "team": null,
-      "teamCode": null,
+      "handle": "ComeBack",
+      "team": "BBL Esports",
+      "teamCode": "BBL",
       "region": "EMEA",
       "baseRegion": "EMEA",
-      "countryCode": "tr",
+      "countryCode": "TR",
       "accounts": [
         {
           "puuid": "3ffabd3e-e63c-5ec2-a6ab-2faa00038669"
@@ -2823,12 +2829,12 @@
       ]
     },
     {
-      "handle": "lysoar",
-      "team": null,
-      "teamCode": null,
+      "handle": "Lysoar",
+      "team": "Weibo Gaming",
+      "teamCode": "WBG",
       "region": "China",
       "baseRegion": "China",
-      "countryCode": "cn",
+      "countryCode": "CN",
       "accounts": [
         {
           "puuid": "27fd9338-d96f-5f62-b7a3-b4246768fb17"
@@ -4174,12 +4180,12 @@
       ]
     },
     {
-      "handle": "shyy",
-      "team": null,
-      "teamCode": null,
+      "handle": "Shyy",
+      "team": "KRÜ Esports",
+      "teamCode": "KRU",
       "region": "Americas",
       "baseRegion": "Americas",
-      "countryCode": "cl",
+      "countryCode": "CL",
       "accounts": [
         {
           "puuid": "8668ac79-7cf6-5e35-910c-c0121e9897e3"
@@ -4694,6 +4700,19 @@
       ]
     },
     {
+      "handle": "tkzin",
+      "team": "LOUD",
+      "teamCode": "LOUD",
+      "region": "Americas",
+      "baseRegion": "Americas",
+      "countryCode": "BR",
+      "accounts": [
+        {
+          "puuid": "4e43fa24-834d-590f-b6e0-aa7244bf9fc7"
+        }
+      ]
+    },
+    {
       "handle": "tok1o",
       "team": null,
       "teamCode": null,
@@ -5162,6 +5181,19 @@
       ]
     },
     {
+      "handle": "yay",
+      "team": null,
+      "teamCode": null,
+      "region": "Americas",
+      "baseRegion": "Americas",
+      "countryCode": "US",
+      "accounts": [
+        {
+          "puuid": "f92dd35a-65f3-51fe-9eeb-37585f351587"
+        }
+      ]
+    },
+    {
       "handle": "yetujey",
       "team": "FUT Esports",
       "teamCode": "FUT",
@@ -5314,6 +5346,9 @@
       "accounts": [
         {
           "puuid": "57bf3aff-d0e2-5ef3-a446-1fcfe199853d"
+        },
+        {
+          "puuid": "452b1f8c-3913-5fa3-85a0-7ab0744b082f"
         }
       ]
     },
