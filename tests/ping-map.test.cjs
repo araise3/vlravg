@@ -3,8 +3,12 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const d3=require('../assets/ping-map/d3.min.js');
 const root=path.join(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'assets/ping-map/map.js'),'utf8');
-const model=vm.runInNewContext(source.slice(source.indexOf('const BERLIN_REFERENCE='),source.indexOf('let selectedServer='))+
-  '\n({estimatePing,pingSurface,buildPingContours,routingModels,serverBaseline,PING_SERVERS,PING_RING_THRESHOLDS,TBILISI_PINGS,PING_COUNTRIES})',{d3});
+// data.js is the committed snapshot of araise3/valorant-ping-map-data.
+const context=vm.createContext({d3});
+vm.runInContext(fs.readFileSync(path.join(root,'assets/ping-map/data.js'),'utf8'),context);
+const reading=city=>context.PING_MAP_DATA.observations.find(o=>o.city===city);
+const model=vm.runInContext(source.slice(source.indexOf('const PING_DATA='),source.indexOf('let selectedServer='))+
+  '\n({estimatePing,pingSurface,buildPingContours,routingModels,serverBaseline,PING_SERVERS,PING_RING_THRESHOLDS,PING_COUNTRIES})',context);
 
 test('ping contours use consecutive 10 ms thresholds',()=>{
   const bands=Array.from(model.PING_RING_THRESHOLDS);
@@ -18,7 +22,7 @@ test('country selection preserves exact Berlin and Tbilisi observations for ever
     for(const server of model.PING_SERVERS){
       const ping=model.estimatePing(reference.coords,server);
       assert.equal(ping.observed,true);assert.equal(ping.reference,city);
-      assert.equal(ping.ms,city==='Berlin'?server.berlinMs:model.TBILISI_PINGS[server.id]);
+      assert.equal(ping.ms,reading(city).pings[server.id]);
     }
   }
 });

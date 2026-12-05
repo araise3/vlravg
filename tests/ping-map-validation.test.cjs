@@ -1,15 +1,18 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadModel,validate,summarize}=require('../scripts/validate-ping-map.cjs');
+// Counts follow the committed readings snapshot (assets/ping-map/data.js).
+const cities=[...new Set([...loadModel().routingModels.values()][0].samples.map(s=>s.name))];
+const servers=loadModel().PING_SERVERS.length;
 
 test('validation holds out each complete origin and scores every server',()=>{
   const result=validate();
-  assert.equal(result.origins,7);assert.equal(result.comparisons,56);
-  assert.equal(result.rows.length,224);
+  assert.equal(result.origins,cities.length);assert.equal(result.comparisons,cities.length*servers);
+  assert.equal(result.rows.length,cities.length*servers*4);
   for(const method of result.methods){
     const rows=result.rows.filter(r=>r.method===method.name);
-    assert.equal(new Set(rows.map(r=>r.city+'/'+r.server)).size,56);
+    assert.equal(new Set(rows.map(r=>r.city+'/'+r.server)).size,cities.length*servers);
     for(const row of rows){
-      assert.equal(row.trainingCities.length,6);
+      assert.equal(row.trainingCities.length,cities.length-1);
       assert.ok(!row.trainingCities.includes(row.city));
       assert.ok(Number.isFinite(row.predicted));
     }
@@ -18,7 +21,7 @@ test('validation holds out each complete origin and scores every server',()=>{
 
 test('hidden readings cannot affect their own predictions or fitted baseline',()=>{
   const model=loadModel(),before=validate(model);
-  for(const city of ['Berlin','Tbilisi','Helsinki','Luton','Jerez','Gothenburg','Saint Petersburg']){
+  for(const city of cities){
     const changed=loadModel();
     for(const routing of changed.routingModels.values()){
       routing.samples.find(s=>s.name===city).ms+=1000;

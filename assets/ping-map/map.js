@@ -1,30 +1,15 @@
 'use strict';
 (()=>{
-// Observations supplied by the user from the VALORANT selector.
-// Each server has its own smooth routing correction fitted to all measured origins.
-const BERLIN_REFERENCE=[13.405,52.52];
-const TBILISI_REFERENCE=[44.8271,41.7151];
-const TBILISI_PINGS={frankfurt:52,paris:59,london:63,warsaw:68,stockholm:74,istanbul:40,madrid:85,riyadh:136};
-const OBSERVED_REFERENCES=[
-  {name:'Tbilisi',coords:TBILISI_REFERENCE,pings:TBILISI_PINGS},
-  {name:'Helsinki',coords:[24.9384,60.1699],pings:{frankfurt:33,paris:39,london:38,warsaw:28,stockholm:15,istanbul:63,madrid:64,riyadh:117}},
-  {name:'Luton',coords:[-.4175,51.8787],pings:{frankfurt:17,paris:13,london:8,warsaw:37,stockholm:34,istanbul:49,madrid:40,riyadh:104}},
-  {name:'Jerez',coords:[-6.137,36.685],pings:{frankfurt:42,paris:34,london:41,warsaw:59,stockholm:60,istanbul:71,madrid:19,riyadh:108}},
-  {name:'Gothenburg',coords:[11.9746,57.7089],pings:{frankfurt:35,paris:42,london:40,warsaw:30,stockholm:19,istanbul:68,madrid:68,riyadh:119}},
-  {name:'Saint Petersburg',coords:[30.3351,59.9343],pings:{frankfurt:37,paris:44,london:44,warsaw:33,stockholm:23,istanbul:67,madrid:73,riyadh:123}},
-];
-const PING_SERVERS=[
-  {id:'frankfurt',name:'Frankfurt',country:'Germany',coords:[8.6821,50.1109],berlinMs:13},
-  {id:'paris',name:'Paris',country:'France',coords:[2.3522,48.8566],berlinMs:19},
-  {id:'london',name:'London',country:'United Kingdom',coords:[-.1276,51.5072],berlinMs:24},
-  {id:'warsaw',name:'Warsaw',country:'Poland',coords:[21.0122,52.2297],berlinMs:31},
-  {id:'stockholm',name:'Stockholm',country:'Sweden',coords:[18.0686,59.3293],berlinMs:35},
-  {id:'istanbul',name:'Istanbul',country:'Türkiye',coords:[28.9784,41.0082],berlinMs:44},
-  {id:'madrid',name:'Madrid',country:'Spain',coords:[-3.7038,40.4168],berlinMs:46},
-  {id:'riyadh',name:'Riyadh',country:'Saudi Arabia',coords:[46.6753,24.7136],berlinMs:97},
-];
-// Reference points, longitude then latitude; capitals unless an observed city
-// is available. One city never represents routing across the whole country.
+// Readings come from araise3/valorant-ping-map-data via data.js, which loads
+// before this script and sets globalThis.PING_MAP_DATA (the newest release at
+// build time, else the committed snapshot; scripts/ping-map-source.mjs).
+// Each server has its own smooth routing correction fitted to all readings.
+const PING_DATA=globalThis.PING_MAP_DATA;
+const OBSERVED_REFERENCES=PING_DATA.observations.map(o=>({name:o.city,country:o.country,coords:o.coords,pings:o.pings,countryReference:o.countryReference}));
+const PING_SERVERS=PING_DATA.servers.map(({id,name,country,coords})=>({id,name,country,coords}));
+// Reference points, longitude then latitude: capitals, replaced by a country's
+// reference reading when the data has one (its city and exact pings).
+// One city never represents routing across the whole country.
 const PING_COUNTRIES=[
   ['ALB','Albania','Tirana',19.8187,41.3275],['AND','Andorra','Andorra la Vella',1.5218,42.5063],
   ['AUT','Austria','Vienna',16.3738,48.2082],['BLR','Belarus','Minsk',27.5615,53.9045],
@@ -43,12 +28,12 @@ const PING_COUNTRIES=[
   ['MNE','Montenegro','Podgorica',19.2594,42.4304],['NLD','Netherlands','Amsterdam',4.9041,52.3676],
   ['MKD','North Macedonia','Skopje',21.4314,41.9981],['NOR','Norway','Oslo',10.7522,59.9139],
   ['POL','Poland','Warsaw',21.0122,52.2297],['PRT','Portugal','Lisbon',-9.1393,38.7223],
-  ['ROU','Romania','Bucharest',26.1025,44.4268],['RUS','Russia','Saint Petersburg',30.3351,59.9343],
+  ['ROU','Romania','Bucharest',26.1025,44.4268],['RUS','Russia','Moscow',37.6173,55.7558],
   ['SMR','San Marino','San Marino',12.4473,43.9367],['SRB','Serbia','Belgrade',20.4489,44.7866],
   ['SVK','Slovakia','Bratislava',17.1077,48.1486],['SVN','Slovenia','Ljubljana',14.5058,46.0569],
-  ['ESP','Spain','Jerez',-6.137,36.685],['SWE','Sweden','Gothenburg',11.9746,57.7089],
+  ['ESP','Spain','Madrid',-3.7038,40.4168],['SWE','Sweden','Stockholm',18.0686,59.3293],
   ['CHE','Switzerland','Bern',7.4474,46.948],['TUR','Türkiye','Ankara',32.8597,39.9334],
-  ['UKR','Ukraine','Kyiv',30.5234,50.4501],['GBR','United Kingdom','Luton',-.4175,51.8787],
+  ['UKR','Ukraine','Kyiv',30.5234,50.4501],['GBR','United Kingdom','London',-.1276,51.5072],
   ['VAT','Vatican City','Vatican City',12.4534,41.9029],['GEO','Georgia','Tbilisi',44.8271,41.7151],
   ['ARM','Armenia','Yerevan',44.5152,40.1872],['AZE','Azerbaijan','Baku',49.8671,40.4093],
   ['KAZ','Kazakhstan','Astana',71.4304,51.1282],['MAR','Morocco','Rabat',-6.8498,34.0209],
@@ -60,15 +45,18 @@ const PING_COUNTRIES=[
   ['IRN','Iran','Tehran',51.389,35.6892],['SAU','Saudi Arabia','Riyadh',46.6753,24.7136],
   ['BHR','Bahrain','Manama',50.586,26.2235],['QAT','Qatar','Doha',51.531,25.2854],
   ['ARE','United Arab Emirates','Abu Dhabi',54.3773,24.4539],['KWT','Kuwait','Kuwait City',47.9774,29.3759],
-].map(([code,name,capital,lon,lat])=>({code,name,capital,coords:[lon,lat]})).sort((a,b)=>a.name.localeCompare(b.name,'en'));
+].map(([code,name,capital,lon,lat])=>{
+  const reading=OBSERVED_REFERENCES.find(r=>r.countryReference&&r.country===code);
+  return reading?{code,name,capital:reading.name,coords:reading.coords}:{code,name,capital,coords:[lon,lat]};
+}).sort((a,b)=>a.name.localeCompare(b.name,'en'));
+const MEASURED_CITIES=new Intl.ListFormat('en-GB',{type:'conjunction'}).format(OBSERVED_REFERENCES.map(r=>r.name));
 const PING_BANDS=[{ms:20,color:'#62dfb4'},{ms:35,color:'#9ad579'},{ms:50,color:'#e2c06c'},{ms:75,color:'#e99a68'},{ms:100,color:'#dc758d'}];
 const PING_RING_INTERVAL_MS=10;
 const PING_RING_THRESHOLDS=Array.from({length:15},(_,i)=>(i+1)*PING_RING_INTERVAL_MS);
 const PING_DISTANCE_SLOPE=.016;
 const PING_INFLUENCE_KM=1000;
 const routingModels=new Map(PING_SERVERS.map(server=>{
-  const samples=[{name:'Berlin',coords:BERLIN_REFERENCE,ms:server.berlinMs},
-    ...OBSERVED_REFERENCES.map(r=>({name:r.name,coords:r.coords,ms:r.pings[server.id]}))];
+  const samples=OBSERVED_REFERENCES.map(r=>({name:r.name,coords:r.coords,ms:r.pings[server.id]}));
   return [server.id,fitRoutingModel(server,samples)];
 }));
 function fitRoutingModel(server,observations){
@@ -118,6 +106,7 @@ function buildPingContours(server,projection,grid={x:-450,y:-350,step:6,width:31
 let selectedServer=PING_SERVERS[0];
 let selectedCountry=PING_COUNTRIES.find(c=>c.code==='DEU');
 const countryByCode=new Map(PING_COUNTRIES.map(c=>[c.code,c]));
+const readingCount=document.getElementById('map-reading-count');if(readingCount)readingCount.textContent=OBSERVED_REFERENCES.length;
 const projection=d3.geoMercator().center([21,51]).scale(500).translate([500,355]);
 const path=d3.geoPath(projection);
 const contourCache=new Map();
@@ -191,7 +180,7 @@ function render(){
   const value=document.createElement('strong');value.style.color=pingColor(ping.ms);value.textContent=(ping.observed?'':'~')+ping.ms+' ms';
   const note=document.createElement('small');note.textContent=ping.observed?'Observed '+ping.reference+' reference':'Sample-informed estimate, '+ping.low+'–'+ping.high+' ms';
   readout.append(route,value,note);
-  readout.title='Estimates and 10 ms contours use all seven screenshot origins: Berlin, Tbilisi, Helsinki, Luton, Jerez, Gothenburg and Saint Petersburg. Only those cities are measured; routing elsewhere is interpolated and may differ by ISP. Ranges are heuristic, not confidence intervals.';
+  readout.title='Estimates and 10 ms contours use all '+OBSERVED_REFERENCES.length+' measured cities: '+MEASURED_CITIES+'. Only those cities are measured; routing elsewhere is interpolated and may differ by ISP. Ranges are heuristic, not confidence intervals.';
   positionPins();
 }
 function renderContours(){

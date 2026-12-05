@@ -4,9 +4,13 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const d3=require('../assets/ping-map/d3.min.js');
 const root=path.join(__dirname,'..');
 function loadModel(){
+  // data.js (the committed snapshot of the ping map readings) sets
+  // globalThis.PING_MAP_DATA, which map.js reads.
+  const context=vm.createContext({d3});
+  vm.runInContext(fs.readFileSync(path.join(root,'assets/ping-map/data.js'),'utf8'),context);
   const source=fs.readFileSync(path.join(root,'assets/ping-map/map.js'),'utf8');
-  return vm.runInNewContext(source.slice(source.indexOf('const BERLIN_REFERENCE='),source.indexOf('let selectedServer='))+
-    '\n({PING_SERVERS,PING_DISTANCE_SLOPE,routingModels,fitRoutingModel,pingSurface})',{d3});
+  return vm.runInContext(source.slice(source.indexOf('const PING_DATA='),source.indexOf('let selectedServer='))+
+    '\n({PING_SERVERS,PING_DISTANCE_SLOPE,routingModels,fitRoutingModel,pingSurface})',context);
 }
 function summarize(rows){
   const errors=rows.map(r=>r.predicted-r.observed);

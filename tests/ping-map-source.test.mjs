@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PING_MAP_RELEASE_URL, parsePingDataScript, pingDataProblem, pingDataScript, resolvePingData } from '../scripts/ping-map-source.mjs';
+
+const servers = [{ id: 'frankfurt', name: 'Frankfurt', country: 'Germany', coords: [8.6821, 50.1109] }];
+const reading = (city, coords, ms = 20) => ({ id: city.toLowerCase(), city, country: 'DEU', coords, countryReference: false, pings: { frankfurt: ms } });
+const release = (extra = {}) => ({
+  version: 'v2026.12.06', servers,
+  observations: [reading('Berlin', [13.405, 52.52], 13), reading('Munich', [11.582, 48.1351], 9)],
+  ...extra,
+});
+const quiet = { info() {}, warn() {} };
+const respond = (body, status = 200) => async url => {
+  assert.equal(url, PING_MAP_RELEASE_URL);
+  return new Response(JSON.stringify(body), { status });
+};
+
+test('the build serves the newest valorant-ping-map-data release as data.js', async () => {
+  const resolved = await resolvePingData({ env: {}, fetchImpl: respond(release()), log: quiet });
+  assert.equal(resolved.source, 'release');
+  assert.equal(resolved.version, 'v2026.12.06');
+  assert.deepEqual(parsePingDataScript(resolved.text), release());
+  const context = {};
+  new Function('globalThis', resolved.text)(context);
+  assert.equal(context.PING_MAP_DATA.observations.length, 2);
+});
+
+test('the build falls back to the committed data.js when the release cannot drive the map', async () => {
+  const snapshot = await readFile(new URL('../assets/ping-map/data.js', import.meta.url), 'utf8');
+  const failures = [
+    respond(release(), 404),
+    respond(release({ observations: [reading('Berlin', [13.405, 52.52])] })),
+    respond(release({ observations: [reading('Berlin', [13.405, 52.52]), { ...reading('Munich', [11.582, 48.1351]), pings: {} }] })),
+    respond(release({ servers: [{ ...servers[0], coords: [8.6821] }] })),
+    async () => { throw new TypeError('fetch failed'); },
+  ];
+  for (const fetchImpl of failures) {
+    const warnings = [];
+    const resolved = await resolvePingData({ env: {}, fetchImpl, log: { info() {}, warn: message => warnings.push(message) } });
+    assert.equal(resolved.source, 'snapshot');
+    assert.equal(resolved.text, snapshot);
+    assert.equal(warnings.length, 1);
+  }
+  const offline = await resolvePingData({ env: { PING_MAP_SOURCE: 'snapshot' }, fetchImpl: () => assert.fail('fetched'), log: quiet });
+  assert.equal(offline.source, 'snapshot');
+});
+
+test('the committed data.js is a usable snapshot in the generated format', async () => {
+  const text = await readFile(new URL('../assets/ping-map/data.js', import.meta.url), 'utf8');
+  const data = parsePingDataScript(text);
+  assert.equal(pingDataProblem(data), null);
+  assert.equal(pingDataScript(data), text);
+  assert.match(pingDataProblem({ servers, observations: [] }), /fewer than two readings/);
+});
+
+test('both frontends load data.js before map.js, and the build writes it', async () => {
+  for (const file of ['../src/app/pages/Servers.jsx', '../legacy/index.html']) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    assert.match(source, /\['d3\.min\.js','countries\.js','data\.js','map\.js'\]/, file);
+  }
+  const config = await readFile(new URL('../vite.config.mjs', import.meta.url), 'utf8');
+  assert.match(config, /const pings=await resolvePingData\(\);\n\s*fs\.writeFileSync\(path\.join\('dist','assets','ping-map','data\.js'\),pings\.text\);/);
+});
+
+test('the map heading counts the loaded readings instead of a fixed number', async () => {
+  for (const file of ['../src/app/pages/Servers.jsx', '../legacy/index.html']) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    assert.match(source, /informed by <span id="map-reading-count">\d+<\/span> measured locations/, file);
+  }
+  const map = await readFile(new URL('../assets/ping-map/map.js', import.meta.url), 'utf8');
+  assert.match(map, /getElementById\('map-reading-count'\);if\(readingCount\)readingCount\.textContent=OBSERVED_REFERENCES\.length;/);
+});

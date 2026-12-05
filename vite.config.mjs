@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import {resolveProPlayers} from './scripts/pro-players-source.mjs';
+import {resolvePingData} from './scripts/ping-map-source.mjs';
 
 // Files Cloudflare Pages serves as-is next to the built app. `assets/` keeps
 // its URL (/assets/...), so Vite's own output goes to /_app instead.
@@ -21,6 +22,10 @@ function copyStaticFiles(){
       // committed snapshot when that cannot be fetched.
       const pros=await resolveProPlayers();
       fs.writeFileSync(path.join('dist','pro-players.json'),pros.text);
+      // Likewise the ping map's readings (valorant-ping-map-data), as the
+      // data.js the map loads before map.js.
+      const pings=await resolvePingData();
+      fs.writeFileSync(path.join('dist','assets','ping-map','data.js'),pings.text);
     },
   };
 }
