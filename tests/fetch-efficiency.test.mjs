@@ -611,6 +611,50 @@ test('late RR from a superseded search cannot overwrite the active RR maps',asyn
   assert.equal(client.context.allMatches.find(row=>row.id==='match-0').myRR,20);
 });
 
+// ── Region transfers (docs/region-transfer-rr.md), 6 Dec 2026 ──
+// The account lookup says na; the newest matches were played in Frankfurt.
+function transferClient({euWindow}){
+  const client=analysisClient({count:20});
+  client.state.region='na';
+  client.state.rows.forEach(row=>{row.metadata.cluster='Frankfurt';});
+  const original=client.context.apiGet,headers=[];
+  client.context.finalizeHeader=(current,_tracker,region)=>headers.push([current?.tier?.id,region]);
+  const rr=(id,change,date,tier)=>({match_id:id,last_change:change,date,season:{short:'test'},tier:{id:tier}});
+  client.context.apiGet=async(url,opts)=>{
+    if(url.includes('/mmr-history/')||url.includes('/rank/'))client.urls.push(url);
+    if(url.includes('/mmr-history/na/'))return{j:{data:{history:[rr('old-na',15,'2026-01-01',27)],vlravg_window:['old-na']}}};
+    if(url.includes('/mmr-history/eu/'))return{j:{data:{history:[rr('match-0',30,'2026-01-03',26),rr('old-na',15,'2026-01-01',27)],vlravg_window:euWindow}}};
+    if(url.includes('/rank/eu/'))return{j:{data:{seasonal:[],current:{tier:{id:26},rr:341}}}};
+    if(url.includes('/rank/na/'))return{j:{data:{seasonal:[],current:{tier:{id:27},rr:622}}}};
+    return original(url,opts);
+  };
+  client.context.fetchWithRetry=(...args)=>client.context.apiGet(...args);
+  Object.assign(client.context,{_rrDetailsByMatchId:{},_rrDodges:[],parseRRDetails:()=>({}),reportedRRStart:()=>null,rrDodgeEntry:()=>null});
+  return{client,headers};
+}
+
+test('a region transfer reads rank and RR where the newest matches were played',async()=>{
+  const {client,headers}=transferClient({euWindow:['match-0']});
+  await client.loadAll();
+  assert.equal(client.context._rrChangeByMatchId['match-0'],30);
+  assert.equal(client.context.allMatches.find(row=>row.id==='match-0').myRR,30);
+  assert.deepEqual(headers.at(-1),[26,'eu']);
+  assert.ok(client.urls.some(url=>url.includes('/rank/eu/')));
+  // Match history answers in any region; its scan stays on the account's.
+  const history=client.urls.filter(url=>url.includes('/history'));
+  assert.ok(history.length&&history.every(url=>url.includes('/na/')));
+});
+
+test('a region whose live RR window lacks the newest matches is not used',async()=>{
+  // eu holds the match only as a saved payout, not in its live window.
+  const {client,headers}=transferClient({euWindow:['old-na']});
+  await client.loadAll();
+  assert.equal(client.context._rrChangeByMatchId['match-0'],undefined);
+  assert.equal(client.context._rrChangeByMatchId['old-na'],15);
+  assert.deepEqual(headers.at(-1),[27,'na']);
+  assert.ok(!client.urls.some(url=>url.includes('/rank/eu/')));
+});
+
 // ── Older-act start search (findHistoryStartForAct), 24 Nov 2026 ──
 const seekSource=extract('const MAX_HISTORY_OFFSET=',"// Henrik's stored-matches endpoint");
 const ACT_BOUNDARY=Date.parse('2026-10-14T00:00:00Z'),HOUR=3600000;

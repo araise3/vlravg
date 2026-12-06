@@ -147,9 +147,9 @@ function getSeasonOrder(seasonal){
 }
 
 // Reveal the resolved account badges with the selected act after rank lookup.
-function finalizeHeader(current,showTracker=false){
+function finalizeHeader(current,showTracker=false,region=REGION){
   rankColored=!!(current?.tier?.name||Number.isInteger(current?.tier?.id));
-  headerInfo={current,region:REGION,showTracker,trackerHref,riotId:PLAYER&&TAG?`${PLAYER}#${TAG}`:''};
+  headerInfo={current,region,showTracker,trackerHref,riotId:PLAYER&&TAG?`${PLAYER}#${TAG}`:''};
   // Current rank is shown once, in the badge above. These values also drive
   // the rank-coloured accent and RR displays elsewhere.
   CURRENT_TIER_ID=current?.tier?.id??null;
@@ -2914,6 +2914,47 @@ function rememberPuuid(name,tag,puuid){
   }catch(_){}
 }
 
+// ── Region transfers (docs/region-transfer-rr.md) ──
+// Rank and RR history are per region, but HenrikDev's match lists answer in
+// any region and its account region can stay on the old one after a transfer
+// (6 Dec 2026: FUT aspas, account "na", ranked on EU servers since 24 Nov).
+// A server cluster only suggests where a match was played; a region is used
+// only once its own live RR window contains one of the newest matches.
+const RR_CLUSTER_REGIONS=[
+  ['eu',['frankfurt','london','paris','stockholm','warsaw','madrid','istanbul','bahrain','riyadh']],
+  ['ap',['tokyo','hong kong','singapore','sydney','mumbai']],
+  ['kr',['seoul']],
+  ['br',['sao paulo']],
+  ['latam',['santiago','mexico','miami']],
+  ['na',['us central','us east','us west','illinois','texas','oregon','virginia','georgia','california']],
+];
+function clusterRegion(cluster){
+  const name=String(cluster||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(!name)return null;
+  return RR_CLUSTER_REGIONS.find(([,names])=>names.some(n=>name.includes(n)))?.[0]??null;
+}
+// na, latam and br share one RR history.
+function rrRegionGroup(region){return['na','latam','br'].includes(region)?'americas':region;}
+// The live window's match IDs. The proxy marks it apart from the saved
+// payouts it merges in; an unmerged response (no D1) is the window itself.
+function rrWindowIds(rrJ){
+  const data=rrJ?.data||rrJ;
+  const ids=Array.isArray(data?.vlravg_window)?data.vlravg_window:(data?.history||[]).map(h=>h?.match_id);
+  return new Set(ids.filter(Boolean));
+}
+// The region to check when the newest matches (newest first) are missing
+// from the RR window and were played on another region's servers.
+const RR_TRANSFER_MATCHES=3;
+function rrTransferCandidate(rows,region,windowIds){
+  const newest=(rows||[]).filter(m=>m?.metadata?.match_id).slice(0,RR_TRANSFER_MATCHES);
+  if(!newest.length)return null;
+  const ids=newest.map(m=>m.metadata.match_id);
+  if(windowIds&&ids.some(id=>windowIds.has(id)))return null;
+  const candidate=clusterRegion(newest[0].metadata.cluster);
+  if(!candidate||rrRegionGroup(candidate)===rrRegionGroup(region))return null;
+  return{region:candidate,ids};
+}
+
 async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
   const myGen=++_analysisGen; // supersede any in-flight analysis
   _analysisController?.abort();
@@ -3109,11 +3150,21 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     // mergeRRHistory), so it can cover more than upstream's live ~20-game
     // window — but still isn't guaranteed to cover every match. Best-effort
     // and runs alongside rank, archive and match fetching.
-    const rrPromise=(async()=>{
+    // A region transfer can move rank and RR to another region than the
+    // account lookup reports; rrRegion is where they were read (see
+    // rrTransferCandidate). Match history keeps REGION: it answers anywhere.
+    let rrRegion=REGION,rrWindow=null;
+    const loadRRHistory=async(region,accept=null)=>{
       try{
-        const rrUrl=`${API_BASE}/mmr-history/${REGION}/${PLATFORM}/${encodeURIComponent(PLAYER)}/${TAG}`;
+        const rrUrl=`${API_BASE}/mmr-history/${region}/${PLATFORM}/${encodeURIComponent(PLAYER)}/${TAG}`;
         const{j:rrJ}=await apiGet(rrUrl,{...requestOpts,quiet:true});
-        if(myGen!==_analysisGen)return;
+        if(myGen!==_analysisGen)return false;
+        const windowIds=rrWindowIds(rrJ);
+        if(accept){
+          if(!accept(windowIds))return false;
+          _rrChangeByMatchId={};_rrDetailsByMatchId={};_preRRByMatchId={};_preTierByMatchId={};_postRRByMatchId={};_postTierByMatchId={};_refundedRRByMatchId={};_derankProtectedByMatchId={};_rrDodges=[];
+        }
+        rrRegion=region;rrWindow=windowIds;
         const history=(rrJ.data||rrJ).history||[];
         // Entries arrive oldest→newest per the API, but sort defensively so the
         // previous-entry carry-forward below always walks forward in time.
@@ -3166,10 +3217,35 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
         });
       }catch(_){
         // No RR-change data this run — matches just fall back to myRR===null.
+        // A switch that already reset the maps still counts as made.
+        if(accept&&rrRegion!==region)return false;
       }
       if(myGen===_analysisGen&&rawMatches.size)publishMatches([],true); // attach RR to saved matches
       if(myGen===_analysisGen)emit(); // dodges have no match to publish
-    })();
+      return true;
+    };
+    const rrPromise=loadRRHistory(REGION);
+    // Once the newest matches are known: if the account's region RR window
+    // lacks them, read rank and RR where they were played, but only if that
+    // region's live window holds one of them.
+    let rrTransferCheck=null;
+    const checkRRTransfer=async rows=>{
+      await rrPromise;
+      if(myGen!==_analysisGen)return;
+      const candidate=rrTransferCandidate(rows,rrRegion,rrWindow);
+      if(!candidate)return;
+      const moved=await loadRRHistory(candidate.region,ids=>candidate.ids.some(id=>ids.has(id)));
+      if(!moved||myGen!==_analysisGen)return;
+      try{
+        const{j:mmrJ}=await apiGet(`${API_BASE}/rank/${rrRegion}/${PLATFORM}/${encodeURIComponent(PLAYER)}/${TAG}`,{...requestOpts,onRateLimit});
+        if(myGen!==_analysisGen)return;
+        const current=(mmrJ.data||mmrJ).current||null;
+        if(current){
+          finalCurrent=current;
+          if(!headerRevealPending)finalizeHeader(finalCurrent,resolvedAccount,rrRegion);
+        }
+      }catch(_){/* Keep the account region's rank. */}
+    };
 
     // Step 1: fetch v3/mmr (or reuse the prefetch) for rank and act selection.
     // Its per-act game counts are regional, not a reliable match-list total.
@@ -3183,7 +3259,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
       if(TARGET_SEASON)showSeasonSelect();
       else showSeasonIdle('No played acts');
       writePlayerRoute(PLAYER,TAG,TARGET_SEASON,'replace');
-      finalizeHeader(finalCurrent,resolvedAccount);
+      finalizeHeader(finalCurrent,resolvedAccount,rrRegion);
     };
     setStatus('Loading rank and acts…',true);
     try{
@@ -3359,6 +3435,8 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
         collected.push(m);
       });
       if(onPage.length)publishMatches(onPage);
+      // Offset 0 holds the account's newest matches, whatever act is shown.
+      if(start===0&&!rrTransferCheck)rrTransferCheck=checkRRTransfer(data).catch(()=>{});
 
       // The server proved prior coverage, but the browser must also have read
       // every covered match before it can stop downloading the live timeline.
@@ -3399,6 +3477,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
       if(myGen!==_analysisGen)return;
     }
     await rrPromise;
+    if(rrTransferCheck)await rrTransferCheck;
     if(myGen!==_analysisGen)return;
     if(!collected.length&&!archivedMatches.length&&!rawMatches.size&&liveHistoryError)throw liveHistoryError;
     publishMatches([...collected,...archivedMatches]);
@@ -4753,5 +4832,5 @@ export {
   rrMovementRows,rrMovementXAxis,rrPayoutEstimates,rrMarginAdjusted,RR_MARGIN_REFERENCE,rrPayoutEvenPoint,rrPayoutSegments,rrScopedMatches,RR_RANGES,RR_SESSION_RANGES,
   rrDuoInfo,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,lobbyTeamsChartRows,
   lobbyTeamsGapLabel,loadMatchMapMetadata,loadAgentMetadata,parseAgentMetadata,matchAward,pickMvps,placeText,matchCardPlayerRank,dayHeaderLabel,
-  scoreMarginDistribution,dayPerformance,
+  scoreMarginDistribution,dayPerformance,clusterRegion,rrTransferCandidate,rrWindowIds,
 };

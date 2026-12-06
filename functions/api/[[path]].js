@@ -931,6 +931,10 @@ async function mergeRRHistory(env, bodyText, route) {
   // Keep this response current even if a D1 read replica trails the write.
   for(const h of parsed.data.history)stored.set(h.match_id,mergeRRUpdate(stored.get(h.match_id),h));
 
+  // The fresh upstream window's IDs, apart from the accumulated set: saved
+  // payouts are shared across regions, so only this window shows which
+  // region's RR history is live for the account (region transfers).
+  parsed.data.vlravg_window = parsed.data.history.map(h => h.match_id);
   // Always hand back the full accumulated set (could already be more than
   // these ~20 from a prior visit). The fresh window has already committed.
   parsed.data.history = [...stored.values()].sort(

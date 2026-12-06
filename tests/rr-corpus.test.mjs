@@ -401,7 +401,9 @@ test('public RR lookups atomically collect fresh windows and return all previous
     assert.equal(sql.prepare('SELECT previous_match_id FROM rr_predecessors WHERE match_id=?').get(mid).previous_match_id,'previous');
     // The older database neighbour was not witnessed in this upstream window.
     assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM rr_predecessors WHERE match_id=?').get('previous').n,0);
-    const returned=(await response.json()).data.history;
+    const body=(await response.json()).data,returned=body.history;
+    // Only the fresh window is marked live; the saved payout is not.
+    assert.deepEqual(body.vlravg_window,[mid,'previous']);
     assert.deepEqual(returned.map(h=>h.match_id),[mid,'previous','earlier']);
     assert.equal(returned[0].rr_performance_bonus,5);
     assert.equal(returned[0].rr_penalty,.25);
