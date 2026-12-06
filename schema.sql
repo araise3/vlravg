@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS rr_players (
   platform TEXT,
   name TEXT,
   tag TEXT,
-  updated_at TEXT
+  updated_at TEXT,
+  region_probe_head TEXT -- saved head last offered for a region probe (migrations/0020)
 );
 
 CREATE TABLE IF NOT EXISTS calib_bands (

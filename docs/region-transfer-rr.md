@@ -34,7 +34,7 @@ Cost: none for an account whose newest matches are in its RR window. A transferr
 
 ## Not covered
 
-- The RR corpus collector polls the region saved in `rr_players`. That region comes from the account lookup or the collector's own requests, so a transfer like this one may keep it polling the old region. Visitor requests never overwrite a saved region (`collectRR`, `regionFromRequest`).
+- The RR corpus collector polls the region saved in `rr_players`; it picks up transfers since 6 Dec 2026 through region probes ([rr-collector-region-transfer.md](rr-collector-region-transfer.md)).
 - A search for an older act still reads offset 0, so it shows the current region's rank and RR, not the older act's region.
 
 ## Verification

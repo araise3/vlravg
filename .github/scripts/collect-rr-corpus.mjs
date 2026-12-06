@@ -31,6 +31,7 @@ import {createTrackedLoader,loadCandidates} from './rr-activity-query.mjs';
 import {loadFeatureQueue} from './rr-feature-plan.mjs';
 import {loadOpenGaps,gapSummary,readState,writeState,scanGaps,historyMarks,changedHistoryPlayers} from './rr-gap-queries.mjs';
 import {pollingPolicy,comparePolling,selectDiscoveryCandidates} from '../../lib/rr-activity.mjs';
+import {RR_PROBE_REGIONS,rrRegionGroup} from '../../lib/rr-corpus.mjs';
 
 const MINUTE=60000,HOUR=60*MINUTE;
 export const RELOAD_MS=30*MINUTE;
@@ -81,11 +82,36 @@ export async function capturePlayer(player,{origin,fetchImpl,log=console.log,dea
     if(!result.ok||result.data?.puuid!==player.puuid||!result.data.checked_at)
       return {status:'failed',reason:result.reason||'invalid collection receipt',retryable:Boolean(result.retryable)};
     player.platform=platform;
+    if(result.data.transfer_probe){
+      const moved=await probeRegions(player,region,platform,result.data.transfer_probe,{origin,fetchImpl,log,deadline,now,sleepImpl});
+      if(moved)return {status:'ok',receipt:moved};
+    }
     return {status:'ok',receipt:result.data};
   }catch(error){
     if(fatal(error)||budget(error))throw error;
     return {status:'failed',reason:error.message,retryable:true};
   }
+}
+
+// A stale window (docs/rr-collector-region-transfer.md): the account's
+// newest saved payout is missing from its region's live window. Ask one
+// region of every other group whether its window holds that payout; the
+// first that does is saved and becomes the account's region. The proxy
+// offers one probe round per saved head, so a failed round is not retried.
+export async function probeRegions(player,region,platform,matchId,{origin,fetchImpl,log=console.log,deadline=Infinity,now=Date.now,sleepImpl}){
+  for(const candidate of RR_PROBE_REGIONS){
+    if(rrRegionGroup(candidate)===rrRegionGroup(region))continue;
+    const result=await requestJSON(`${origin}/api/rr-collect/${candidate}/${platform}/${player.puuid}?probe=${matchId}`,fetchImpl,sleepImpl,{deadline,now});
+    if(!result.ok){log(`RR region probe ${player.puuid} ${candidate} failed: ${result.reason}`);return null;}
+    if(result.data?.puuid!==player.puuid)return null;
+    if(result.data.found&&result.data.checked_at){
+      log(`RR region changed ${player.puuid}: ${region} -> ${candidate} (live window holds ${matchId})`);
+      player.region=candidate;
+      return result.data;
+    }
+  }
+  log(`RR region probe ${player.puuid}: no region holds ${matchId}`);
+  return null;
 }
 
 // A list sweep (discovery probes, tests): every player once, workers in

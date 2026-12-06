@@ -1100,6 +1100,10 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   }
   if(route.rrCollect||route.rrFeature){
     match.discover=route.rrFeature&&url.searchParams.get('discover')==='1';
+    // A region probe (docs/rr-collector-region-transfer.md): saved only if
+    // the window holds this match.
+    const probe=url.searchParams.get('probe')||'';
+    match.probe=route.rrCollect&&new RegExp(`^${UUID}$`,'i').test(probe)?probe.toLowerCase():null;
     for(let i=1;i<match.length;i++)match[i]=match[i].toLowerCase();
     url.search='';
     if(!env.APP_DB)return json({error:'RR corpus storage unavailable'},503);
@@ -1333,6 +1337,9 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
 
   let bodyText = await upstream.text();
   const contentType = upstream.headers.get("Content-Type") || "application/json";
+  // A probe's miss is not a failed account check.
+  if(route.rrCollect&&match.probe&&[400,403,404].includes(upstream.status))
+    return json({data:{puuid:match[3],region:match[1],found:false}},200);
   if(route.rrCollect&&[400,403,404].includes(upstream.status)){
     try{await env.APP_DB.prepare('INSERT INTO rr_candidate_checks(puuid,platform,checked_at) VALUES(?1,?2,?3) ON CONFLICT(puuid,platform) DO UPDATE SET checked_at=excluded.checked_at')
       .bind(match[3],match[2],new Date().toISOString()).run();}
@@ -1467,7 +1474,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     try{
       const payload=JSON.parse(bodyText);
       let data;
-      if(route.rrCollect)data=await collectRR(env.APP_DB,payload,{region:match[1],platform:match[2],puuid:match[3]});
+      if(route.rrCollect)data=await collectRR(env.APP_DB,payload,{region:match[1],platform:match[2],puuid:match[3],probe:match.probe});
       else{
         if(payload.data?.metadata?.match_id?.toLowerCase()!==match[3])throw new Error('Wrong match');
         await saveFeatures(env.APP_DB,payload.data,match[2]);
