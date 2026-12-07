@@ -238,6 +238,13 @@
 .rr-movement-svg .payout-trend { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rr-movement-svg .payout-trend.positive { stroke: var(--chart-win); }
 .rr-movement-svg .payout-trend.negative { stroke: var(--chart-loss); }
+.rr-movement-svg .payout-trend.simulated { stroke-width: 1.75; stroke-dasharray: 5 4; opacity: .68; }
+.rr-movement-svg .payout-trend-band { fill: none; stroke-width: 10; stroke-linecap: round; opacity: .11; pointer-events: none; }
+.rr-movement-svg .payout-trend-band.positive { stroke: var(--chart-win); }
+.rr-movement-svg .payout-trend-band.negative { stroke: var(--chart-loss); }
+.rr-movement-svg .payout-simulated-node { fill: var(--card); stroke-width: 1.5; pointer-events: none; }
+.rr-movement-svg .payout-simulated-node.positive { stroke: var(--chart-win); }
+.rr-movement-svg .payout-simulated-node.negative { stroke: var(--chart-loss); }
 .rr-movement-svg .series-label { fill: var(--chart-ink); font-size: 11px; font-weight: 600; }
 .rr-movement-svg .even-line { stroke: var(--foreground); stroke-opacity: .6; stroke-width: 1; stroke-dasharray: 4 3; }
 .rr-movement-svg .even-label { font-size: 11px; font-weight: 600; fill: var(--foreground); }

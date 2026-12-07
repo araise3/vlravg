@@ -1,7 +1,7 @@
 import {Fragment,memo,useId,useRef,useState} from 'react';
 import {
   avgLabel,avgLabelShort,buildRRScoreRows,computeRRStats,rrDuoInfo,rrMovementRows,rrMovementXAxis,
-  RR_MARGIN_REFERENCE,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
+  RR_MARGIN_REFERENCE,rrMarginAdjusted,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
   scoreMarginDistribution,setRRMovementZoomTier,setRRRange,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
@@ -545,6 +545,66 @@ function RRBonusNote({matches}){
 }
 
 /* ── Estimated RR payout by starting rank ──────────────── */
+// Simulates sparse stretches where `rrPayoutEstimates` has too few nearby games:
+// evaluates a wide-bandwidth Gaussian kernel across all games of that outcome
+// and eases the endpoints smoothly into adjacent real segments so there is no
+// jump at the join.
+export function rrPayoutSimulatedSpans(trend,allRows,won){
+  const segments=rrPayoutSegments(trend);
+  const pool=(allRows||[]).filter(row=>row.m.won===won);
+  if(!trend.length||!pool.length)return[];
+  const xs=pool.map(row=>row.m.myPreRR),ys=pool.map(row=>rrMarginAdjusted(row));
+  const solidYs=trend.filter(e=>e.payout!=null).map(e=>e.payout);
+  const allYs=ys.concat(solidYs);
+  const minY=Math.min(...allYs),maxY=Math.max(...allYs);
+  const minX=Math.min(...xs),maxX=Math.max(...xs);
+  const meanY=ys.reduce((s,v)=>s+v,0)/ys.length;
+  const bw=Math.max(75,Math.min(140,(maxX-minX)*.18));
+  const clamp=v=>Math.max(minY,Math.min(maxY,v));
+  const kernelAt=pos=>{
+    let wSum=0,wySum=0;
+    for(let i=0;i<xs.length;i++){
+      const z=(pos-xs[i])/bw,w=Math.exp(-.5*z*z);
+      wSum+=w;wySum+=w*ys[i];
+    }
+    return wSum>1e-12?wySum/wSum:meanY;
+  };
+  const buildSpan=(kind,startPos,startAxis,endPos,endAxis,pinStart,pinEnd)=>{
+    const steps=Math.max(2,Math.min(24,Math.ceil(Math.abs(endPos-startPos)/20)));
+    const dStart=pinStart!=null?pinStart-kernelAt(startPos):0;
+    const dEnd=pinEnd!=null?pinEnd-kernelAt(endPos):0;
+    const points=[];
+    for(let i=0;i<=steps;i++){
+      const t=i/steps;
+      const position=startPos+(endPos-startPos)*t;
+      const axisPosition=startAxis+(endAxis-startAxis)*t;
+      const shift=(pinStart!=null?(1-t)*dStart:0)+(pinEnd!=null?t*dEnd:0);
+      const payout=i===0&&pinStart!=null?pinStart:i===steps&&pinEnd!=null?pinEnd:clamp(kernelAt(position)+shift);
+      points.push({position,axisPosition,payout});
+    }
+    return{kind,from:points[0],to:points[points.length-1],points};
+  };
+  const spans=[];
+  if(segments.length){
+    for(let i=0;i<segments.length-1;i++){
+      const a=segments[i].at(-1),b=segments[i+1][0];
+      spans.push(buildSpan('bridge',a.position,a.axisPosition,b.position,b.axisPosition,a.payout,b.payout));
+    }
+    const firstTrend=trend[0],firstSolid=segments[0][0];
+    if(firstTrend.position<firstSolid.position){
+      spans.unshift(buildSpan('tail',firstTrend.position,firstTrend.axisPosition,firstSolid.position,firstSolid.axisPosition,null,firstSolid.payout));
+    }
+    const lastTrend=trend.at(-1),lastSolid=segments.at(-1).at(-1);
+    if(lastTrend.position>lastSolid.position){
+      spans.push(buildSpan('tail',lastSolid.position,lastSolid.axisPosition,lastTrend.position,lastTrend.axisPosition,lastSolid.payout,null));
+    }
+  }else if(trend.length>=2&&trend[0].position<trend.at(-1).position){
+    const first=trend[0],last=trend.at(-1);
+    spans.push(buildSpan('tail',first.position,first.axisPosition,last.position,last.axisPosition,null,null));
+  }
+  return spans;
+}
+
 export function RRMovementChart({matches,zoomTier}){
   // Phones draw a narrower viewBox (no sideways scrolling) with larger type,
   // thinned axis ticks and rank chips for zooming instead of double-click.
@@ -570,6 +630,8 @@ export function RRMovementChart({matches,zoomTier}){
     return{...row,plotRR:row.axisRR+offsetPx*(axis.max-axis.min)/(plotWidth-2*xInset)};
   });
   const gainTrend=rrPayoutEstimates(rows,allRows,true),lossTrend=rrPayoutEstimates(rows,allRows,false);
+  const gainSimulated=rrPayoutSimulatedSpans(gainTrend,allRows,true),lossSimulated=rrPayoutSimulatedSpans(lossTrend,allRows,false);
+  const hasSimulated=gainSimulated.length>0||lossSimulated.length>0;
   const even=rrPayoutEvenPoint(allRows);
   const evenLabel=even?rrPositionFromElo(even.position,even.tier).label:null;
   const evenDate=m=>new Date(m).toLocaleDateString(undefined,{month:'short',day:'numeric'});
@@ -578,7 +640,9 @@ export function RRMovementChart({matches,zoomTier}){
   const count=[zoomTier!=null?`${avgLabel(zoomTier)} only`:null,`${rows.length} covered ${rows.length===1?'match':'matches'}`,
     penalties?`${penalties} penalized`:null,zoomTier!=null?'double-click to reset':null].filter(Boolean).join(', ');
   const xMin=axis.min,xMax=axis.max;
-  const payouts=rows.map(row=>Math.abs(row.net)).concat(gainTrend,lossTrend).filter(v=>typeof v==='number'||v.payout!=null).map(v=>typeof v==='number'?v:v.payout);
+  const payouts=rows.map(row=>Math.abs(row.net))
+    .concat(gainTrend,lossTrend).filter(v=>typeof v==='number'||v.payout!=null).map(v=>typeof v==='number'?v:v.payout)
+    .concat(gainSimulated.flatMap(s=>s.points.map(p=>p.payout)),lossSimulated.flatMap(s=>s.points.map(p=>p.payout)));
   const payoutMin=Math.min(...payouts),payoutMax=Math.max(...payouts);
   const yPad=Math.max(.75,(payoutMax-payoutMin)*.08);
   const yMin=Math.max(0,Math.floor((payoutMin-yPad)*2)/2);
@@ -631,8 +695,10 @@ export function RRMovementChart({matches,zoomTier}){
     lastTickX=px;return true;
   });
   // Direct labels at each curve's right end; two close ends split evenly.
-  const ends=[[gainTrend,'positive','Win'],[lossTrend,'negative','Loss']].map(([trend,kind,label])=>{
-    const last=trend.filter(e=>e.payout!=null).at(-1);
+  const ends=[[gainTrend,gainSimulated,'positive','Win'],[lossTrend,lossSimulated,'negative','Loss']].map(([trend,simulated,kind,label])=>{
+    const solidLast=trend.filter(e=>e.payout!=null).at(-1);
+    const simLast=simulated.at(-1)?.to??null;
+    const last=solidLast&&simLast?(simLast.position>solidLast.position?simLast:solidLast):(solidLast||simLast);
     return last?{kind,label,x:x(last.axisPosition)+8,y:y(last.payout)+4}:null;
   }).filter(Boolean);
   if(ends.length===2&&Math.abs(ends[0].y-ends[1].y)<13){
@@ -662,6 +728,7 @@ export function RRMovementChart({matches,zoomTier}){
             <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{background:'var(--chart-win)'}}/>Estimated RR / win</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{background:'var(--chart-loss)'}}/>Estimated RR / loss</span>
             <span className="inline-flex items-center gap-1.5"><span className="flex gap-0.5 opacity-45"><span className="size-1.5 rounded-full" style={{background:'var(--chart-win)'}}/><span className="size-1.5 rounded-full" style={{background:'var(--chart-loss)'}}/></span>Individual win or loss</span>
+            {hasSimulated&&<span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2.5 w-5 items-center rounded-sm bg-foreground/10 px-0.5"><span className="w-full border-t-2 border-dashed border-foreground/65"/></span>Simulated (sparse data)</span>}
             {even&&<span className="inline-flex items-center gap-1.5"><span className="h-3 w-0 border-l border-dashed border-foreground/60"/>Estimated even point</span>}
           </div>
           {/* The even-point sentence above the chart was removed on request (20 Nov 2026); it stays as the even line's label. */}
@@ -721,8 +788,23 @@ export function RRMovementChart({matches,zoomTier}){
               )}
               {rows.map((row,i)=><circle key={i} cx={x(row.plotRR)} cy={y(Math.abs(row.net))} r={3} className={`trend-point ${row.m.won?'positive':'negative'}`} aria-hidden="true"/>)}
               <rect x={left} y={top} width={plotWidth} height={plotHeight} className="hit" style={{cursor:zoomTier==null?'zoom-in':'zoom-out'}} aria-hidden="true"/>
-              {[[gainTrend,'positive',true],[lossTrend,'negative',false]].map(([trend,kind,won])=>(
+              {[[gainTrend,gainSimulated,'positive',true],[lossTrend,lossSimulated,'negative',false]].map(([trend,simulated,kind,won])=>(
                 <g key={kind}>
+                  {simulated.map((span,si)=>{
+                    const path=span.points.map(({axisPosition,payout},idx)=>`${idx?'L':'M'}${x(axisPosition).toFixed(1)},${y(payout).toFixed(1)}`).join(' ');
+                    const x1=x(span.from.axisPosition),y1=y(span.from.payout),x2=x(span.to.axisPosition),y2=y(span.to.payout);
+                    const rangeStart=rrPositionFromElo(span.from.position).label,rangeEnd=rrPositionFromElo(span.to.position).label;
+                    const detail=`Simulated RR / ${won?'win':'loss'} across sparse range ${rangeStart} to ${rangeEnd}: ${won?'+':'−'}${span.from.payout.toFixed(1)} to ${won?'+':'−'}${span.to.payout.toFixed(1)} RR (interpolated; too few nearby ${won?'wins':'losses'}).`;
+                    return (
+                      <g key={`sim-${si}`} className="payout-simulated-span">
+                        <path d={path} className={`payout-trend-band ${kind}`} aria-hidden="true"/>
+                        <path d={path} className={`payout-trend simulated ${kind}`} aria-hidden="true"/>
+                        <circle cx={x1} cy={y1} r={2.5} className={`payout-simulated-node ${kind}`} aria-hidden="true"/>
+                        <circle cx={x2} cy={y2} r={2.5} className={`payout-simulated-node ${kind}`} aria-hidden="true"/>
+                        <path d={path} stroke="transparent" strokeWidth={12} fill="none" tabIndex={0} role="img" aria-label={detail}/>
+                      </g>
+                    );
+                  })}
                   {rrPayoutSegments(trend).map((segment,si)=>{
                     if(segment.length>1){
                       const path=segment.map(({axisPosition,payout},index)=>`${index?'L':'M'}${x(axisPosition).toFixed(1)},${y(payout).toFixed(1)}`).join(' ');
@@ -742,7 +824,7 @@ export function RRMovementChart({matches,zoomTier}){
             </svg>
           </div>
           </ChartFrame>
-          <p className="text-xs text-muted-foreground">Estimates average your nearby wins and losses, evened out to a {RR_MARGIN_REFERENCE}-round margin. Faint dots are your actual payouts; gaps mean too few games.{even?' The even point marks a stretch of games where wins and losses paid the same, which usually means your rank met your hidden MMR.':''}</p>
+          <p className="text-xs text-muted-foreground">Estimates average your nearby wins and losses, evened out to a {RR_MARGIN_REFERENCE}-round margin. Faint dots are your actual payouts; dashed bands simulate sparse stretches with too few games.{even?' The even point marks a stretch of games where wins and losses paid the same, which usually means your rank met your hidden MMR.':''}</p>
         </CardContent>
       </Card>
     </section>
