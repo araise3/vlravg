@@ -2,7 +2,7 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { closeRenderer,load,renderHtml } from './helpers/react-render.mjs';
+import { closeRenderer,renderHtml } from './helpers/react-render.mjs';
 
 after(closeRenderer);
 
@@ -171,7 +171,7 @@ test('chart draws the even line with its explanation, and hides it when zoomed t
   assert.match(svg,/class="even-line"/);
   // Tooltips and the footnote say the line is at a typical 4-round margin; the dots stay actual payouts.
   assert.match(svg,/aria-label="Estimated RR \/ (win|loss) at a 4-round margin: /);
-  assert.match(svg,/evened out to a 4-round margin\. Faint dots are your actual payouts; dashed bands simulate sparse stretches with too few games\. The even point marks a stretch of games where wins and losses paid the same/);
+  assert.match(svg,/evened out to a 4-round margin\. Faint dots are your actual payouts; gaps mean too few games\. The even point marks a stretch of games where wins and losses paid the same/);
   assert.match(svg,/Estimated even point/);
   assert.match(svg,/>Even at 670 RR</);
   // The explanation is the even line's accessible label; no paragraph above the chart (removed on request).
@@ -182,35 +182,4 @@ test('chart draws the even line with its explanation, and hides it when zoomed t
   assert.doesNotMatch(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:25}),/class="even-line"/);
   const apartMatches=apartRows.map(row=>({...row.m,myTierId:row.m.myPreTierId,myRR:row.net,partySize:1}));
   assert.doesNotMatch(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches:apartMatches,zoomTier:null}),/even-line|Estimated even point/);
-});
-
-test('sparse payout gaps are bridged and extended with dashed simulated bands, nodes, and legend',async()=>{
-  const {rrPayoutSimulatedSpans}=await load('/src/app/pages/RR.jsx');
-  // Sparse leading loss at 100, dense cluster at 300-320, gap, dense cluster at 500-520, sparse trailing loss at 700.
-  const sparseRows=[
-    row(-10,100,false),
-    row(-14,300,false),row(-14,310,false),row(-14,320,false),
-    row(-18,500,false),row(-18,510,false),row(-18,520,false),
-    row(-22,700,false),
-  ];
-  const trend=estimates(sparseRows,sparseRows,false);
-  const spans=rrPayoutSimulatedSpans(trend,sparseRows,false);
-  assert.equal(spans.length,3);
-  assert.deepEqual(spans.map(s=>[s.kind,s.from.position,s.to.position]),[
-    ['tail',100,300],
-    ['bridge',320,500],
-    ['tail',520,700],
-  ]);
-  assert.ok(spans.every(s=>s.points.length>2),'simulated spans sample multiple points instead of a 2-point straight chord');
-  const matches=sparseRows.map(r=>({myPreRR:2100+r.m.myPreRR,myPreTierId:24,myTierId:24,myRR:r.net,partySize:1,won:false}));
-  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:null});
-  assert.match(svg,/Simulated \(sparse data\)/);
-  assert.equal((svg.match(/class="payout-trend simulated negative"/g)||[]).length,3);
-  assert.equal((svg.match(/class="payout-trend-band negative"/g)||[]).length,3);
-  assert.equal((svg.match(/class="payout-simulated-node negative"/g)||[]).length,6);
-  assert.match(svg,/aria-label="Simulated RR \/ loss across sparse range /);
-  // Dense data without gaps shows no simulated legend or spans.
-  const dense=[100,110,120,130].map(rr=>({myPreRR:2100+rr,myPreTierId:24,myTierId:24,myRR:20,partySize:1,won:true}));
-  const denseSvg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches:dense,zoomTier:null});
-  assert.doesNotMatch(denseSvg,/payout-trend simulated|Simulated \(sparse data\)/);
 });
