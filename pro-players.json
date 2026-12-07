@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.07",
-  "playerCount": 432,
-  "accountCount": 438,
-  "partnerPlayerCount": 128,
+  "version": "v2026.12.07.2",
+  "playerCount": 440,
+  "accountCount": 446,
+  "partnerPlayerCount": 132,
   "players": [
     {
       "handle": "77even",
@@ -690,6 +690,19 @@
       "accounts": [
         {
           "puuid": "b3e87648-35fc-528b-9589-ac9eff406881"
+        }
+      ]
+    },
+    {
+      "handle": "BuZz",
+      "team": "T1",
+      "teamCode": "T1",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "KR",
+      "accounts": [
+        {
+          "puuid": "2feab5c1-ad3e-5d47-aec3-1d725212f18c"
         }
       ]
     },
@@ -1994,6 +2007,19 @@
       ]
     },
     {
+      "handle": "Iceyyy",
+      "team": null,
+      "teamCode": null,
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "SG",
+      "accounts": [
+        {
+          "puuid": "609c1264-9305-583b-b65c-36515e52490c"
+        }
+      ]
+    },
+    {
       "handle": "icy",
       "team": null,
       "teamCode": null,
@@ -2120,6 +2146,19 @@
       "accounts": [
         {
           "puuid": "a93a8f84-7f84-5be8-b80d-564fe5292889"
+        }
+      ]
+    },
+    {
+      "handle": "iZu",
+      "team": "T1",
+      "teamCode": "T1",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "KR",
+      "accounts": [
+        {
+          "puuid": "1cddc74c-f452-5949-bd98-96883cc4b0cb"
         }
       ]
     },
@@ -4596,6 +4635,19 @@
       ]
     },
     {
+      "handle": "stax",
+      "team": "T1",
+      "teamCode": "T1",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "KR",
+      "accounts": [
+        {
+          "puuid": "4c7a6312-8720-57ff-8637-b2871563224c"
+        }
+      ]
+    },
+    {
       "handle": "stellar",
       "team": null,
       "teamCode": null,
@@ -4657,6 +4709,19 @@
       "accounts": [
         {
           "puuid": "d71b7cfd-6548-540c-9798-aa519a15744a"
+        }
+      ]
+    },
+    {
+      "handle": "styr0n",
+      "team": null,
+      "teamCode": null,
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "SG",
+      "accounts": [
+        {
+          "puuid": "d94dbb76-9480-5eba-8b1f-88ab2e99e439"
         }
       ]
     },
@@ -4813,6 +4878,19 @@
       "accounts": [
         {
           "puuid": "d19da49f-0ea4-5a23-b2b9-a84eafa4d7c4"
+        }
+      ]
+    },
+    {
+      "handle": "TenZ",
+      "team": "T1",
+      "teamCode": "T1",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "CA",
+      "accounts": [
+        {
+          "puuid": "e78609dd-dbad-54f1-8e08-2bae51861f09"
         }
       ]
     },
@@ -5428,6 +5506,19 @@
       ]
     },
     {
+      "handle": "yoman",
+      "team": null,
+      "teamCode": null,
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "KR",
+      "accounts": [
+        {
+          "puuid": "f38b06f1-35a7-52e7-9ee8-a55ae5fc5eca"
+        }
+      ]
+    },
+    {
       "handle": "yong",
       "team": null,
       "teamCode": null,
@@ -5450,6 +5541,19 @@
       "accounts": [
         {
           "puuid": "5b4a5dba-ba25-55d1-9c02-59dd41a9fe75"
+        }
+      ]
+    },
+    {
+      "handle": "Yuvi",
+      "team": null,
+      "teamCode": null,
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "IN",
+      "accounts": [
+        {
+          "puuid": "d938150b-7e63-5113-96a7-0df32f0f8fe4"
         }
       ]
     },
