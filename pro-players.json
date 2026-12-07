@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.05.2",
-  "playerCount": 416,
-  "accountCount": 422,
-  "partnerPlayerCount": 119,
+  "version": "v2026.12.07",
+  "playerCount": 432,
+  "accountCount": 438,
+  "partnerPlayerCount": 128,
   "players": [
     {
       "handle": "77even",
@@ -209,6 +209,19 @@
       "accounts": [
         {
           "puuid": "36017e13-e248-559d-8661-095dbd4d6a83"
+        }
+      ]
+    },
+    {
+      "handle": "artzin",
+      "team": "LOUD",
+      "teamCode": "LOUD",
+      "region": "Americas",
+      "baseRegion": "Americas",
+      "countryCode": "BR",
+      "accounts": [
+        {
+          "puuid": "df8cd707-ca76-5ca3-b58e-f28c19c433fb"
         }
       ]
     },
@@ -486,6 +499,19 @@
       ]
     },
     {
+      "handle": "benG",
+      "team": "KRÜ Esports",
+      "teamCode": "KRU",
+      "region": "Americas",
+      "baseRegion": "Americas",
+      "countryCode": "CL",
+      "accounts": [
+        {
+          "puuid": "8a822789-47e8-56de-b622-4b394e821b09"
+        }
+      ]
+    },
+    {
       "handle": "benjyfishy",
       "team": "Team Heretics",
       "teamCode": "TH",
@@ -508,6 +534,19 @@
       "accounts": [
         {
           "puuid": "a5cecee8-316c-54b0-9a71-fba36554b029"
+        }
+      ]
+    },
+    {
+      "handle": "bipo",
+      "team": null,
+      "teamCode": null,
+      "region": "EMEA",
+      "baseRegion": "EMEA",
+      "countryCode": "IT",
+      "accounts": [
+        {
+          "puuid": "ab5ce686-7f56-5918-a9d2-c47a95912710"
         }
       ]
     },
@@ -833,6 +872,19 @@
       "accounts": [
         {
           "puuid": "6e75a6d1-9c27-5674-9f66-e6e3d6802092"
+        }
+      ]
+    },
+    {
+      "handle": "CLZ",
+      "team": "Crazy Raccoon",
+      "teamCode": "CR",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "JP",
+      "accounts": [
+        {
+          "puuid": "98bf5c00-f8aa-5e11-83c1-aab14929c08d"
         }
       ]
     },
@@ -1383,6 +1435,19 @@
       ]
     },
     {
+      "handle": "Erv",
+      "team": "Weibo Gaming",
+      "teamCode": "WBG",
+      "region": "China",
+      "baseRegion": "China",
+      "countryCode": "CN",
+      "accounts": [
+        {
+          "puuid": "d641ac48-e79d-5c28-a9e7-fc82f60a506b"
+        }
+      ]
+    },
+    {
       "handle": "Ethan",
       "team": "NRG",
       "teamCode": "NRG",
@@ -1587,6 +1652,19 @@
       "accounts": [
         {
           "puuid": "bf89a8da-3efb-5b58-b2ee-6fb2e288fdc6"
+        }
+      ]
+    },
+    {
+      "handle": "foe",
+      "team": null,
+      "teamCode": null,
+      "region": "EMEA",
+      "baseRegion": "EMEA",
+      "countryCode": "UA",
+      "accounts": [
+        {
+          "puuid": "3da7caff-80f3-5a34-b817-caa2e29a74cc"
         }
       ]
     },
@@ -2002,7 +2080,7 @@
       "countryCode": "PH",
       "accounts": [
         {
-          "puuid": "1a9d2a8b-2860-5106-9789-e584f83684a2"
+          "puuid": "ba1825c2-c628-5e1b-ac45-2e0c48fa5ea1"
         }
       ]
     },
@@ -2140,6 +2218,19 @@
       ]
     },
     {
+      "handle": "Jinboong",
+      "team": null,
+      "teamCode": null,
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "KR",
+      "accounts": [
+        {
+          "puuid": "92f72165-bcc9-5c72-8c52-98b7a608fe76"
+        }
+      ]
+    },
+    {
       "handle": "Jinggg",
       "team": "All Gamers",
       "teamCode": "AG",
@@ -2149,6 +2240,19 @@
       "accounts": [
         {
           "puuid": "9ac13b84-e393-5327-8b8b-d30998fba73d"
+        }
+      ]
+    },
+    {
+      "handle": "JitboyS",
+      "team": "FULL SENSE",
+      "teamCode": "FS",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "TH",
+      "accounts": [
+        {
+          "puuid": "226d1505-9b11-5468-96ef-2b1c85fd38e6"
         }
       ]
     },
@@ -2357,6 +2461,19 @@
       "accounts": [
         {
           "puuid": "b727dbbe-98a5-5f47-a67a-e4a251bfecaa"
+        }
+      ]
+    },
+    {
+      "handle": "KEN",
+      "team": "ZETA DIVISION",
+      "teamCode": "ZETA",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "KR",
+      "accounts": [
+        {
+          "puuid": "b8c0de16-869c-58a1-b542-a51987b013ab"
         }
       ]
     },
@@ -2983,7 +3100,7 @@
       "countryCode": "JP",
       "accounts": [
         {
-          "puuid": "b8c0de16-869c-58a1-b542-a51987b013ab"
+          "puuid": "71bedae8-34a7-599b-b927-0b956f6ddf25"
         }
       ]
     },
@@ -3121,6 +3238,19 @@
       ]
     },
     {
+      "handle": "monyet",
+      "team": "Rex Regum Qeon",
+      "teamCode": "RRQ",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "ID",
+      "accounts": [
+        {
+          "puuid": "db994c6a-56be-5835-a09e-6779a484b60f"
+        }
+      ]
+    },
+    {
       "handle": "moose",
       "team": null,
       "teamCode": null,
@@ -3238,6 +3368,19 @@
       ]
     },
     {
+      "handle": "naTz",
+      "team": null,
+      "teamCode": null,
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "ID",
+      "accounts": [
+        {
+          "puuid": "3f6614ba-2a74-51ec-bc3d-81927de92472"
+        }
+      ]
+    },
+    {
       "handle": "nayte",
       "team": null,
       "teamCode": null,
@@ -3299,6 +3442,19 @@
       "accounts": [
         {
           "puuid": "25a06846-198b-5d43-a6fa-90c004bd6762"
+        }
+      ]
+    },
+    {
+      "handle": "neveR",
+      "team": null,
+      "teamCode": null,
+      "region": "China",
+      "baseRegion": "China",
+      "countryCode": "RU",
+      "accounts": [
+        {
+          "puuid": "d64fddf2-5cf4-59b5-99de-9316b75a863f"
         }
       ]
     },
@@ -4427,6 +4583,19 @@
       ]
     },
     {
+      "handle": "starxo",
+      "team": null,
+      "teamCode": null,
+      "region": "EMEA",
+      "baseRegion": "EMEA",
+      "countryCode": "PL",
+      "accounts": [
+        {
+          "puuid": "6261993a-3a82-5ded-a1da-e377065431c2"
+        }
+      ]
+    },
+    {
       "handle": "stellar",
       "team": null,
       "teamCode": null,
@@ -4436,6 +4605,19 @@
       "accounts": [
         {
           "puuid": "b0c8c993-b3c3-59ae-a5c0-9e401bb4a2af"
+        }
+      ]
+    },
+    {
+      "handle": "stonezy",
+      "team": null,
+      "teamCode": null,
+      "region": "EMEA",
+      "baseRegion": "EMEA",
+      "countryCode": "UA",
+      "accounts": [
+        {
+          "puuid": "5cca7bb6-9c4f-5354-b201-382ba78c3b56"
         }
       ]
     },
@@ -5064,6 +5246,19 @@
       ]
     },
     {
+      "handle": "xavi8k",
+      "team": "Rex Regum Qeon",
+      "teamCode": "RRQ",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "PH",
+      "accounts": [
+        {
+          "puuid": "932f3388-add1-5fd3-91af-2cb239d57154"
+        }
+      ]
+    },
+    {
       "handle": "xccurate",
       "team": null,
       "teamCode": null,
@@ -5125,6 +5320,19 @@
       "accounts": [
         {
           "puuid": "e65397f2-6a22-56c8-a060-e2ca5b7803df"
+        }
+      ]
+    },
+    {
+      "handle": "xffero",
+      "team": "Rex Regum Qeon",
+      "teamCode": "RRQ",
+      "region": "Pacific",
+      "baseRegion": "Pacific",
+      "countryCode": "ID",
+      "accounts": [
+        {
+          "puuid": "96150c52-ed20-5e1a-addd-9ef02d46efb1"
         }
       ]
     },
