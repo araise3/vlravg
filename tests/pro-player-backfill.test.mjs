@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { loadProPlayers, mergeTrackedPlayers, proPlayersFromLibrary } from '../.github/scripts/refresh-rr-history.mjs';
 
 test('the committed pro library supplies every resolved account to the refresh queue', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const library = JSON.parse(await readFile(new URL('../pro-players.json', import.meta.url), 'utf8'));
   const players = await loadProPlayers();
-  assert.equal(players.length, 422);
+  assert.equal(players.length, library.accountCount);
+  assert.ok(players.length >= 446);
   assert.equal(new Set(players.map(player => player.puuid)).size, players.length);
   assert.ok(players.every(player => player.platform === 'pc'));
   assert.ok(players.some(player => player.pro_handle === 'zekken'
