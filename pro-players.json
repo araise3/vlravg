@@ -1,7 +1,7 @@
 {
-  "version": "v2026.12.10",
-  "playerCount": 488,
-  "accountCount": 494,
+  "version": "v2026.12.10.2",
+  "playerCount": 489,
+  "accountCount": 495,
   "partnerPlayerCount": 139,
   "players": [
     {
@@ -2081,6 +2081,19 @@
       "accounts": [
         {
           "puuid": "a6f036f0-59a3-5fdc-808d-dcfea8df5a69"
+        }
+      ]
+    },
+    {
+      "handle": "Haodong",
+      "team": null,
+      "teamCode": null,
+      "region": "China",
+      "baseRegion": "China",
+      "countryCode": "CN",
+      "accounts": [
+        {
+          "puuid": "c0a658fd-e75f-5a72-a634-24b3ca4acda9"
         }
       ]
     },
