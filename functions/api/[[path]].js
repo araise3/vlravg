@@ -98,6 +98,8 @@ import { withD1RetryContext } from "../../lib/d1-retry.mjs";
 
 const UPSTREAM = "https://api.henrikdev.xyz";
 const PREFIX = "/api";
+const APP_ORIGIN = "http://tauri.localhost";
+const ACCOUNT_LOOKUP = /^\/api\/account\/[^/]+\/[^/]+$/;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const MATCH_ARCHIVE_ROUTE = new RegExp(`^/match-archive/(${UUID})/(${UUID})$`, 'i');
 const MATCH_ARCHIVE_PAGE_SIZE = 10;
@@ -1027,7 +1029,15 @@ export async function onRequestGet(rawContext) {
   }
   const henrikKey=workflow?env.HENRIK_WORKFLOW_KEY:env.HENRIK_KEY;
   const admission={pool:null};
-  const response=await handleGet(context,{workflow,henrikKey,admission});
+  let response=await handleGet(context,{workflow,henrikKey,admission});
+  // Ascend Companion (the owner's patched desktop app, page origin http://tauri.localhost) resolves a
+  // typed Riot ID to an account for its dodge list. Only this route and only that origin may read
+  // the answer cross-origin; every other route stays same-origin.
+  if(request.headers.get('Origin')===APP_ORIGIN&&ACCOUNT_LOOKUP.test(new URL(request.url).pathname)){
+    response=new Response(response.body,response);
+    response.headers.set('Access-Control-Allow-Origin',APP_ORIGIN);
+    response.headers.append('Vary','Origin');
+  }
   if(workflow){
     response.headers.set('X-Workflow-Pacing','upstream-v1');
     // Pool name only; the public key's quota headers are never forwarded.
@@ -1166,6 +1176,11 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     url.search = ''; // Share the five-minute cache; callers cannot override force.
   } else if (route.matchDetail) {
     url.search = '';
+  } else if (route.trackAccount) {
+    // track=0: resolve the Riot ID without enrolling the account into rr_players (the RR corpus).
+    // Used by Ascend Companion's dodge list. Stripped so it never reaches HenrikDev or the cache key.
+    match.noTrack = url.searchParams.get('track') === '0';
+    url.searchParams.delete('track');
   }
   // One cache key per PUUID: arbitrary query strings must not bypass the
   // hourly refresh or supply their own force/name/timestamp parameters.
@@ -1219,7 +1234,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   const cached = workflow || route.rrCollect || route.rrFeature || route.rrHeal || route.nameBackfill || (route.nameHistory && !storedNameHistory.history.length)
     ? null : await cache.match(cacheKey);
   if (cached) {
-    if(route.trackAccount){
+    if(route.trackAccount&&!match.noTrack){
       // Corpus enrolment is a side effect; a failed write must not block a search.
       try{await trackAccountResponse(env,await cached.clone().text(),route,match);}
       catch(e){if(e?.message==='Wrong account')return json({error:'RR account could not be tracked'},503);
@@ -1461,7 +1476,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     }
   }
 
-  if(upstream.status===200&&route.trackAccount){
+  if(upstream.status===200&&route.trackAccount&&!match.noTrack){
     try{await trackAccountResponse(env,bodyText,route,match);}
     catch(e){
       if(e?.message==='Wrong account')return json({error:'RR account could not be tracked'},503);
