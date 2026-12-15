@@ -407,6 +407,16 @@ All hand-built charts follow one system, checked against the dataviz method:
   "OT" on overtime scorelines and a dashed rule between margins; the overview
   clutch outcome split is a thin segmented bar with gaps. (The clutch tiles
   briefly went neutral; their old colours were restored on request.)
+  On 15 Dec 2026 "RR by result" became a dumbbell chart: with bars starting at
+  0, every bar was 17 to 24 RR long and the rows looked alike. Each scoreline
+  now has a red dot (RR lost per loss) and a green dot (RR gained per win) on
+  one zoomed RR axis (`rrResultAxis`: steps of 1, 2, 2.5, 5 or 10, at most
+  five intervals), joined by a line. Dot area grows with the game count
+  (`rrResultDotSize`, smaller on phones), and dots under 3 games are faded.
+  Values and counts sit in fixed Loss/Win columns (counts hidden on phones).
+  Scorelines whose winner has fewer than 13 rounds are tagged "early" and listed
+  last (`buildRRScoreRows` `early`): those games ended early, a surrender or a
+  remake, which HenrikDev does not tell apart.
 
 ## Intentional differences
 

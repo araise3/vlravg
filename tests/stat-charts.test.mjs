@@ -207,9 +207,9 @@ test('every score-margin bar shows its count on top and the chart has no hover t
   assert.doesNotMatch(svg,/chart-tooltip|has-active|class="hit"/);
 });
 
-test('RR by result is a diverging bar chart: losses left, wins right, values and counts at the bar ends',async()=>{
+test('RR by result is a dumbbell per scoreline on a zoomed shared axis, values and counts in columns',async()=>{
   const m=(myR,opR,rr)=>({myR,opR,won:myR>opR,myRR:rr,myTierId:15,partySize:1,isPlacement:false});
-  const matches=[m(13,11,20),m(13,11,22),m(11,13,-18),m(14,12,24),m(13,3,30)];
+  const matches=[m(13,11,20),m(13,11,22),m(11,13,-18),m(14,12,24),m(13,3,30),m(8,0,23)];
   const html=await renderHtml('/src/app/pages/RR.jsx','RRResultChart',{matches});
   assert.match(html,/data-slot="rr-result-chart"/);
   const rows=[...html.matchAll(/<li aria-label="([^"]+)"/g)].map(r=>r[1]);
@@ -217,14 +217,38 @@ test('RR by result is a diverging bar chart: losses left, wins right, values and
     '13–11: 2 wins averaging +21.0 RR, 1 loss averaging −18.0 RR',
     '14–12 (overtime): 1 win averaging +24.0 RR, no losses',
     '13–3: 1 win averaging +30.0 RR, no losses',
+    '8–0 (ended early): 1 win averaging +23.0 RR, no losses',
   ]);
-  // One shared scale: the largest average (30) fills its side.
-  assert.match(html,/width:calc\(\(100% - 4\.75rem\) \* 1\.0000\);background:var\(--chart-win\)/);
-  assert.match(html,/width:calc\(\(100% - 4\.75rem\) \* 0\.6000\);background:var\(--chart-loss\)/);
-  assert.match(html,/>\+21\.0<\/span> <span class="text-muted-foreground">\(2\)<\/span>/);
+  // The axis is zoomed to the averages (17.5 to 30 in steps of 2.5), not anchored at 0.
+  assert.match(html,/>17\.5<\/span>/);
+  assert.match(html,/>30<\/span>/);
+  assert.doesNotMatch(html,/>0<\/span>/);
+  // 13–11 has a loss dot and a win dot; one-sided rows get one dot.
+  assert.equal((html.match(/data-dot="loss"/g)||[]).length,1);
+  assert.equal((html.match(/data-dot="win"/g)||[]).length,4);
+  // Fewer than three games: faded.
+  assert.match(html,/data-dot="win"[^>]*opacity:0\.4/);
+  assert.match(html,/>\+21\.0<\/span><span class="hidden text-muted-foreground sm:inline"> \(2\)<\/span>/);
   assert.match(html,/OT<\/span>/);
+  assert.match(html,/early<\/span>/);
   assert.doesNotMatch(html,/<table/);
   assert.match(await renderHtml('/src/app/pages/RR.jsx','RRResultChart',{matches:[]}),/No wins or losses with both a recorded score and eligible RR yet/);
+});
+
+test('RR by result axis picks a nice step with at most five intervals, and dot area grows with games',async()=>{
+  const {rrResultAxis,rrResultDotSize}=await load('/src/app/pages/RR.jsx');
+  assert.deepEqual(rrResultAxis([16.8,24,null]),{lo:16,hi:24,ticks:[16,18,20,22,24]});
+  assert.deepEqual(rrResultAxis([30,35]).ticks,[30,31,32,33,34,35]);
+  assert.deepEqual(rrResultAxis([20,20]),{lo:19,hi:21,ticks:[19,20,21]});
+  assert.ok(rrResultDotSize(1)<rrResultDotSize(4)&&rrResultDotSize(4)<rrResultDotSize(16));
+  assert.equal(rrResultDotSize(1000),16);
+  assert.ok(rrResultDotSize(1000,true)<rrResultDotSize(1000));
+});
+
+test('score rows put games that ended early after every full-length scoreline',()=>{
+  const m=(myR,opR,rr)=>({myR,opR,won:myR>opR,myRR:rr,myTierId:15,partySize:1,isPlacement:false});
+  const rows=scoreRows([m(8,0,23),m(13,1,21),m(13,11,18),m(3,9,-20)]);
+  assert.deepEqual(Array.from(rows,r=>[r.high,r.low,r.early]),[[13,11,false],[13,1,false],[9,3,true],[8,0,true]]);
 });
 
 test('the app shell loads one module entry and no inline application script',()=>{

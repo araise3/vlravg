@@ -769,53 +769,108 @@ export function RRRankTable({matches}){
   );
 }
 
-// RR by result: one row per exact scoreline (closest margin first). The
-// average RR lost per loss grows left in red, the average RR gained per win
-// grows right in green, on one shared scale; each bar end carries its value
-// and game count. Rows are HTML so they stay sharp and fit any width.
+// RR by result: a dumbbell per exact scoreline (closest margin first, games that
+// ended early last). Both averages sit on one zoomed RR axis, as amounts:
+// RR lost per loss in red, RR gained per win in green, joined by a line whose
+// length is how much more one side moves than the other. A dot's size is its
+// game count; under RR_RESULT_FEW games it is faded. Exact values and counts
+// sit in fixed columns on the right. Rows are HTML so they stay sharp at any
+// width; tick positions share one inset with the dots.
+const RR_RESULT_FEW=3;
+const RR_RESULT_INSET=9;
+const RR_RESULT_INSET_COMPACT=6;
+
+// Nice axis over the averages: steps of 1, 2, 2.5, 5 or 10 RR, at most five intervals.
+export function rrResultAxis(values){
+  const finite=values.filter(Number.isFinite);
+  if(!finite.length)return{lo:0,hi:1,ticks:[0,1]};
+  const min=Math.min(...finite),max=Math.max(...finite);
+  const step=[1,2,2.5,5,10].find(s=>Math.ceil(max/s)-Math.floor(min/s)<=5)||Math.ceil((max-min)/5/10)*10;
+  let lo=Math.max(0,Math.floor(min/step)*step),hi=Math.ceil(max/step)*step;
+  if(hi===lo){hi+=step;lo=Math.max(0,lo-step);}
+  const ticks=[];
+  for(let v=lo;v<=hi+1e-9;v+=step)ticks.push(Math.round(v*100)/100);
+  return{lo,hi,ticks};
+}
+
+// Dot diameter in px: area grows with the game count; phones cap it lower.
+export function rrResultDotSize(count,compact=false){
+  const radius=compact?Math.min(5.5,2+Math.sqrt(Math.max(1,count))*.8):Math.min(8,2.5+Math.sqrt(Math.max(1,count))*1.2);
+  return Math.round(2*radius);
+}
+
 export function RRResultChart({matches}){
+  const compact=useIsMobile();
   const rows=buildRRScoreRows(matches);
   if(!rows.length)return <p className="text-sm text-muted-foreground">No wins or losses with both a recorded score and eligible RR yet.</p>;
-  const scale=Math.max(1,...rows.flatMap(({stats:s})=>[s.avgGain??0,s.avgLoss??0]));
+  const {lo,hi,ticks}=rrResultAxis(rows.flatMap(({stats:s})=>[s.avgGain,s.avgLoss]));
   const games=(n,one,many)=>`${n} ${n===1?one:many}`;
-  // Each side keeps 4.75rem beside the bar for its value label.
-  const barWidth=value=>`calc((100% - 4.75rem) * ${(Math.abs(value)/scale).toFixed(4)})`;
-  const side=(value,count,kind)=>{
-    if(value==null)return <span className={cn('absolute top-1/2 -translate-y-1/2 text-xs text-muted-foreground',kind==='win'?'left-1.5':'right-1.5')}>—</span>;
-    const width=barWidth(value);
+  const inset=compact?RR_RESULT_INSET_COMPACT:RR_RESULT_INSET;
+  const at=value=>`calc(${inset}px + (100% - ${2*inset}px) * ${((value-lo)/(hi-lo)).toFixed(4)})`;
+  const cols='grid grid-cols-[var(--score-w)_minmax(0,1fr)_var(--val-w)_var(--val-w)]';
+  const dot=(value,count,kind)=>{
+    const size=rrResultDotSize(count,compact);
     return (
-      <>
-        <span className={cn('absolute top-1/2 h-3.5 -translate-y-1/2',kind==='win'?'left-0 rounded-r-[4px]':'right-0 rounded-l-[4px]')}
-          style={{width,background:kind==='win'?'var(--chart-win)':'var(--chart-loss)'}}/>
-        <span className={cn('absolute top-1/2 -translate-y-1/2 text-xs whitespace-nowrap tabular-nums',kind==='win'?'text-positive':'text-negative')}
-          style={kind==='win'?{left:`calc(${width} + 6px)`}:{right:`calc(${width} + 6px)`}}>
-          <span className="font-semibold">{rrSigned(kind==='win'?value:-value,1)}</span> <span className="text-muted-foreground">({count})</span>
-        </span>
-      </>
+      <span key={kind} data-dot={kind} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{left:at(value),width:size,height:size,background:kind==='win'?'var(--chart-win)':'var(--chart-loss)',
+          opacity:count<RR_RESULT_FEW?.4:1,boxShadow:'0 0 0 2px var(--card)'}}/>
     );
   };
+  const valueCell=(value,count,kind)=>value==null
+    ?<span className="text-right text-xs text-muted-foreground">—</span>
+    :<span className={cn('text-right text-xs whitespace-nowrap tabular-nums',kind==='win'?'text-positive':'text-negative')}>
+      <span className="font-semibold">{rrSigned(kind==='win'?value:-value,1)}</span><span className="hidden text-muted-foreground sm:inline"> ({count})</span>
+    </span>;
   return (
-    <div data-slot="rr-result-chart" className="flex flex-col">
-      <div className="grid grid-cols-[4.25rem_1fr_1fr] gap-x-0 pb-2 text-xs text-muted-foreground" aria-hidden="true">
-        <span>Score</span>
-        <span className="pr-2 text-right">RR per loss</span>
-        <span className="pl-2">RR per win</span>
+    <div data-slot="rr-result-chart" className="flex flex-col [--score-w:3.5rem] [--val-w:2.75rem] sm:[--score-w:4.25rem] sm:[--val-w:5.25rem]">
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
+        <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{background:'var(--chart-loss)'}}/>RR lost per loss</span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{background:'var(--chart-win)'}}/>RR gained per win</span>
+        <span>Dot size = games, faded under {RR_RESULT_FEW}</span>
       </div>
-      <ul className="flex flex-col" aria-label="Average recorded RR per win and per loss for each exact scoreline">
-        {rows.map(({high,low,margin,stats:s},index)=>{
-          const newMargin=index>0&&rows[index-1].margin!==margin;
-          const label=`${high}–${low}${high>13?' (overtime)':''}: `+
-            [s.wins?`${games(s.wins,'win','wins')} averaging ${rrSigned(s.avgGain,1)} RR`:'no wins',
-              s.losses?`${games(s.losses,'loss','losses')} averaging ${rrSigned(-s.avgLoss,1)} RR`:'no losses'].join(', ');
-          return (
-            <li key={`${high}-${low}`} aria-label={label} className={cn('grid h-8 grid-cols-[4.25rem_1fr_1fr] items-center',newMargin&&'mt-1.5 border-t border-dashed pt-1.5 h-[2.375rem]')}>
-              <span className="text-sm font-medium whitespace-nowrap tabular-nums" aria-hidden="true">{high}–{low}{high>13&&<span className="ml-1 text-[10px] font-normal text-muted-foreground">OT</span>}</span>
-              <span className="relative h-full border-r border-[var(--chart-axis)]" aria-hidden="true">{side(s.avgLoss,s.losses,'loss')}</span>
-              <span className="relative h-full" aria-hidden="true">{side(s.avgGain,s.wins,'win')}</span>
-            </li>
-          );
-        })}
-      </ul>
+      <div className={cn(cols,'pb-1.5 text-xs text-muted-foreground')} aria-hidden="true">
+        <span>Score</span>
+        <span className="pl-2">RR per game</span>
+        <span className="text-right">Loss</span>
+        <span className="text-right">Win</span>
+      </div>
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-y-0" style={{left:'var(--score-w)',right:'calc(var(--val-w) * 2)'}} aria-hidden="true">
+          {ticks.map(t=><span key={t} className="absolute inset-y-0 w-px bg-[var(--chart-grid)]" style={{left:at(t)}}/>)}
+        </div>
+        <ul className="relative flex flex-col" aria-label="Average recorded RR per win and per loss for each exact scoreline">
+          {rows.map(({high,low,margin,early,stats:s},index)=>{
+            const prev=rows[index-1];
+            const firstEarly=early&&!prev?.early;
+            const newGroup=index>0&&(firstEarly||(!early&&prev.margin!==margin));
+            const label=`${high}–${low}${high>13?' (overtime)':early?' (ended early)':''}: `+
+              [s.wins?`${games(s.wins,'win','wins')} averaging ${rrSigned(s.avgGain,1)} RR`:'no wins',
+                s.losses?`${games(s.losses,'loss','losses')} averaging ${rrSigned(-s.avgLoss,1)} RR`:'no losses'].join(', ');
+            const values=[s.avgLoss,s.avgGain].filter(v=>v!=null);
+            const dots=[[s.avgLoss,s.losses,'loss'],[s.avgGain,s.wins,'win']].filter(([v])=>v!=null).sort((a,b)=>b[1]-a[1]);
+            return (
+              <li key={`${high}-${low}`} aria-label={label} className={cn(cols,'h-8 items-center',newGroup&&'mt-1.5 h-[2.375rem] border-t border-dashed pt-1.5')}>
+                <span className="text-sm font-medium whitespace-nowrap tabular-nums" aria-hidden="true">{high}–{low}
+                  {high>13&&<span className="ml-1 text-[10px] font-normal text-muted-foreground">OT</span>}
+                  {early&&<span className="ml-1 text-[10px] font-normal text-muted-foreground">early</span>}
+                </span>
+                <span className="relative h-full" aria-hidden="true">
+                  {values.length===2&&<span className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-[var(--chart-axis)]"
+                    style={{left:at(Math.min(...values)),width:`calc((100% - ${2*inset}px) * ${(Math.abs(values[0]-values[1])/(hi-lo)).toFixed(4)})`}}/>}
+                  {dots.map(([v,n,kind])=>dot(v,n,kind))}
+                </span>
+                <span aria-hidden="true" className="contents">{valueCell(s.avgLoss,s.losses,'loss')}{valueCell(s.avgGain,s.wins,'win')}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className={cn(cols,'pt-1 text-[11px] text-muted-foreground tabular-nums')} aria-hidden="true">
+        <span/>
+        <span className="relative h-4">
+          {ticks.map(t=><span key={t} className="absolute top-0 -translate-x-1/2" style={{left:at(t)}}>{t}</span>)}
+        </span>
+      </div>
     </div>
   );
 }

@@ -4400,8 +4400,11 @@ function buildRRScoreRows(matches){
     if(!groups.has(key))groups.set(key,{high,low,margin:high-low,matches:[]});
     groups.get(key).matches.push(m);
   });
-  return [...groups.values()].sort((a,b)=>a.margin-b.margin||a.high-b.high).map(g=>({
-    high:g.high,low:g.low,margin:g.margin,stats:computeRRStats(g.matches),
+  // A winner below 13 rounds means the match ended early (a surrender; HenrikDev
+  // can't tell a remake apart). Those rows go last instead of among full games.
+  const early=g=>g.high<13;
+  return [...groups.values()].sort((a,b)=>early(a)-early(b)||a.margin-b.margin||a.high-b.high).map(g=>({
+    high:g.high,low:g.low,margin:g.margin,early:early(g),stats:computeRRStats(g.matches),
   }));
 }
 
