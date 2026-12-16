@@ -107,7 +107,7 @@ Every Clutch ceremony is a won 1v2+, but the ceremony is one per round, and 15 w
 
 ## Limits
 
-- **Idle but connected players.** Respawn presence should count them present, but no such round occurred in this sample, so it is untested.
+- **Idle but connected players.** Decided 16 Dec 2026 (owner): a connected player who stands still all round counts as present. The replay counts them, because their agent respawns. The site's `presentCount` should too: a positional snapshot lists every living player wherever they stand (inference; no such round occurred in this sample, so both are untested). One exception on the site: in a round with no positional snapshot at all, `presentCount` falls back to Riot's `received_penalty`, so a player penalised for being AFK would count as absent there.
 - **Revives by other players.** 124 self-revives but only 5 revives of one player by another in the 27 replays.
 - **Weapon kept.** A save is checked as surviving the round, not by reading the next round's inventory. HenrikDev's next-round economy cannot settle it either: of 13 saves followed by a round in the same half, 9 started it with the same weapon and 4 with a different, more expensive one (bought or picked up), while 153 of 445 losses also started with the same weapon again (bought again). Reading the replay's inventory fields is not done.
 - **Modes and endings.** All 27 are competitive; 5 went to overtime. No surrender, remake, Swiftplay or Premier match is in the sample, so `surrendered` round results and those modes' timers are untested.
