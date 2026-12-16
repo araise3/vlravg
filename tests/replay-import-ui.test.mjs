@@ -153,6 +153,23 @@ test('an opened match card carries the replay row: match ID, status and upload',
   assert.equal(source.match(/<ReplaySection m=\{m\}\/>/g)?.length, 2, 'desktop and phone cards');
 });
 
+test('the replay row is one compact line with the match ID truncated, not wrapped', () => {
+  // 16 Dec 2026, on request: the row took more height than it needed.
+  const source = readFileSync(new URL('../src/app/replay-section.jsx', import.meta.url), 'utf8');
+  // A bordered strip like the stat tiles (.mc-stats), not a rule above a line.
+  // A flex gap, not space-y: Tailwind v4's space-y puts margin below the row
+  // when the hidden Turnstile box follows it, adding 8px.
+  assert.match(source, /<section className="-mt-1 -mb-1\.5 flex flex-col gap-2 rounded-\[10px\] border border-\[#27272a\] bg-\[#18181b\] px-3 py-1\.5 text-sm"/);
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.match(css, /\.mc-stats \{[^}]*border: 1px solid #27272a; border-radius: 10px;/);
+  assert.match(css, /\.mc-stat-tile \{[^}]*background: #18181b;/);
+  assert.match(source, /<div className="flex min-h-6 items-center gap-x-3">/);
+  assert.match(source, /className="min-w-0 flex-1 truncate font-mono text-xs [^"]*select-all" data-slot="match-id" title=\{id\}/);
+  assert.doesNotMatch(source, /break-all|flex-wrap/);
+  assert.doesNotMatch(source, /size="sm"/, 'xs controls');
+  assert.equal(source.match(/<Button variant="(ghost|outline)" size="xs" /g)?.length, 2);
+});
+
 test('a stored replay shows its full export finishing after Stored', () => {
   const base = { status: 'parsed', parsed_at: '2026-11-26T03:46:02Z', counts: { rounds: 28, kills: 211 }, progress: {} };
   const plain = value => JSON.parse(JSON.stringify(value));

@@ -53,18 +53,23 @@ export function ReplaySection({m}){
   const view=replayRowView(id);
   const enabled=s.replayConfig?.enabled;
   return (
-    <section className="space-y-2 border-t pt-3 text-sm" aria-label="Replay" data-slot="match-replay">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="flex items-center gap-1.5 font-medium">
+    // One 24px line in a bordered strip styled like the stat tiles above the
+    // teams (.mc-stats), 16 Dec 2026, on request: it took more height than it
+    // needed. 12px under the teams, xs controls, 6px less card padding below,
+    // and the match ID truncated rather than wrapped (select-all still copies
+    // it whole).
+    <section className="-mt-1 -mb-1.5 flex flex-col gap-2 rounded-[10px] border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-sm" aria-label="Replay" data-slot="match-replay">
+      <div className="flex min-h-6 items-center gap-x-3">
+        <span className="flex shrink-0 items-center gap-1.5 font-medium">
           <Hint content={DEMOS_HINT}>Replay</Hint><WipBadge/>
         </span>
-        <span className="min-w-0 font-mono text-xs break-all text-muted-foreground select-all" data-slot="match-id" title="Match ID">{id}</span>
-        <span className="ml-auto flex flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground select-all" data-slot="match-id" title={id}>{id}</span>
+        <span className="flex shrink-0 items-center gap-2 text-xs">
           <span role="status" className={cn('font-medium',TONES[view.tone]||'text-muted-foreground')}>{view.label}</span>
-          {enabled===false&&<span className="text-muted-foreground">Uploads are unavailable right now</span>}
-          {view.foldable&&<Button variant="ghost" size="sm" aria-expanded={!view.folded} onClick={()=>toggleReplaySteps(id)}>{view.folded?'Details':'Hide details'}</Button>}
+          {enabled===false&&<span className="text-muted-foreground">Uploads unavailable</span>}
+          {view.foldable&&<Button variant="ghost" size="xs" aria-expanded={!view.folded} onClick={()=>toggleReplaySteps(id)}>{view.folded?'Details':'Hide details'}</Button>}
           {view.canUpload&&(
-            <Button variant="outline" size="sm" aria-label={`Upload replay for ${m.mapName||'this match'}`} onClick={()=>inputRef.current?.click()}>
+            <Button variant="outline" size="xs" aria-label={`Upload replay for ${m.mapName||'this match'}`} onClick={()=>inputRef.current?.click()}>
               <Upload aria-hidden="true"/>Upload .vrf
             </Button>
           )}
