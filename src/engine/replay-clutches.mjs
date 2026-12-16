@@ -1,7 +1,8 @@
 // Clutch situations rebuilt from an uploaded replay's compact document
 // (version 2, lib/replay-compact.mjs), and a check that the replay's kills are
-// HenrikDev's kills. Measured on 24 matches (docs/replay-clutch-validation.md):
-// every round's kills lined up one to one, and these rules gave the same 614
+// HenrikDev's kills. Measured on 68 matches (docs/replay-clutch-validation.md):
+// every round's kills lined up once deaths in one instant may come in either
+// order and fall deaths may name a killer, and these rules gave the same
 // clutch situations as the site's detection from HenrikDev alone.
 //
 // Pure functions, no DOM: core.mjs calls them for an opened match card whose
@@ -10,7 +11,8 @@
 
 // Per round, from the replay's own fields: start, end (the round result's
 // write), winner, reason, who was present (their agent respawned for the
-// round), and deaths in order with revived ones removed.
+// round), and deaths in order with revived ones removed. Rounds a surrender
+// left unplayed have a result but never started: nobody was present.
 export function replayRounds(compact){
   const ev=compact?.events;
   if(compact?.version!==2||!ev)return null;
@@ -32,7 +34,7 @@ export function replayRounds(compact){
     });
     const deaths=events.filter((e,j)=>e.kind==='death'&&!undone.has(j));
     const prevEnd=ends.filter(e=>e<end).at(-1)??-Infinity;
-    const present=new Set(ev.respawns.filter(([t])=>t>prevEnd&&t<=end).map(([,p])=>p));
+    const present=new Set(i<starts.length?ev.respawns.filter(([t])=>t>prevEnd&&t<=end).map(([,p])=>p):[]);
     return{index:i,start:lo,end,winner,reason,present,deaths,kills:ev.kills.filter(([t])=>inRound(t))};
   });
 }
@@ -40,8 +42,10 @@ export function replayRounds(compact){
 // Clutch situations per player PUUID: [{round (1-based), type, outcome}].
 // A player's clutch starts the first time they are their team's last one
 // alive with an enemy alive; only deaths up to the round's end count for
-// that. Outcome: win if their team won, else loss if they died in the round
-// (post-round included), else save.
+// that, and deaths in the same millisecond count together (a trade is one
+// instant, whatever order the replay lists it in). Outcome: win if their
+// team won, else loss if they died in the round (post-round included), else
+// save.
 export function replayClutches(compact){
   const rounds=replayRounds(compact);
   if(!rounds)return null;
@@ -51,9 +55,10 @@ export function replayClutches(compact){
   for(const r of rounds){
     const alive=new Map(compact.players.map((p,i)=>[i,r.present.has(i)&&!!team[i]]));
     const latched=new Map();
-    for(const d of r.deaths){
-      if(d.t>r.end)break;
+    const deaths=r.deaths.filter(d=>d.t<=r.end);
+    for(const[j,d]of deaths.entries()){
       alive.set(d.player,false);
+      if(deaths[j+1]?.t===d.t)continue;
       for(const side of ['red','blue']){
         const mine=[...alive].filter(([i,a])=>a&&team[i]===side).map(([i])=>i);
         const enemies=[...alive].filter(([i,a])=>a&&team[i]&&team[i]!==side).length;
@@ -71,18 +76,37 @@ export function replayClutches(compact){
 
 // Does the replay describe the same kills as HenrikDev, round by round: the
 // same killer and victim in the same order? killOrder is the processed
-// match's per-round [[killer,victim]] PUUID list (processMatch). A replay
-// that fails this is not used, however well it decodes.
+// match's per-round [[killer, victim, fall death, ms in round]] list
+// (processMatch). Two allowances, both seen in real matches: kills the
+// replay has in one millisecond may come in any order, if HenrikDev has
+// them in one millisecond too; and a fall death the replay calls a
+// self-kill may name a killer in HenrikDev, which credits the last player
+// who damaged the victim. A replay that fails this is not used, however
+// well it decodes.
 export function alignReplayKills(compact,killOrder){
   const rounds=replayRounds(compact);
   if(!rounds||!Array.isArray(killOrder))return{aligned:false,reason:'no round data'};
   if(rounds.length!==killOrder.length)return{aligned:false,reason:`${rounds.length} replay rounds, ${killOrder.length} in the match`};
   const subject=i=>compact.players[i]?.subject??null;
+  const same=([k,v],[hk,hv,fall])=>v===hv&&(k===hk||(fall===true&&k===v));
   for(const r of rounds){
-    const mine=r.kills.map(([,k,v])=>[subject(k),subject(v)]);
     const theirs=killOrder[r.index]||[];
-    if(mine.length!==theirs.length||mine.some(([k,v],j)=>k!==theirs[j][0]||v!==theirs[j][1]))
-      return{aligned:false,reason:`round ${r.index+1} kills differ`};
+    const differ={aligned:false,reason:`round ${r.index+1} kills differ`};
+    if(r.kills.length!==theirs.length)return differ;
+    for(let j=0;j<r.kills.length;){
+      let end=j+1;
+      while(end<r.kills.length&&r.kills[end][0]===r.kills[j][0])end++;
+      const mine=r.kills.slice(j,end).map(([,k,v])=>[subject(k),subject(v)]);
+      const slice=theirs.slice(j,end);
+      if(slice.some(h=>h[3]!==slice[0][3]))return differ;
+      const left=[...slice];
+      for(const kill of mine){
+        const at=left.findIndex(h=>same(kill,h));
+        if(at<0)return differ;
+        left.splice(at,1);
+      }
+      j=end;
+    }
   }
   return{aligned:true,reason:null};
 }

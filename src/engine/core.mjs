@@ -2025,10 +2025,21 @@ function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemy
   let myAlive=startMyAlive,enemyAlive=startEnemyAlive,meAlive=true;
   let clutchType=null,clutchStartMs=null,deathMs=null;
   let killsAfterClutch=0,killTimes=[],enemyAliveAfterLastKill=null;
+  // Deaths in the same millisecond (a trade, a multikill) happen at once,
+  // but the feed lists them in an arbitrary order: replays have such pairs
+  // the other way round in 7 of 68 matches. So the clutch check runs once
+  // per instant, after all its deaths, and the player's kills in the
+  // instant that starts their clutch are not clutch kills
+  // (docs/replay-clutch-validation.md, 17 Dec 2026).
+  let pendingDeath=false,clutchBeforeInstant=false;
 
-  for(const k of roundKills){
+  for(let i=0;i<roundKills.length;i++){
+    const k=roundKills[i];
     const victim=k.victim?.puuid;
     const killMs=k.time_in_round_in_ms??0;
+    const firstOfInstant=i===0||(roundKills[i-1].time_in_round_in_ms??0)!==killMs;
+    const lastOfInstant=i===roundKills.length-1||(roundKills[i+1].time_in_round_in_ms??0)!==killMs;
+    if(firstOfInstant)clutchBeforeInstant=clutchType!=null;
 
     // Post-Round Phase (after endMs, see roundEndMs): the round is decided.
     // Only the player's own death still matters, since dying there loses
@@ -2046,10 +2057,15 @@ function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemy
       // The tracked player's own death ends their round — stop here so
       // nothing after it counts toward them.
       if(victim===puuid){meAlive=false;deathMs=killMs;break;}
+      pendingDeath=true;
+    }
 
-      // Last teammate down, player still up → clutch begins. Latched on
-      // first trigger only; myAlive only ever counts down, so it can
-      // pass through 1 exactly once per round.
+    // Last teammate down, player still up → clutch begins. Latched on
+    // first trigger only; myAlive only ever counts down, so it can
+    // pass through 1 exactly once per round. Checked at the end of the
+    // instant, once every death in it has counted.
+    if(lastOfInstant&&pendingDeath){
+      pendingDeath=false;
       if(meAlive&&myAlive===1&&clutchType==null){
         clutchType=enemyAlive;
         clutchStartMs=killMs;
@@ -2057,9 +2073,11 @@ function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemy
     }
 
     // Kills the player lands once the clutch is underway. Self-kills
-    // (walking into your own utility) don't count as progress.
+    // (walking into your own utility) don't count as progress. A kill in
+    // a lone death's instant counts as before (alone from the start).
     const isSelfKill=k.killer?.puuid===victim;
-    if(clutchType!=null&&k.killer?.puuid===puuid&&!isSelfKill){
+    const afterStart=clutchBeforeInstant||(firstOfInstant&&lastOfInstant);
+    if(clutchType!=null&&afterStart&&k.killer?.puuid===puuid&&!isSelfKill){
       killsAfterClutch++;
       enemyAliveAfterLastKill=enemyAlive;
       killTimes.push(killMs);
@@ -2180,8 +2198,9 @@ function processMatch(m){
   // The searched player's counted clutches one by one, for the Clutches
   // page: null when the match has no round data, [] when it has no clutch.
   let myClutches=null;
-  // Per round, [killer, victim] PUUIDs in kill order: what an uploaded
-  // replay must reproduce before its round facts are used (alignReplayKills).
+  // Per round, [killer, victim, fall death, ms in round] in kill order: what
+  // an uploaded replay must reproduce before its round facts are used
+  // (alignReplayKills).
   let killOrder=null;
   if(Array.isArray(m.kills)&&Array.isArray(m.rounds)){
     const attackers=roundAttackers(m.rounds);
@@ -2189,7 +2208,7 @@ function processMatch(m){
     const killsByRound=[];
     m.kills.forEach(k=>{(killsByRound[k.round]??=[]).push(k);});
     killsByRound.forEach(arr=>arr.sort((a,b)=>(a.time_in_round_in_ms??0)-(b.time_in_round_in_ms??0)));
-    killOrder=m.rounds.map((_,i)=>(killsByRound[i]||[]).map(k=>[k.killer?.puuid??null,k.victim?.puuid??null]));
+    killOrder=m.rounds.map((_,i)=>(killsByRound[i]||[]).map(k=>[k.killer?.puuid??null,k.victim?.puuid??null,k.weapon?.type==='Fall',k.time_in_round_in_ms??0]));
     const realDeathByRound=killsByRound.map((rk,ri)=>computeRealDeaths(rk||[],m.rounds[ri],m.players));
     const redRoster=players.filter(p=>p.team_id?.toLowerCase()==='red');
     const blueRoster=players.filter(p=>p.team_id?.toLowerCase()==='blue');

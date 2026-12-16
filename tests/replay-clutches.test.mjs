@@ -93,6 +93,37 @@ test('the replay is used only when its kills are HenrikDev kills, round by round
   assert.equal(alignReplayKills({...d,version:1},order).aligned,false);
 });
 
+test('deaths in one millisecond count together in the replay too',()=>{
+  // Red 0 kills blue 4 as blue 5 kills red 2: red 0 is left 1v2, not 1v3,
+  // whichever the replay lists first.
+  const trade=[[12000,0,4],[12000,5,2]];
+  for(const pair of [trade,[...trade].reverse()]){
+    const c=replayClutches(doc({kills:[[10000,3,1],...pair]}));
+    assert.deepEqual(c[id(1)],[{round:1,type:2,outcome:'win'}]);
+  }
+});
+
+test('kills in one instant may come in either order, and a fall death may name a killer',()=>{
+  const d=doc({kills:[[10000,3,1],[12000,0,4],[12000,5,2],[13000,3,3]]});
+  const k=(killer,victim,ms,fall=false)=>[id(killer+1),id(victim+1),fall,ms];
+  const order=[[k(3,1,10000),k(5,2,12000),k(0,4,12000),k(0,3,13000,true)],[]];
+  assert.deepEqual(alignReplayKills(d,order),{aligned:true,reason:null});
+  // Swapped kills a millisecond apart in HenrikDev are a different order.
+  assert.match(alignReplayKills(d,[[order[0][0],k(5,2,12000),k(0,4,12001),order[0][3]],[]]).reason,/round 1/);
+  // A self-kill in the replay against a killed player: only a fall death.
+  assert.match(alignReplayKills(d,[[...order[0].slice(0,3),k(0,3,13000,false)],[]]).reason,/round 1/);
+  // A different victim never lines up.
+  assert.match(alignReplayKills(d,[[order[0][0],k(5,1,12000),k(0,4,12000),order[0][3]],[]]).reason,/round 1/);
+});
+
+test('rounds a surrender left unplayed have nobody present',()=>{
+  const d=doc({round_results:[[150000,0,'red','elimination'],[300000,1,'red','surrendered'],[300000,2,'red','surrendered']]});
+  const rounds=replayRounds(d);
+  assert.equal(rounds.length,3);
+  assert.equal(rounds[1].present.size,6,'the round the vote ended had started');
+  assert.equal(rounds[2].present.size,0);
+});
+
 test('sameClutches compares situations, not order',()=>{
   const a=[{round:1,type:2,outcome:'win'},{round:4,type:1,outcome:'loss'}];
   assert.equal(sameClutches(a,[...a].reverse()),true);

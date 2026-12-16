@@ -77,3 +77,35 @@ test('a player absent from the round gets no clutch',()=>{
   assert.match(source,/if\(presentCount\(\[p\],roundData,roundKills\)===0\)continue;\n\s*const endMs=roundEndMs\(roundData\);/);
   assert.equal(source.match(/detectClutch\(roundKills,[a-zA-Z]+,pTeam,p\.puuid,startMyAlive,startEnemyAlive,endMs\)/g)?.length,2);
 });
+
+test('deaths in one millisecond count together, whatever order the feed lists them in',()=>{
+  // From replay-checked match 92e9a405 round 21: the player's kill and the
+  // last teammate's death share a millisecond. Death by death, the feed's
+  // order made it 1v5 one way round and 1v4 the other.
+  const lead=[kill(6945,'e1','x'),kill(9423,'e1','y'),kill(9469,'e1','clove')];
+  const trade=[kill(32841,'me','e2'),kill(32841,'e3','mate')];
+  const end=[kill(52052,'e4','me')];
+  for(const order of [trade,[...trade].reverse()]){
+    const kills=[...lead,...order,...end];
+    const realDeath=Object.fromEntries(kills.map(k=>[k.victim.puuid,k.time_in_round_in_ms]));
+    const c=detectClutch(kills,realDeath,'blue','me',5,5,100000);
+    assert.equal(c.clutchType,4);
+    assert.equal(c.clutchStartMs,32841);
+    assert.equal(c.killsAfterClutch,0,'the kill in the starting instant came before the clutch');
+    assert.equal(c.deathMs,52052);
+  }
+  // Dying in the same instant as the last teammate is no clutch.
+  const both=[...lead,kill(32841,'e3','mate'),kill(32841,'e2','me')];
+  for(const kills of [both,[...lead,both[4],both[3]]]){
+    const realDeath=Object.fromEntries(kills.map(k=>[k.victim.puuid,k.time_in_round_in_ms]));
+    assert.equal(detectClutch(kills,realDeath,'blue','me',5,5,100000),null);
+  }
+});
+
+test('alone from the start, the first kill still counts toward the clutch',()=>{
+  const kills=[kill(5000,'me','e1'),kill(9000,'me','e2')];
+  const realDeath={e1:5000,e2:9000};
+  const c=detectClutch(kills,realDeath,'blue','me',1,5,100000);
+  assert.equal(c.clutchType,4);
+  assert.equal(c.killsAfterClutch,2);
+});
