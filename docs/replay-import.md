@@ -4,7 +4,7 @@ Every opened match card in Match History ends with a replay row: the match ID, t
 
 - **the raw `.vrf`**, the only lossless source. A future decoder can extract more from it
 - **the full export**: every table `vrfkit export --checkpoints` writes, stored unchanged under `export/<match>/`. This is the tier meant for future exact line-of-sight work. It holds full-rate movement with pitch, velocity and movement state, every replicated field and RPC (including the typed overlay, raw payloads for unknown properties, crouch, equips, ability state, `VisibleCharacterOverrides` and `ActiveBlinds`), actor opens and closes with spawn transforms, net GUIDs, events and all checkpoint tables
-- **a compact timeline** for the site: rounds, kills, spike events, ultimates, and player positions every 250 ms
+- **a compact timeline** for the site: rounds, kills, spike events, ultimates, player positions every 250 ms, and (since version 2) each player's team, round results, revives and respawns
 
 The Function stores the export and the timeline in R2 and indexes them in D1.
 
@@ -171,7 +171,10 @@ Residual risks, stated plainly:
 
 Measured in Node on this PC for the 731 KB document of `a27d4487…`: gunzip took about 5 ms, `JSON.parse` 2.5–3 ms, full validation 0.6–2.7 ms, and re-gzipping about 37 ms. That is right at, or past, the Workers Free-plan 10 ms CPU limit this project has hit before. So the trusted submit job validates the full document, and the Function validates the small summary and checks the blob's hash.
 
-## Compact format, version 1
+## Compact format, version 2
+
+Version 2 (16 Dec 2026) adds the round facts below to version 1. Records parsed before stay version 1 and stay valid; they are not re-parsed, so their match cards get no replay clutch check (an admin reset and a new upload would give them one).
+
 
 The format is JSON (`compact/<match>.json.gz` in R2), produced by `vrfkit export --compact` in the export pass (`parser/crates/vrfkit/src/driver/compact.rs`; until 2026-11-26 by `scripts/replay-compact.py` from the export's `manifest.json`, `events.parquet` and `movement.parquet`):
 
@@ -179,13 +182,18 @@ The format is JSON (`compact/<match>.json.gz` in R2), produced by `vrfkit export
 - `source {bytes, sha256}` and `decoder {name: "vrfkit", revision, patch, transform}`. `revision` is the upstream vrfkit base; `patch` is the SHA-256 of `parser/`'s tracked tree (before 2026-11-26: of the patch applied on top of upstream), or `null`. `transform {source, line}` is the payload transform the replay was decoded with: `compiled`, `registry` (`parser/transforms.txt`) or `solved` (from this replay).
 - `replay {build, map_path, duration_ms, recorded_ticks}`. `recorded_ticks` is UE `FDateTime` ticks, not a Windows FILETIME.
 - `quality`: content blocks lost, movement/event rows, malformed packets, transform failures.
-- `players[] {subject, character_id}`: account and agent UUIDs from the manifest and `playerLoadouts`. Indices below refer to this array. `-1` means an unresolved character.
+- `players[] {subject, character_id, team}`: account and agent UUIDs from the manifest and `playerLoadouts`, and (version 2) `team`, `red`, `blue` or `null`, from the player state's `AssignedTeamState`. A team state's colour is the winner named by the round results at which its `Wins` rose; a team that never won is the other colour. Indices below refer to this array. `-1` means an unresolved character.
 - `events`:
   - `rounds [[t_ms, round]]`, where the round is vrfkit's zero-based `word0`
   - `kills [[t_ms, killer, killed]]`, from vrfkit's documented `characterDeath` order: `word0` killer, `word1` killed
   - `ultimates [[t_ms, player]]`. vrfkit warns these events outnumber real casts, so they are only a cross-check
   - `plants`, `defuses`, `detonations`, `switch_teams` as lists of `t_ms`
+  - version 2: `round_results [[t_ms, round, winner, reason]]` from `RoundResults[i].WinningTeam` and `.RoundResult` (written when the round ends, so `t_ms` is the round's end). `winner` is `red`, `blue` or `null`; `reason` is `elimination`, `defuse`, `detonate`, `time_expired`, `surrendered` or `null` (any other string is dropped)
+  - version 2: `revives [[t_ms, by, of]]` from `MulticastReceivePlayerResurrectEvent` (resurrector and resurrected player; the same index for a self-revive)
+  - version 2: `respawns [[t_ms, player]]`: the first `RespawnNumber` write on a player's agent after each round result, so a player has at most one per round. A player without one in a round was not in it
 - `movement {interval_ms: 250, encoding: "delta-v1", tracks[] {player, samples}}`. `samples` is a flat integer list of 5-tuples `(tick, x, y, z, yaw)`, each a delta from the previous tuple. The first tuple is a delta from zero, and `t_ms = tick × 250`. Each tuple is the last finite sample (by time, packet, then stream order) of any of the player's pawns in that 250 ms bucket, in whole cm and whole degrees (0–359). Buckets without samples, for example while dead, are absent.
+
+Object references the exporter leaves undecoded (`AssignedTeamState`) are read as packed integers, and `Wins` as a little-endian int32, from the field's raw bits. Version 2's facts were checked against HenrikDev and the research timeline on 27 replays ([replay-clutch-validation.md](replay-clutch-validation.md)).
 
 Nothing in this format is HenrikDev data, and it is not a rendered view. Positions are replicated movement samples, not line-of-sight evidence. For line-of-sight work, use the full export, which keeps every movement sample (pitch included) and every replicated field.
 

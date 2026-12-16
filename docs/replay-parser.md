@@ -33,7 +33,7 @@ VALORANT changes the content-block payload transform with every patch. Every one
 
 There are eight slots, run from 8 down to 1. Slot *k* holds nothing, `not`, `rev`, `swap`, `sbox`, or one of `add`/`sub`/`xor`/`rotl`/`rotr` keyed by *k*. `TransformSpec` (`parser/crates/vrf-transform/src/spec.rs`) parses that line, refuses anything outside the template, and interprets it. Compiled builds keep their monomorphised fast path, and `TransformVersion::Custom(spec)` carries a runtime one.
 
-- **`parser/transforms.txt`** is compiled in. One line per build: `13.10 0x2c24_9eb3 0x33: sub 8, rotl 6, swap, xor 3, sub 1`. Adding a build is a one-line, reviewed change, and it overrides a compiled line of the same build.
+- **`parser/transforms.txt`** is compiled in. One line per build: `13.10 0x2c24_9eb3 0x33: sub 8, rotl 6, swap, xor 3, sub 1`. 13.11 was added on 16 Dec 2026 from the workflow's solve of an upload, checked on six more local 13.11 replays. Adding a build is a one-line, reviewed change, and it overrides a compiled line of the same build.
 - **`--transform <build>=<line>`** overrides the transform for one run.
 - **`vrfkit builds`** prints every registered build, which the toolchain job writes to `supported-builds.json` for the page.
 - Every compact record says what it was decoded with: `decoder.transform {source, line}`, where `source` is `compiled`, `registry` or `solved`.
@@ -95,7 +95,7 @@ On this PC (12 threads, NVMe), the call takes 0.9–2.4 s per replay for the 18 
 
 ### Compact document
 
-`parser/crates/vrfkit/src/driver/compact.rs` writes the same format, version 1, as the Python reducer. Measured on `97d3b0af`, every key is identical except `movement`. There, 79 of 48,359 samples differ, and every one is a tie. Several rows share the bucket's latest `(time_ms, packet_id)`. The Rust writer keeps the last of them in stream order, deterministically; DuckDB's `arg_max` kept another tied row. All 79 were checked against the export's rows: both values are among the tied rows, and the Rust value is the last one. The Python reducer's unit cases were ported to Rust (`driver::compact::tests`). One field is new: `decoder.transform`.
+`parser/crates/vrfkit/src/driver/compact.rs` wrote the same format, version 1, as the Python reducer. Since 16 Dec 2026 it writes version 2, which adds teams, round results, revives and respawns from replicated fields ([replay-import.md](replay-import.md#compact-format-version-2)); the collector keeps those few field rows as the pass streams them. Measured on `97d3b0af`, every key is identical except `movement`. There, 79 of 48,359 samples differ, and every one is a tie. Several rows share the bucket's latest `(time_ms, packet_id)`. The Rust writer keeps the last of them in stream order, deterministically; DuckDB's `arg_max` kept another tied row. All 79 were checked against the export's rows: both values are among the tied rows, and the Rust value is the last one. The Python reducer's unit cases were ported to Rust (`driver::compact::tests`). One field is new: `decoder.transform`.
 
 ## Pipeline changes
 

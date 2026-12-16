@@ -123,6 +123,9 @@ pub fn run(
                 Chunk::ReplayData(frames, unread) => {
                     totals.replay_data_trailing_bytes += unread as u64;
                     pass.walk(&frames, &mut totals.sink, |buffers| {
+                        if let Some(c) = collector.as_mut() {
+                            c.fields(&buffers.fields);
+                        }
                         fields.append(&mut buffers.fields)?;
                         totals.movement_rows += buffers.movement.len() as u64;
                         if let Some(c) = collector.as_mut() {

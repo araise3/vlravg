@@ -8,3 +8,9 @@
 # function `sub 8, not, rotl 6, swap, xor 3, not, sub 1` (the two `not`s
 # commute with rotl/swap/xor and cancel); tests hold the two equal.
 13.10 0x2c24_9eb3 0x33: sub 8, rotl 6, swap, xor 3, sub 1
+
+# 13.11: solved by the parse workflow from uploaded replay 0195a56e (run
+# 49894065993, 2026-12-16). Checked on six other local 13.11 replays
+# (023321e6, 38a1082e, 4ca105c1, 7fa59c80, da3e418d, e29509e4): oracle PASS
+# with this line (docs/replay-clutch-validation.md).
+13.11 0x1a9c_e28d 0x0d: swap, rotl 6, rotl 5, sub 4, rotl 3, swap

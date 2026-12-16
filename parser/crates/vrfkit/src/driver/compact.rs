@@ -1,8 +1,10 @@
-//! `export --compact`: the site's compact replay document, version 1, built
-//! in the same pass as the export (vlravg fork). It replaces
-//! `scripts/replay-compact.py`, which read the export back through DuckDB, and
-//! keeps its output: the format is `docs/replay-import.md#compact-format-version-1`,
-//! and `tests/replay-parser-compact.test.mjs` compares the two.
+//! `export --compact`: the site's compact replay document, version 2, built
+//! in the same pass as the export (vlravg fork). It replaced
+//! `scripts/replay-compact.py`, which read the export back through DuckDB. The
+//! format is `docs/replay-import.md#compact-format-version-2`; version 2 adds
+//! each player's team and the round facts read from replicated fields
+//! (round results, revives, respawns), checked against HenrikDev in
+//! `docs/replay-clutch-validation.md`.
 //!
 //! Every value comes from the replay itself; the submit job and the Function
 //! validate the document as untrusted data.
@@ -11,7 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
 use vrf_container::Preamble;
-use vrf_export::MovementRecord;
+use vrf_export::{FieldRecord, MovementRecord};
 
 use crate::error::CliError;
 use crate::sink::PlayerIdentity;
@@ -41,17 +43,101 @@ struct Sample {
 /// One event row: (time1, id, group, word0, word1).
 type EventRow = (u32, String, String, Option<u32>, Option<u32>);
 
+/// A replicated field the document reads, in stream order.
+#[derive(Debug, Clone, PartialEq)]
+enum FieldFact {
+    /// `RoundResults[i].WinningTeam` (`Red`/`Blue`) on the game state.
+    Winner { time: u32, round: u32, team: String },
+    /// `RoundResults[i].RoundResult` (`elimination`, `defuse`, ...).
+    Reason { time: u32, round: u32, reason: String },
+    /// `AssignedTeamState` on a player state: the team state's GUID.
+    Team { state: u32, team_state: u32 },
+    /// `Wins` on a team state.
+    Wins { time: u32, team_state: u32, wins: i64 },
+    /// `RespawnNumber` on an actor (an agent when it is a player's pawn).
+    Respawn { time: u32, actor: u32 },
+    /// `MulticastReceivePlayerResurrectEvent` resurrector / resurrected player state.
+    Resurrector { time: u32, state: u32 },
+    Resurrected { time: u32, state: u32 },
+}
+
+/// Object references the exporter leaves undecoded: packed integers (UE
+/// `SerializeIntPacked`, 7 bits per byte, low bit set when another follows).
+fn packed_guid(raw: &[u8], bits: u32) -> Option<u32> {
+    let (mut value, mut shift) = (0u64, 0u32);
+    for &b in raw.iter().take(bits.div_ceil(8) as usize) {
+        if shift > 28 {
+            return None;
+        }
+        value |= u64::from(b >> 1) << shift;
+        shift += 7;
+        if b & 1 == 0 {
+            return u32::try_from(value).ok();
+        }
+    }
+    None
+}
+
+fn round_index(name: &str, suffix: &str) -> Option<u32> {
+    name.strip_prefix("RoundResults[")?.strip_suffix(suffix)?.strip_suffix(']')?.parse().ok()
+}
+
 /// Rows gathered during the pass.
 #[derive(Debug, Default)]
 pub struct CompactCollector {
     events: Vec<EventRow>,
     /// (guid, tick) -> last sample by (time_ms, packet_id).
     movement: HashMap<(u32, u32), Sample>,
+    facts: Vec<FieldFact>,
 }
 
 impl CompactCollector {
     pub fn event(&mut self, time1: u32, id: &str, group: &str, word0: Option<u32>, word1: Option<u32>) {
         self.events.push((time1, id.to_owned(), group.to_owned(), word0, word1));
+    }
+
+    /// Field rows of one packet, before the table writer takes them: keeps the
+    /// few the document reads.
+    pub fn fields(&mut self, rows: &[FieldRecord]) {
+        for r in rows {
+            let Some(name) = r.field_name.as_deref() else { continue };
+            let (time, actor) = (r.time_ms, r.actor_net_guid);
+            let reference = || {
+                r.value_i64
+                    .and_then(|v| u32::try_from(v).ok())
+                    .or_else(|| r.raw_bits.as_deref().and_then(|raw| packed_guid(raw, r.bit_count)))
+            };
+            let fact = match name {
+                "AssignedTeamState" => reference().map(|team_state| FieldFact::Team { state: actor, team_state }),
+                // An int32 the exporter leaves undecoded: 32 raw bits, little-endian.
+                "Wins" if r.group_path.contains("TeamState") => r
+                    .value_i64
+                    .or_else(|| {
+                        let raw = r.raw_bits.as_deref()?;
+                        (r.bit_count == 32 && raw.len() >= 4)
+                            .then(|| i64::from(i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]])))
+                    })
+                    .map(|wins| FieldFact::Wins { time, team_state: actor, wins }),
+                "RespawnNumber" => Some(FieldFact::Respawn { time, actor }),
+                "MulticastReceivePlayerResurrectEvent.ResurrectorPlayer" => {
+                    reference().map(|state| FieldFact::Resurrector { time, state })
+                }
+                "MulticastReceivePlayerResurrectEvent.ResurrectedPlayer" => {
+                    reference().map(|state| FieldFact::Resurrected { time, state })
+                }
+                _ => {
+                    let text = r.value_str.clone();
+                    if let (Some(round), Some(team)) = (round_index(name, ".WinningTeam"), text.clone()) {
+                        Some(FieldFact::Winner { time, round, team })
+                    } else if let (Some(round), Some(reason)) = (round_index(name, ".RoundResult"), text) {
+                        Some(FieldFact::Reason { time, round, reason })
+                    } else {
+                        None
+                    }
+                }
+            };
+            self.facts.extend(fact);
+        }
     }
 
     /// Movement rows of one packet, before the table writer takes them.
@@ -205,12 +291,15 @@ pub fn build(
 
     let mut subjects: Vec<(String, Option<String>)> = Vec::new();
     let mut by_guid: BTreeMap<u32, usize> = BTreeMap::new();
-    for (_, id) in players {
+    let mut by_state: HashMap<u32, usize> = HashMap::new();
+    for (state, id) in players {
         let Some(subject) = id.subject.as_deref().and_then(uuid_or_none) else { continue };
-        if subjects.iter().any(|(s, _)| *s == subject) {
+        if let Some(index) = subjects.iter().position(|(s, _)| *s == subject) {
+            by_state.insert(*state, index);
             continue;
         }
         let index = subjects.len();
+        by_state.insert(*state, index);
         let agent = agents.get(&subject).cloned().flatten();
         subjects.push((subject, agent));
         // `character_net_guids`, else the current body: the same list.
@@ -221,6 +310,7 @@ pub fn build(
         }
     }
     let who = |guid: Option<u32>| guid.and_then(|g| by_guid.get(&g)).map_or(-1, |&i| i as i64);
+    let round_facts = RoundFacts::from_facts(&collector.facts, &by_guid, &by_state, subjects.len());
 
     let mut events = collector.events;
     events.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
@@ -252,7 +342,7 @@ pub fn build(
     }
 
     let mut o = String::with_capacity(1 << 20);
-    o.push_str("{\"format\":\"vlravg.replay-compact\",\"version\":1,\"match_id\":");
+    o.push_str("{\"format\":\"vlravg.replay-compact\",\"version\":2,\"match_id\":");
     json_str(&mut o, &meta.match_id);
     let _ = write!(o, ",\"source\":{{\"bytes\":{},\"sha256\":", meta.source_bytes);
     json_str(&mut o, &meta.source_sha256);
@@ -286,12 +376,17 @@ pub fn build(
         q.content_blocks_lost, q.movement_rows, q.event_rows, q.malformed_packets, q.transform_failures
     );
     o.push_str(",\"players\":");
-    list(&mut o, &subjects, |o, (subject, agent)| {
+    list(&mut o, subjects.iter().enumerate(), |o, (i, (subject, agent))| {
         o.push_str("{\"subject\":");
         json_str(o, subject);
         o.push_str(",\"character_id\":");
         match agent {
             Some(a) => json_str(o, a),
+            None => o.push_str("null"),
+        }
+        o.push_str(",\"team\":");
+        match round_facts.teams[i] {
+            Some(team) => json_str(o, team),
             None => o.push_str("null"),
         }
         o.push('}');
@@ -318,6 +413,28 @@ pub fn build(
     list(&mut o, &switches, |o, t| {
         let _ = write!(o, "{t}");
     });
+    o.push_str(",\"round_results\":");
+    list(&mut o, &round_facts.results, |o, (t, round, winner, reason)| {
+        let _ = write!(o, "[{t},{round},");
+        match winner {
+            Some(w) => json_str(o, w),
+            None => o.push_str("null"),
+        }
+        o.push(',');
+        match reason {
+            Some(r) => json_str(o, r),
+            None => o.push_str("null"),
+        }
+        o.push(']');
+    });
+    o.push_str(",\"revives\":");
+    list(&mut o, &round_facts.revives, |o, (t, by, of)| {
+        let _ = write!(o, "[{t},{by},{of}]");
+    });
+    o.push_str(",\"respawns\":");
+    list(&mut o, &round_facts.respawns, |o, (t, p)| {
+        let _ = write!(o, "[{t},{p}]");
+    });
     o.push_str("},\"movement\":{\"interval_ms\":250,\"encoding\":\"delta-v1\",\"tracks\":");
     list(&mut o, &per_player, |o, (index, samples)| {
         let _ = write!(o, "{{\"player\":{index},\"samples\":");
@@ -336,6 +453,146 @@ pub fn build(
     Ok(o)
 }
 
+/// Round result, winning team and reason strings are kept only in these forms.
+fn round_reason(reason: &str) -> Option<&'static str> {
+    ["elimination", "defuse", "detonate", "time_expired", "surrendered"]
+        .into_iter()
+        .find(|r| r.eq_ignore_ascii_case(reason))
+}
+
+fn team_colour(team: &str) -> Option<&'static str> {
+    ["red", "blue"].into_iter().find(|t| t.eq_ignore_ascii_case(team))
+}
+
+/// The round facts version 2 adds, resolved to player indices.
+#[derive(Debug, Default)]
+struct RoundFacts {
+    /// Per player: `red`, `blue` or unknown.
+    teams: Vec<Option<&'static str>>,
+    /// (t_ms of the result, round, winner, reason), by round.
+    results: Vec<(u32, u32, Option<&'static str>, Option<&'static str>)>,
+    /// (t_ms, resurrector, resurrected); -1 is an unknown player.
+    revives: Vec<(u32, i64, i64)>,
+    /// (t_ms, player): a player's agent respawning, the first time after each
+    /// round result (so at most once per player and round).
+    respawns: Vec<(u32, usize)>,
+}
+
+impl RoundFacts {
+    fn from_facts(
+        facts: &[FieldFact],
+        by_guid: &BTreeMap<u32, usize>,
+        by_state: &HashMap<u32, usize>,
+        players: usize,
+    ) -> Self {
+        let mut out = Self { teams: vec![None; players], ..Self::default() };
+        // Round results: the winner's write time is the round's end.
+        let mut results: BTreeMap<u32, (u32, Option<&'static str>, Option<&'static str>)> = BTreeMap::new();
+        for f in facts {
+            match f {
+                FieldFact::Winner { time, round, team } => {
+                    let slot = results.entry(*round).or_insert((*time, None, None));
+                    slot.0 = *time;
+                    slot.1 = team_colour(team);
+                }
+                FieldFact::Reason { time, round, reason } => {
+                    results.entry(*round).or_insert((*time, None, None)).2 = round_reason(reason);
+                }
+                _ => {}
+            }
+        }
+        out.results = results.iter().map(|(r, (t, w, why))| (*t, *r, *w, *why)).collect();
+        let ends: Vec<u32> = out.results.iter().filter(|(_, _, w, _)| w.is_some()).map(|r| r.0).collect();
+
+        // Team states: a team state's colour is the winner of the rounds at
+        // whose result its Wins rose (within 2 s); a team state that never won
+        // is the other colour.
+        let mut last_wins: HashMap<u32, i64> = HashMap::new();
+        let mut votes: HashMap<u32, [u32; 2]> = HashMap::new();
+        for f in facts {
+            if let FieldFact::Wins { time, team_state, wins } = f {
+                let before = last_wins.insert(*team_state, *wins);
+                if before.is_some_and(|b| *wins > b) || (before.is_none() && *wins > 0) {
+                    let near = out
+                        .results
+                        .iter()
+                        .filter(|(t, _, w, _)| w.is_some() && t.abs_diff(*time) <= 2000)
+                        .min_by_key(|(t, ..)| t.abs_diff(*time));
+                    if let Some((_, _, Some(w), _)) = near {
+                        votes.entry(*team_state).or_default()[usize::from(*w == "blue")] += 1;
+                    }
+                }
+            }
+        }
+        let mut colour: HashMap<u32, &'static str> = votes
+            .iter()
+            .filter(|(_, v)| v[0] != v[1])
+            .map(|(ts, v)| (*ts, if v[0] > v[1] { "red" } else { "blue" }))
+            .collect();
+        let mut assigned: HashMap<usize, u32> = HashMap::new();
+        for f in facts {
+            if let FieldFact::Team { state, team_state } = f {
+                if let Some(&i) = by_state.get(state) {
+                    assigned.insert(i, *team_state);
+                }
+            }
+        }
+        let team_states: Vec<u32> = {
+            let mut v: Vec<u32> = assigned.values().copied().collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        if team_states.len() == 2 {
+            let (a, b) = (team_states[0], team_states[1]);
+            match (colour.get(&a).copied(), colour.get(&b).copied()) {
+                (Some(x), None) => {
+                    colour.insert(b, if x == "red" { "blue" } else { "red" });
+                }
+                (None, Some(y)) => {
+                    colour.insert(a, if y == "red" { "blue" } else { "red" });
+                }
+                (Some(x), Some(y)) if x == y => {
+                    colour.clear();
+                }
+                _ => {}
+            }
+        }
+        for (i, ts) in assigned {
+            out.teams[i] = colour.get(&ts).copied();
+        }
+
+        // Revives: a resurrector row followed by its resurrected row.
+        let mut pending: Option<(u32, i64)> = None;
+        let state = |s: &u32| by_state.get(s).map_or(-1, |&i| i as i64);
+        for f in facts {
+            match f {
+                FieldFact::Resurrector { time, state: s } => pending = Some((*time, state(s))),
+                FieldFact::Resurrected { time, state: s } => {
+                    let (t, by) = pending.take().unwrap_or((*time, -1));
+                    out.revives.push((t, by, state(s)));
+                }
+                _ => {}
+            }
+        }
+
+        // Respawns of a player's agent, once per player per round window.
+        let mut seen = std::collections::HashSet::new();
+        for f in facts {
+            if let FieldFact::Respawn { time, actor } = f {
+                if let Some(&p) = by_guid.get(actor) {
+                    let window = ends.partition_point(|e| e < time);
+                    if seen.insert((p, window)) {
+                        out.respawns.push((*time, p));
+                    }
+                }
+            }
+        }
+        out.revives.sort_unstable();
+        out.respawns.sort_unstable();
+        out
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -416,7 +673,7 @@ mod tests {
         let doc = build_doc(MATCH).unwrap();
         assert_eq!(
             doc["players"],
-            serde_json::json!([{"subject": A, "character_id": AGENT}, {"subject": B, "character_id": null}])
+            serde_json::json!([{"subject": A, "character_id": AGENT, "team": null}, {"subject": B, "character_id": null, "team": null}])
         );
         // (killer, killed): B killed A's first pawn; an unknown killer stays -1. Sorted by time.
         assert_eq!(doc["events"]["kills"], serde_json::json!([[5000, 1, 0], [6000, -1, 0]]));
@@ -455,6 +712,105 @@ mod tests {
     #[test]
     fn wrong_embedded_match_is_refused() {
         assert!(build_doc("bd2ea657-0865-4cd7-934c-f6478cd43a64").is_err());
+    }
+
+    fn field(time_ms: u32, actor: u32, group: &str, name: &str) -> FieldRecord {
+        FieldRecord {
+            time_ms,
+            packet_id: 0,
+            channel_index: 0,
+            actor_net_guid: actor,
+            object_net_guid: None,
+            group_path: group.into(),
+            handle: 0,
+            field_name: Some(name.into()),
+            compatible_checksum: None,
+            bit_count: 0,
+            raw_bits: None,
+            value_i64: None,
+            value_f64: None,
+            value_bool: None,
+            value_str: None,
+        }
+    }
+
+    fn raw(mut f: FieldRecord, bits: u32, bytes: &[u8]) -> FieldRecord {
+        f.bit_count = bits;
+        f.raw_bits = Some(bytes.iter().copied().collect());
+        f
+    }
+
+    #[test]
+    fn packed_references_decode_like_the_engine() {
+        // 0x75 0x02: 58 + (1 << 7) = 186; one byte without the continue bit.
+        assert_eq!(packed_guid(&[0x75, 0x02], 16), Some(186));
+        assert_eq!(packed_guid(&[0x08], 8), Some(4));
+        assert_eq!(packed_guid(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff], 48), None);
+        assert_eq!(packed_guid(&[0x75], 8), None, "a reference cut short is no reference");
+    }
+
+    #[test]
+    fn round_facts_teams_results_revives_and_respawns() {
+        // Player states 1 (A) and 2 (B); pawns 10/20 (A) and 30 (B); team states 50 and 60.
+        let a = PlayerIdentity { subject: Some(A.into()), character_net_guids: vec![10, 20] };
+        let b = PlayerIdentity { subject: Some(B.into()), character_net_guids: vec![30] };
+        let ts = "/Script/ShooterGame.BaseTeamState";
+        let gs = "/Game/GameModes/Bomb/BombGameState.BombGameState_C";
+        let mut winner = field(5000, 7, gs, "RoundResults[0].WinningTeam");
+        winner.value_str = Some("Blue".into());
+        let mut reason = field(5000, 7, gs, "RoundResults[0].RoundResult");
+        reason.value_str = Some("Elimination".into());
+        let mut winner2 = field(9000, 7, gs, "RoundResults[1].WinningTeam");
+        winner2.value_str = Some("Blue".into());
+        let mut by = field(3000, 7, gs, "MulticastReceivePlayerResurrectEvent.ResurrectorPlayer");
+        by.value_i64 = Some(2);
+        let mut of = field(3000, 7, gs, "MulticastReceivePlayerResurrectEvent.ResurrectedPlayer");
+        of.value_i64 = Some(2);
+        let mut c = CompactCollector::default();
+        c.fields(&[
+            raw(field(0, 1, "BombPlayerState_C", "AssignedTeamState"), 8, &[100]), // 50
+            raw(field(0, 2, "BombPlayerState_C", "AssignedTeamState"), 8, &[120]), // 60
+            field(100, 10, "Pawn", "RespawnNumber"),
+            field(150, 30, "Pawn", "RespawnNumber"),
+            field(200, 30, "Pawn", "RespawnNumber"), // same round: kept once
+            field(200, 99, "Other", "RespawnNumber"), // not a player's agent
+            by,
+            of,
+            winner,
+            reason,
+            raw(field(5100, 60, ts, "Wins"), 32, &[1, 0, 0, 0]),
+            field(6000, 20, "Pawn", "RespawnNumber"), // A's second pawn, round 2
+            winner2,
+            raw(field(9050, 60, ts, "Wins"), 32, &[2, 0, 0, 0]),
+        ]);
+        let gsd: Vec<String> = vec![];
+        let facts = ReplayFacts {
+            friendly_name: MATCH,
+            branch: "++Ares-Core+release-13.11",
+            map_path: "/Game/Maps/Duality/Duality",
+            game_specific_data: &gsd,
+            duration_ms: 60000,
+            recorded_ticks: 0,
+        };
+        let doc = build(&meta(), c, &facts, &[(1, &a), (2, &b)], &CompactQuality::default()).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&doc).unwrap();
+        assert_eq!(doc["version"], 2);
+        // Team state 60 won both rounds named Blue; 50 never won, so it is Red.
+        assert_eq!(doc["players"][0]["team"], "red");
+        assert_eq!(doc["players"][1]["team"], "blue");
+        assert_eq!(
+            doc["events"]["round_results"],
+            serde_json::json!([[5000, 0, "blue", "elimination"], [9000, 1, "blue", null]])
+        );
+        assert_eq!(doc["events"]["revives"], serde_json::json!([[3000, 1, 1]]));
+        assert_eq!(doc["events"]["respawns"], serde_json::json!([[100, 0], [150, 1], [6000, 0]]));
+    }
+
+    #[test]
+    fn unknown_round_strings_are_dropped() {
+        assert_eq!(round_reason("Defuse"), Some("defuse"));
+        assert_eq!(round_reason("<script>"), None);
+        assert_eq!(team_colour("Neutral"), None);
     }
 
     #[test]
