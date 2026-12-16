@@ -427,14 +427,16 @@ All hand-built charts follow one system, checked against the dataviz method:
   `InputGroup` (search icon, input, Ctrl/⌘ K `Kbd` hint, submit
   `InputGroupButton`) beside the act picker, an outline `Button` opening
   `Popover` + `Command`. The pro library popover that sat beside it was
-  removed on 16 Dec 2026 (on request); pros are found by typing their name. The landing page
+  removed on 16 Dec 2026 (on request); pros are found by typing their name,
+  and the input widens into its space. The act picker stays its own control. The landing page
   keeps the centered intro above it; once a player loads it sits in a `Card`
   with a `Spinner` + `Progress` status line. The account's current rank,
   region and the Tracker.gg link slide into the right end of the input as
   three separate pills (`PILL`: bordered, `rounded-md` like the other
-  controls; 24px tall with 12px text, a 14px rank icon and a 12px Tracker.gg
-  logo. A 28px/13px size was tried on 24 Nov 2026 and reverted on request; its
-  dark-mode border match stayed), replacing the shortcut hint: 16px from the right with a fade,
+  controls; 32px tall with 14px text, an 18px rank icon and a 14px Tracker.gg
+  logo since 16 Dec 2026, on request. They were 24px/12px; a 28px/13px size
+  was tried on 24 Nov 2026 and reverted; its dark-mode border match stayed),
+  replacing the shortcut hint: 16px from the right with a fade,
   90ms apart, off under reduced motion. When the typed name no longer fits
   beside them, the Tracker.gg pill shrinks to its square logo and the link
   icon (`useCompactTracker`: the input's text is measured in its own font
@@ -442,6 +444,17 @@ All hand-built charts follow one system, checked against the dataviz method:
   fit beside the full wordmark, so it does not flicker at the edge). Phones replace this card with the app
   bar described in [mobile-layout.md](mobile-layout.md); the phone landing page
   keeps the full form.
+- Landing page (redesigned 16 Dec 2026, on request): the wordmark in a pill, a
+  larger two-tone headline ("not just the rank." muted), the intro text, the
+  search bar beside the act picker, then "Try a pro" chips (`EXAMPLE_PROS`: Boaster, zekken,
+  f0rsakeN, ZmjjKK, one main account per VCT league, each with its league
+  colour; shown only once the pro list has loaded and only for pros still in
+  it; a click opens the account like a typed search) and one line naming what
+  a search shows. A faint brand-blue radial wash sits behind the top of the
+  page, portalled to `<body>` because the landing column's `translate` would
+  otherwise clip a fixed layer to the column. Phones show the feature line in
+  two columns, one below 360px. Checked at 1440, 700, 375 and 320px wide (no
+  sideways scroll).
 - Pages have no visible title or description (17 Nov 2026, on request): the
   navigation names the page, so content starts right under it. Each page
   keeps its `<h1>` as `sr-only` (`PageHeading`), since it is the page's

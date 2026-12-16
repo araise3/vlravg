@@ -1,11 +1,13 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,CalendarDays,Check,ChevronDown,ExternalLink,Search} from 'lucide-react';
+import {createPortal} from 'react-dom';
+import {ArrowRight,CalendarDays,Check,ChevronDown,Crosshair,ExternalLink,Gauge,History,Search,Server,TrendingUp,Users} from 'lucide-react';
 import {
-  requestSeasonDropdown,rColor,rName,
+  analyzeProAccount,proSearchResults,requestSeasonDropdown,rColor,rName,
   seasonOptionCountText,selectSeasonOption,setSearchText,submitSearch,
 } from '@/engine/core.mjs';
 import {useEngine,useIsMobile,useSearchText,useSignal} from '@/app/hooks.js';
 import {RankIcon} from '@/app/shared.jsx';
+import {PRO_REGION_STYLE} from '@/app/pro-library.jsx';
 import {MobileTopBar} from '@/app/MobileShell.jsx';
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
@@ -21,21 +23,76 @@ import {Spinner} from '@/components/ui/spinner';
 // submit button) beside the act picker. Pros are found by typing their name
 // (an exact handle opens their main account); the browsable pro library
 // popover beside the act picker was removed on 16 Dec 2026, on request.
-// On the landing page it sits under the intro; once a player loads it moves
-// into a Card with the account's rank and region badges and the status line.
+// On the landing page it sits under the intro with example pros and what a
+// search shows; once a player loads it moves into a Card with the account's
+// rank and region badges and the status line.
 
+function BrandMark({className}){
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
+      <path d="M3 4.5 7.6 15h4.8L17 4.5h-3.6L10 12.2 6.6 4.5H3Z" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+// Landing page redesign (16 Dec 2026, on request): a larger wordmark and
+// headline over a faint brand-blue wash, a bigger search bar, example pros to
+// try and a line naming what a search shows.
 function Intro(){
   return (
-    <header className="mx-auto mb-4 max-w-[660px] text-center">
-      <div className="mb-[22px] inline-flex items-center gap-1.5 text-[15px] font-[650] tracking-[-.035em] text-foreground" aria-label="vlravg">
-        <span className="mr-[3px] inline-grid size-[25px] place-items-center rounded-md border bg-card shadow-xs" aria-hidden="true">
-          <svg viewBox="0 0 20 20" fill="none" className="size-3.5 text-brand"><path d="M3 4.5 7.6 15h4.8L17 4.5h-3.6L10 12.2 6.6 4.5H3Z" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round"/></svg>
+    <header className="mx-auto mb-7 max-w-[720px] text-center max-[700px]:mb-5">
+      <div className="mb-7 inline-flex items-center gap-2 rounded-full border bg-card/60 py-1 pr-3.5 pl-1 text-[15px] font-[650] tracking-[-.035em] text-foreground shadow-xs backdrop-blur max-[700px]:mb-5" aria-label="vlravg">
+        <span className="inline-grid size-7 place-items-center rounded-full border bg-background" aria-hidden="true">
+          <BrandMark className="size-4 text-brand"/>
         </span>
-        <span>vlr</span><span className="font-normal text-muted-foreground">/</span><span>avg</span>
+        <span><span>vlr</span><span className="font-normal text-muted-foreground">/</span><span>avg</span></span>
       </div>
-      <h1 className="text-[clamp(2rem,5vw,3.5rem)] leading-[1.02] font-semibold tracking-[-.052em] text-balance">Read the lobby,<br/>not just the rank.</h1>
-      <p className="mx-auto mt-4 max-w-[590px] text-[15px] leading-[1.65] text-balance text-muted-foreground">Search any Valorant account or pro player to uncover lobby strength, RR movement, teammates, clutch performance, and match history.</p>
+      <h1 className="text-[clamp(2.4rem,6.4vw,4.6rem)] leading-[.98] font-semibold tracking-[-.055em] text-balance">Read the lobby,<br/><span className="text-muted-foreground">not just the rank.</span></h1>
+      <p className="mx-auto mt-5 max-w-[600px] text-base leading-[1.65] text-balance text-muted-foreground max-[700px]:text-[15px]">Search any Valorant account or pro player to uncover lobby strength, RR movement, teammates, clutch performance, and match history.</p>
     </header>
+  );
+}
+
+// One main account per VCT league, opened by name like a typed search. Only
+// pros still in the loaded pro list are shown.
+export const EXAMPLE_PROS=['Boaster','zekken','f0rsakeN','ZmjjKK'];
+
+function ProExamples(){
+  const s=useEngine();
+  if(s.proLibraryState!=='ready')return null;
+  const rows=EXAMPLE_PROS.map(handle=>proSearchResults(handle).find(row=>row.handle===handle&&row.accountIndex===0)).filter(Boolean);
+  if(!rows.length)return null;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-sm" data-slot="pro-examples">
+      <span className="text-muted-foreground">Try a pro</span>
+      {rows.map(row=>(
+        <Button key={row.puuid} type="button" variant="outline" size="sm" onClick={()=>analyzeProAccount(row)}
+          aria-label={`Open ${row.handle}${row.team?`, ${row.team}`:''}`}
+          className="h-8 rounded-full pr-3 pl-2 text-[13px]" style={PRO_REGION_STYLE[row.region]?{'--region':PRO_REGION_STYLE[row.region].color}:undefined}>
+          <span className="size-2 rounded-full bg-(--region,var(--muted-foreground))" aria-hidden="true"/>
+          {row.handle}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+const LANDING_FEATURES=[
+  {icon:Gauge,label:'Average lobby rank'},
+  {icon:TrendingUp,label:'RR gains and trends'},
+  {icon:Users,label:'Duos and encounters'},
+  {icon:Server,label:'Servers and ping map'},
+  {icon:Crosshair,label:'Clutches'},
+  {icon:History,label:'Match history'},
+];
+
+function LandingFeatures(){
+  return (
+    <ul aria-label="What a search shows" className="mx-auto mt-2 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground max-sm:grid max-sm:w-fit max-sm:grid-cols-2 max-sm:gap-x-4 max-sm:text-xs max-[360px]:grid-cols-1!">
+      {LANDING_FEATURES.map(({icon:Icon,label})=>(
+        <li key={label} className="flex items-center gap-1.5"><Icon className="size-3.5 text-brand/80" aria-hidden="true"/>{label}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -92,11 +149,12 @@ export function ActPicker({className}){
 // separate pills (current rank, region, Tracker.gg), one after another. Phones
 // lack the width, so there the same pills slide in on their own row below.
 const SLIDE='animate-in fade-in-0 slide-in-from-right-4 duration-300 ease-out fill-mode-backwards motion-reduce:animate-none';
-const PILL='inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border bg-background/60 px-2.5 text-xs font-medium whitespace-nowrap shadow-xs dark:border-input dark:bg-input/40';
+// 32px tall with 14px text since 16 Dec 2026 (on request: bigger); 24px/12px before.
+const PILL='inline-flex h-8 shrink-0 items-center gap-2 rounded-md border bg-background/60 px-3 text-sm font-medium whitespace-nowrap shadow-xs dark:border-input dark:bg-input/40';
 
-// The Tracker.gg wordmark is 67px wide; compact, only its 12px square logo
-// shows, giving the typed name 55px more room.
-const TRACKER_WORDMARK_SAVING=67-12;
+// The Tracker.gg wordmark is 78px wide at 14px tall; compact, only its 14px
+// square logo shows, giving the typed name 64px more room.
+const TRACKER_WORDMARK_SAVING=78-14;
 
 // Compact once the input's text no longer fits beside the full wordmark. While
 // compact, the room it would have with the wordmark is the current room minus
@@ -146,8 +204,8 @@ export function AccountBadges({info,compactTracker=false}){
   return (
     <>
       {hasRank&&(
-        <span data-slot="account-pill" className={cn(SLIDE,PILL,'pl-1.5 text-foreground')} aria-label={`Current rank: ${rankName}${showRR?`, ${current.rr} RR`:''}`}>
-          <RankIcon tier={current.tier.id} size={14}/>
+        <span data-slot="account-pill" className={cn(SLIDE,PILL,'pl-2 text-foreground')} aria-label={`Current rank: ${rankName}${showRR?`, ${current.rr} RR`:''}`}>
+          <RankIcon tier={current.tier.id} size={18}/>
           <span style={{color:rColor(current.tier.id)}}>{rankName}</span>
           {showRR&&<span className="font-normal text-muted-foreground tabular-nums">{current.rr} RR</span>}
         </span>
@@ -156,12 +214,12 @@ export function AccountBadges({info,compactTracker=false}){
       {info.showTracker&&info.trackerHref&&(
         // A Button (outline) rendered as the link, sized down to the shared pill.
         <Button data-slot="account-pill" variant="outline" size="sm" asChild
-          className={cn(SLIDE,PILL,'text-muted-foreground [animation-delay:180ms] has-[>svg]:px-2.5 hover:text-foreground max-sm:ml-auto')}>
+          className={cn(SLIDE,PILL,'text-muted-foreground [animation-delay:180ms] has-[>svg]:px-3 hover:text-foreground max-sm:ml-auto')}>
           <a href={info.trackerHref} target="_blank" rel="noopener noreferrer" aria-label={`Open ${info.riotId} on Tracker.gg`}>
             {/* Compact: the wordmark cropped to its square logo at the left. */}
             <img src="/assets/tracker-gg.svg" alt="" data-compact={compactTracker||undefined}
-              className={compactTracker?'size-3 object-cover object-left':'h-3 w-[67px]'}/>
-            <ExternalLink className="size-3" aria-hidden="true"/>
+              className={compactTracker?'size-3.5 object-cover object-left':'h-3.5 w-[78px]'}/>
+            <ExternalLink className="size-3.5" aria-hidden="true"/>
           </a>
         </Button>
       )}
@@ -237,10 +295,15 @@ export function SearchHeader(){
   );
   if(landing){
     return (
-      <div className="mx-auto flex w-full max-w-[760px] -translate-y-[4vh] flex-col gap-3.5 max-[700px]:translate-y-0">
+      <div className="mx-auto flex w-full max-w-[880px] -translate-y-[4vh] flex-col gap-4 max-[700px]:translate-y-0">
+        {/* A faint brand-blue wash behind the intro. Portalled to <body>: the
+            translate above would otherwise clip a fixed layer to this box. */}
+        {typeof document!=='undefined'&&createPortal(<div aria-hidden="true" data-slot="landing-wash" className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[70vh] bg-[radial-gradient(60%_55%_at_50%_0%,color-mix(in_oklab,var(--brand)_14%,transparent),transparent)]"/>,document.body)}
         <Intro/>
         {search}
         <StatusBar/>
+        <ProExamples/>
+        <LandingFeatures/>
       </div>
     );
   }

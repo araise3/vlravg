@@ -35,7 +35,7 @@ test('a result names team and country, or the PUUID when the search matched it',
 test('the browsable pro library is gone: no desktop popover, and the phone sheet lists pros only for a search',()=>{
   // Removed on request, 16 Dec 2026; a pro's exact handle in the search box still opens them.
   const header=source('SearchHeader.jsx');
-  assert.doesNotMatch(header,/ProLibraryPanel|Pro players|pro-library\.jsx/);
+  assert.doesNotMatch(header,/ProLibraryPanel|Pro players|<ProAccount/);
   const library=source('pro-library.jsx');
   assert.doesNotMatch(library,/ProRegionFilter|proGroups|limitProGroups|TeamLogo/);
   const mobile=source('MobileShell.jsx');

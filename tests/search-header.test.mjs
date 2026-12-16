@@ -39,13 +39,14 @@ test('a loaded account slides its rank, region and Tracker.gg link into the sear
   // Rank, region and Tracker.gg are three separate pills sharing one style,
   // rounded like the rest of the controls (rounded-md, not fully round).
   assert.match(source,/const PILL='inline-flex[^']*rounded-md border[^']*'/);
-  // 24px tall with 12px text; the 28px/13px size was tried and reverted (24 Nov 2026).
-  assert.match(source,/const PILL='inline-flex h-6 [^']*px-2\.5 text-xs /);
+  // 32px tall with 14px text since 16 Dec 2026 (on request: bigger). It was
+  // 24px/12px; a 28px/13px size was tried and reverted on 24 Nov 2026.
+  assert.match(source,/const PILL='inline-flex h-8 [^']*px-3 text-sm /);
   // The same border as the outline Button the Tracker.gg pill is built from,
   // so rank, region and Tracker.gg match in dark mode.
   assert.match(source,/const PILL='[^']* border [^']*dark:border-input[^']*'/);
-  assert.match(source,/<RankIcon tier=\{current\.tier\.id\} size=\{14\}\/>/);
-  assert.match(source,/tracker-gg\.svg" alt="" data-compact=\{compactTracker\|\|undefined\}\s*className=\{compactTracker\?'size-3 object-cover object-left':'h-3 w-\[67px\]'\}/);
+  assert.match(source,/<RankIcon tier=\{current\.tier\.id\} size=\{18\}\/>/);
+  assert.match(source,/tracker-gg\.svg" alt="" data-compact=\{compactTracker\|\|undefined\}\s*className=\{compactTracker\?'size-3\.5 object-cover object-left':'h-3\.5 w-\[78px\]'\}/);
   const badges=source.slice(source.indexOf('function AccountBadges'),source.indexOf('function StatusBar'));
   assert.equal(badges.match(/data-slot="account-pill" [^>]*?className=\{cn\(SLIDE,PILL,/gs)?.length,3);
   assert.match(badges,/aria-label=\{`Current rank: /);
@@ -59,11 +60,30 @@ test('a name too long for the input shrinks the Tracker.gg pill to its logo and 
   assert.equal(trackerNeedsCompact(100,200,false),false);
   assert.equal(trackerNeedsCompact(200,200,false),false);
   assert.equal(trackerNeedsCompact(201,200,false),true);
-  // Compact, the input is 55px wider; it stays compact until the text would
-  // fit beside the full wordmark again, so it never flickers at the edge.
-  assert.equal(trackerNeedsCompact(200,255,true),false);
-  assert.equal(trackerNeedsCompact(201,255,true),true);
-  assert.equal(trackerNeedsCompact(230,255,true),true);
+  // Compact, the input is 64px wider (the 78px wordmark against its 14px
+  // logo); it stays compact until the text would fit beside the full wordmark
+  // again, so it never flickers at the edge.
+  assert.equal(trackerNeedsCompact(200,264,true),false);
+  assert.equal(trackerNeedsCompact(201,264,true),true);
+  assert.equal(trackerNeedsCompact(230,264,true),true);
+});
+
+test('the landing page offers one example pro per VCT league, each a main account in the pro list',async()=>{
+  const {EXAMPLE_PROS}=await load('/src/app/SearchHeader.jsx');
+  const {readFileSync}=await import('node:fs');
+  const data=JSON.parse(readFileSync(new URL('../pro-players.json',import.meta.url),'utf8'));
+  const regions=EXAMPLE_PROS.map(handle=>{
+    const player=data.players.find(p=>p.handle===handle);
+    assert.ok(player?.accounts?.length,`${handle} is in pro-players.json`);
+    return player.region;
+  });
+  assert.deepEqual(regions.sort(),['Americas','China','EMEA','Pacific']);
+  const source=readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
+  const landing=source.slice(source.indexOf('  if(landing){'),source.indexOf('  return (\n    <Card'));
+  // Example pros and the feature line sit under the bar; the wash is portalled
+  // so the landing column's translate does not clip it.
+  assert.match(landing,/\{search\}\s*<StatusBar\/>\s*<ProExamples\/>\s*<LandingFeatures\/>/);
+  assert.match(landing,/createPortal\(<div aria-hidden="true" data-slot="landing-wash"[^>]*className="pointer-events-none fixed /);
 });
 
 test('focus border and glow animate together, so a click shows one outline, not two in a row',async()=>{
