@@ -47,7 +47,7 @@ The pre-React inline script was split in two.
 shadcn components used: Card, Table (with a sortable wrapper that keeps each
 table's sort across reloads, as `initTableSorting` did), Tabs (page
 navigation and the party size, RR range and duo stat side filters), Switch (count placements), Popover + Command
-(pro library and act picker, both keyboard navigable), Collapsible (match
+(act picker, keyboard navigable; the pro library used it until 16 Dec 2026), Collapsible (match
 cards), Badge, Button, Input, Progress, Alert, Tooltip (explanations, via
 `Hint`), ToggleGroup (RR zoom chips), NativeSelect (phone table sort), Empty,
 Item + Avatar (phone lists, replay rows), ScrollArea (duo partners),
@@ -425,9 +425,9 @@ All hand-built charts follow one system, checked against the dataviz method:
   is still driven by the player's current rank (`--rank`). The search area
   (`SearchHeader.jsx`) is built from shadcn parts (17 Nov 2026): an
   `InputGroup` (search icon, input, Ctrl/⌘ K `Kbd` hint, submit
-  `InputGroupButton`) beside the pro library and act picker, two separate
-  outline `Button`s opening `Popover` + `Command` (a joined `ButtonGroup`
-  until 24 Nov 2026, split into two boxes on request). The landing page
+  `InputGroupButton`) beside the act picker, an outline `Button` opening
+  `Popover` + `Command`. The pro library popover that sat beside it was
+  removed on 16 Dec 2026 (on request); pros are found by typing their name. The landing page
   keeps the centered intro above it; once a player loads it sits in a `Card`
   with a `Spinner` + `Progress` status line. The account's current rank,
   region and the Tracker.gg link slide into the right end of the input as
@@ -441,7 +441,7 @@ All hand-built charts follow one system, checked against the dataviz method:
   against the input's inner width; it widens again only once the name would
   fit beside the full wordmark, so it does not flicker at the edge). Phones replace this card with the app
   bar described in [mobile-layout.md](mobile-layout.md); the phone landing page
-  keeps the full form, its "Pro players" button opening the search sheet.
+  keeps the full form.
 - Pages have no visible title or description (17 Nov 2026, on request): the
   navigation names the page, so content starts right under it. Each page
   keeps its `<h1>` as `sr-only` (`PageHeading`), since it is the page's

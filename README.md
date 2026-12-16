@@ -46,7 +46,7 @@ Search a Riot ID, a pro player or a PUUID and vlravg loads the whole act: how st
 | **Clutches** | Your 1vX situations by side, map and agent |
 | **Name&nbsp;History** | Riot IDs the account has used |
 
-Also: a searchable library of about 490 pro players, region-transfer aware rank and RR, and a separate phone layout.
+Also: pro players open by name (type a pro's handle), rank and RR follow region transfers, and phones get their own layout.
 
 <table>
   <tr>

@@ -165,8 +165,8 @@ Each player has a pro handle and one or more permanent Riot PUUIDs. Generated
 accounts contain no Riot IDs or Tracker links. Accounts without a valid PUUID
 are omitted until the source project resolves them.
 
-The pro list displays and searches pro handles and PUUIDs without account API
-requests. Choosing an account or submitting an exact pro handle opens the profile
+Pro search runs on handles, teams and PUUIDs without account API requests.
+Choosing a phone search result or submitting an exact pro handle opens the profile
 by PUUID; its account lookup resolves the current Riot ID. The act picker also
 uses that PUUID when explicitly requested. The loaded profile retains its current
 Riot ID and Tracker link.
@@ -176,53 +176,23 @@ a profile enrolls the account in D1, where the remaining `Collect act RR corpus`
 workflow can capture its RR history under the usual activity policy. Historical
 name scans remain available through the profile's Load older names button.
 
-## List design (22 Nov 2026)
+## Library removed (16 Dec 2026)
 
-Redesigned with shadcn parts on request; shared by the desktop popover and the
-phone search sheet (`src/app/pro-library.jsx`). Until then each row was the
-handle over its full PUUID in one alphabetical list.
+On request, the browsable pro library is gone: the desktop "Pro players"
+popover beside the search input, and the phone search sheet's full list of
+partnered teams with team logos, a VCT region filter and deferred rendering of
+the ~400 rows. Pros are found by name only:
 
-- A region filter (Tabs: All, Americas, EMEA, Pacific, China) with
-  account counts for the current search. Five pros with no region show under
-  All only.
-- No search: players grouped under their partnered team with its logo (teams
-  A–Z, "Other players" last for everyone not on a partnered roster), the team's region beside the heading, two columns where the popover
-  is at least 520px wide. Each row is an Avatar initial, the handle, a
-  Main/Alt badge for players with several accounts, and the country.
-- A search matches handle, team or PUUID and lists results flat in match
-  order, each with team and country. The PUUID is shown only when the search
-  matched it rather than the handle; it is always in the row's accessible name.
-- Desktop shows keyboard hints (arrows, Enter, Esc) under the list.
-- Desktop rows are one line (24 Nov 2026, on request: the two-line rows with
-  32px avatars looked too open): a 24px avatar, the handle, and the country
-  (or team and country in search results) on the right, 36px per row. Team
-  lists use three columns where the popover is at least 640px wide, two from
-  420px; search results stop at two. A PUUID match keeps the PUUID on a
-  second line. The phone sheet keeps its two-line rows.
+- **Search box** (desktop and the phone landing page): type a pro's handle and
+  press Enter. An exact handle (case and accents ignored) opens that pro's main
+  account by PUUID (`findExactProAccount` in `src/engine/core.mjs`, unchanged).
+- **Phone search sheet**: once something is typed, pros whose handle, team or
+  PUUID match are listed live under the field (first 50, in match order), each
+  with an avatar in the league colour, a Main/Alt badge, team and country, or
+  the PUUID when the search matched it. An empty field lists nothing.
 
-### Region logos and colours (22 Nov 2026)
-
-On request, each VCT region carries its league logo and colour
-(`PRO_REGION_STYLE`; files and sources in `assets/regions/SOURCES.md`):
-Americas `#ff570c`, EMEA `#d3ff1e`, Pacific `#01d2d7`, China `#fd2659`.
-The region filter uses the site's Tabs (on request), like the other filters: a
-sliding indicator marks the chosen region, whose label takes the league colour;
-each tab shows its logo. It was first a ToggleGroup; a white chosen chip and a
-coloured outline were tried there and dropped (the joined chips share borders,
-so the outline showed open on the left). Team
-headings show the region's logo and name in its colour, and each player's
-avatar is tinted in their region's colour. Pros without a region keep a grey
-avatar. On phones narrower than 380px the filter drops the logos to fit.
-
-### Opening speed (24 Nov 2026)
-
-Opening the list mounted all 416 rows at once (cmdk items on desktop, Items in
-the phone sheet), so it appeared after a visible pause. Measured on the dev
-machine from click to first frame: desktop ~150 ms in a production build
-(~415 ms in dev), the phone sheet ~250 ms in dev. Slower devices take longer.
-The first render now draws only the first `PRO_FIRST_ROWS` (48) rows, more than
-either list shows without scrolling, and `useDeferredValue` renders the rest in
-a background pass right after (`useProRowLimit`, `limitProGroups` in
-`src/app/pro-library.jsx`). After the change: desktop ~27 ms in a production
-build, the phone sheet ~50–70 ms in dev. Focus, the first-row selection and
-the full row count are unchanged.
+`src/app/pro-library.jsx` now holds only that result row (`ProAccount`,
+`proAccountLabel`) and the league colours. The 22–24 Nov 2026 list design
+(team groups, region tabs and logos, one-line desktop rows, the
+`PRO_FIRST_ROWS` opening-speed fix) is in git history before this date.
+`assets/teams/` and `assets/regions/` are no longer shown by the site.

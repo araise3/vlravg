@@ -6,7 +6,7 @@ import {analyzeProAccount,proSearchResults,rColor,rName,setSearchText,submitSear
 import {useEngine,useSearchText,useSignal} from '@/app/hooks.js';
 import {PageLink,RankIcon,Sep,WIP_PAGES,WipBadge} from '@/app/shared.jsx';
 import {ActPicker,StatusBar} from '@/app/SearchHeader.jsx';
-import {ProAccount,ProGroupHeading,ProRegionFilter,filterProRegion,limitProGroups,proAccountLabel,proGroups,proRegionCounts,useProRowLimit} from '@/app/pro-library.jsx';
+import {ProAccount,proAccountLabel} from '@/app/pro-library.jsx';
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
 import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupInput} from '@/components/ui/input-group';
@@ -19,7 +19,7 @@ import {Spinner} from '@/components/ui/spinner';
 // search card and the tab strip; phones get an app shell instead:
 //   - a sticky top bar with the loaded account, the act picker and Tracker.gg,
 //   - a full-screen search sheet (one field: Riot ID, PUUID or pro name, with
-//     pro matches listed live under it),
+//     pro matches listed live under it once something is typed),
 //   - a bottom tab bar for the four main pages plus a "More" sheet.
 // Pages stay mounted in App.jsx either way; only this chrome is swapped.
 
@@ -48,26 +48,24 @@ function rankSummary(info){
 /* ── Search sheet ─────────────────────────────────────────── */
 const PRO_LIMIT=50;
 
-// Its own component so it mounts with the sheet's content: the first frame
-// after opening draws only the first rows, the rest follow (useProRowLimit).
-function SheetProGroups({groups,query,onPick}){
-  return limitProGroups(groups,useProRowLimit()).map(group=>(
-    <section key={group.key} aria-label={group.flat?'Search results':group.heading} className="border-border pb-1 not-first-of-type:border-t">
-      <h3 className="px-[9px] pt-2.5 pb-1 text-xs"><ProGroupHeading group={group} size="lg"/></h3>
-      <ul className="flex flex-col">
-        {group.rows.map(row=>(
-          <li key={row.puuid}>
-            <Item asChild size="sm" className="w-full min-w-0 flex-nowrap gap-3 rounded-lg px-2 py-2.5 text-left text-base hover:bg-foreground/10 active:bg-foreground/15">
-              <button type="button" onClick={()=>onPick(row)} aria-label={proAccountLabel(row)}>
-                <ProAccount row={row} flat={group.flat} query={query} size="lg"/>
-                <ItemActions><ChevronRight className="size-4 text-muted-foreground/60" aria-hidden="true"/></ItemActions>
-              </button>
-            </Item>
-          </li>
-        ))}
-      </ul>
-    </section>
-  ));
+// Pro players whose name, team or PUUID matches the field, in match order.
+// Only a search lists them: the browsable library (every team with a region
+// filter) was removed on 16 Dec 2026, on request.
+function SheetProResults({rows,query,onPick}){
+  return (
+    <ul aria-label="Pro players matching the search" className="flex flex-col">
+      {rows.map(row=>(
+        <li key={row.puuid}>
+          <Item asChild size="sm" className="w-full min-w-0 flex-nowrap gap-3 rounded-lg px-2 py-2.5 text-left text-base hover:bg-foreground/10 active:bg-foreground/15">
+            <button type="button" onClick={()=>onPick(row)} aria-label={proAccountLabel(row)}>
+              <ProAccount row={row} query={query}/>
+              <ItemActions><ChevronRight className="size-4 text-muted-foreground/60" aria-hidden="true"/></ItemActions>
+            </button>
+          </Item>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function MobileSearchSheet({open,onOpenChange}){
@@ -83,12 +81,8 @@ export function MobileSearchSheet({open,onOpenChange}){
   },[s.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const searchText=useSearchText();
   const query=searchText.trim();
-  const [region,setRegion]=useState('all');
-  const allPros=s.proLibraryState==='ready'?proSearchResults(query):[];
-  const pros=filterProRegion(allPros,region);
-  // Browsing lists every team; a search lists at most PRO_LIMIT matches.
-  const groups=proGroups(query?pros.slice(0,PRO_LIMIT):pros,query);
-  const flatHidden=query?pros.length-Math.min(pros.length,PRO_LIMIT):0;
+  const pros=query&&s.proLibraryState==='ready'?proSearchResults(query):[];
+  const hidden=pros.length-Math.min(pros.length,PRO_LIMIT);
   const looksLikeId=/#/.test(query)||/^[0-9a-f-]{30,}$/i.test(query);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -120,22 +114,25 @@ export function MobileSearchSheet({open,onOpenChange}){
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] scrollbar-thin">
-          <div className="flex items-baseline justify-between px-2 pt-1 pb-2 text-xs text-muted-foreground">
-            <span className="font-medium tracking-wide uppercase">Pro players</span>
-            <span className="tabular-nums">
-              {s.proLibraryState==='loading'?'Loading':s.proLibraryState==='error'?'Unavailable':`${pros.length} ${pros.length===1?'account':'accounts'}`}
-            </span>
-          </div>
-          {s.proLibraryState==='ready'&&<ProRegionFilter value={region} onChange={setRegion} counts={proRegionCounts(allPros)} className="px-1 pb-2"/>}
-          {s.proLibraryState==='loading'&&<div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"><Spinner/>Loading pro players…</div>}
-          {s.proLibraryState==='error'&&<p className="px-2 py-8 text-center text-sm text-muted-foreground">The pro library could not be loaded.</p>}
-          {s.proLibraryState==='ready'&&!pros.length&&(
-            <p className="px-2 py-8 text-center text-sm text-muted-foreground">
-              {looksLikeId?<>No pro matches. Tap <span className="font-medium text-foreground">Search</span> to look up <span className="font-medium text-foreground break-all">{query}</span>.</>:`No pro players match that search${region!=='all'?` in ${region}`:''}.`}
-            </p>
+          {query&&(
+            <>
+              <div className="flex items-baseline justify-between px-2 pt-1 pb-2 text-xs text-muted-foreground">
+                <span className="font-medium tracking-wide uppercase">Pro players</span>
+                <span className="tabular-nums">
+                  {s.proLibraryState==='loading'?'Loading':s.proLibraryState==='error'?'Unavailable':`${pros.length} ${pros.length===1?'account':'accounts'}`}
+                </span>
+              </div>
+              {s.proLibraryState==='loading'&&<div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"><Spinner/>Loading pro players…</div>}
+              {s.proLibraryState==='error'&&<p className="px-2 py-8 text-center text-sm text-muted-foreground">Pro players could not be loaded.</p>}
+              {s.proLibraryState==='ready'&&!pros.length&&(
+                <p className="px-2 py-8 text-center text-sm text-muted-foreground">
+                  {looksLikeId?<>No pro matches. Tap <span className="font-medium text-foreground">Search</span> to look up <span className="font-medium text-foreground break-all">{query}</span>.</>:'No pro players match that search.'}
+                </p>
+              )}
+              <SheetProResults rows={pros.slice(0,PRO_LIMIT)} query={query} onPick={row=>{submitted.current=false;onOpenChange(false);analyzeProAccount(row);}}/>
+              {hidden>0&&<p className="px-2 py-3 text-center text-xs text-muted-foreground">Showing {PRO_LIMIT} of {pros.length}. Keep typing to narrow it down.</p>}
+            </>
           )}
-          <SheetProGroups groups={groups} query={query} onPick={row=>{submitted.current=false;onOpenChange(false);analyzeProAccount(row);}}/>
-          {flatHidden>0&&<p className="px-2 py-3 text-center text-xs text-muted-foreground">Showing {PRO_LIMIT} of {pros.length}. Keep typing to narrow it down.</p>}
         </div>
       </SheetContent>
     </Sheet>

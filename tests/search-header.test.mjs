@@ -16,9 +16,12 @@ test('search bar is a shadcn input group with a submit button beside a button gr
   const end=html.slice(html.indexOf('data-align="inline-end"'),html.indexOf('data-slot="search-options"'));
   assert.equal(/data-slot="kbd"/.test(end)+/data-slot="account-badges"/.test(end),1);
   const group=html.slice(html.indexOf('data-slot="search-options"'));
-  assert.match(group,/Pro players/);
+  // The pro library popover was removed (16 Dec 2026): pros are found by name in the input.
+  assert.doesNotMatch(group,/Pro players/);
+  // The act picker is the only popover left beside the input.
+  assert.equal(html.match(/data-slot="popover-trigger"/g)?.length,1);
   assert.match(group,/aria-label="Act: /);
-  // Two separate boxes with a gap, not a joined ButtonGroup.
+  // The act picker sits beside the input on its own, not in a joined ButtonGroup.
   assert.doesNotMatch(html,/data-slot="button-group"/);
   assert.match(html,/<div role="group" class="flex gap-2[^"]*" aria-label="Search options" data-slot="search-options">/);
 });
@@ -61,16 +64,6 @@ test('a name too long for the input shrinks the Tracker.gg pill to its logo and 
   assert.equal(trackerNeedsCompact(200,255,true),false);
   assert.equal(trackerNeedsCompact(201,255,true),true);
   assert.equal(trackerNeedsCompact(230,255,true),true);
-});
-
-test('the pro player list shrinks to the space beside the search instead of running off screen',async()=>{
-  const source=(await import('node:fs')).readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
-  const content=source.slice(source.indexOf('<PopoverContent align="start"'),source.indexOf('<ProLibraryPanel onPick'));
-  assert.match(content,/collisionPadding=\{12\}/);
-  assert.match(content,/flex max-h-\[var\(--radix-popover-content-available-height\)\][^"]*flex-col/);
-  // The list, not the search box above it, gives up height.
-  assert.match(source,/<Command shouldFilter=\{false\} label="Pro player library" className="min-h-0 flex-1/);
-  assert.match(source,/<CommandList className="max-h-\[min\(56vh,520px\)\] min-h-0 flex-1/);
 });
 
 test('focus border and glow animate together, so a click shows one outline, not two in a row',async()=>{

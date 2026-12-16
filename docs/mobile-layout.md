@@ -21,11 +21,12 @@ only the chrome around them and the way some data is drawn differ.
 - **Search sheet** (`MobileSearchSheet`, full screen from the top so the
   keyboard does not cover it): one field for Riot ID, PUUID or pro name, a
   clear button, the act picker and a Search button. Pro players matching the
-  field are listed live underneath (first 50, with a "keep typing" note), so
-  the separate pro search box from desktop is gone. The sheet closes only once
+  field are listed live underneath once something is typed (first 50, with a
+  "keep typing" note); an empty field lists none (the browsable pro list and
+  its region filter were removed on 16 Dec 2026, on request). The sheet closes only once
   a submitted search actually starts loading; an invalid entry shakes the
-  field and keeps it open. The phone landing page keeps the full search form;
-  its "Pro players" button opens this sheet instead of a popover.
+  field and keeps it open. The phone landing page keeps the full search form
+  (its "Pro players" button was removed with the pro library on 16 Dec 2026).
 - **Bottom tab bar** (`MobileTabBar`, fixed, safe-area padded): Overview,
   Matches, RR and Duos as real links, plus **More**, a bottom sheet with Clutches,
   Lobby Rank, Servers and Name History (Replays left on 26 Nov 2026; uploads are

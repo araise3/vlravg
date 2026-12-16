@@ -1,26 +1,26 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,CalendarDays,Check,ChevronDown,ExternalLink,Search,Users} from 'lucide-react';
+import {ArrowRight,CalendarDays,Check,ChevronDown,ExternalLink,Search} from 'lucide-react';
 import {
-  analyzeProAccount,proSearchResults,requestSeasonDropdown,rColor,rName,
+  requestSeasonDropdown,rColor,rName,
   seasonOptionCountText,selectSeasonOption,setSearchText,submitSearch,
 } from '@/engine/core.mjs';
 import {useEngine,useIsMobile,useSearchText,useSignal} from '@/app/hooks.js';
 import {RankIcon} from '@/app/shared.jsx';
-import {ProAccount,ProGroupHeading,ProRegionFilter,filterProRegion,limitProGroups,proAccountLabel,proGroups,proRegionCounts,useProRowLimit} from '@/app/pro-library.jsx';
-import {MobileSearchSheet,MobileTopBar} from '@/app/MobileShell.jsx';
+import {MobileTopBar} from '@/app/MobileShell.jsx';
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
 import {Card,CardContent} from '@/components/ui/card';
-import {Command,CommandEmpty,CommandGroup,CommandInput,CommandItem,CommandList} from '@/components/ui/command';
+import {Command,CommandGroup,CommandItem,CommandList} from '@/components/ui/command';
 import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupInput} from '@/components/ui/input-group';
 import {Kbd,KbdGroup} from '@/components/ui/kbd';
-import {Popover,PopoverAnchor,PopoverContent,PopoverTrigger} from '@/components/ui/popover';
+import {Popover,PopoverContent,PopoverTrigger} from '@/components/ui/popover';
 import {Progress} from '@/components/ui/progress';
 import {Spinner} from '@/components/ui/spinner';
 
 // Search built from shadcn parts: an InputGroup (icon, input, shortcut hint,
-// submit button) beside the pro library and act picker, two separate outline
-// buttons (a joined ButtonGroup until 24 Nov 2026, split on request).
+// submit button) beside the act picker. Pros are found by typing their name
+// (an exact handle opens their main account); the browsable pro library
+// popover beside the act picker was removed on 16 Dec 2026, on request.
 // On the landing page it sits under the intro; once a player loads it moves
 // into a Card with the account's rank and region badges and the status line.
 
@@ -34,68 +34,12 @@ function Intro(){
         <span>vlr</span><span className="font-normal text-muted-foreground">/</span><span>avg</span>
       </div>
       <h1 className="text-[clamp(2rem,5vw,3.5rem)] leading-[1.02] font-semibold tracking-[-.052em] text-balance">Read the lobby,<br/>not just the rank.</h1>
-      <p className="mx-auto mt-4 max-w-[590px] text-[15px] leading-[1.65] text-balance text-muted-foreground">Search any Valorant account—or pick a pro—to uncover lobby strength, RR movement, teammates, clutch performance, and match history.</p>
+      <p className="mx-auto mt-4 max-w-[590px] text-[15px] leading-[1.65] text-balance text-muted-foreground">Search any Valorant account or pro player to uncover lobby strength, RR movement, teammates, clutch performance, and match history.</p>
     </header>
   );
 }
 
-// The pro library (redesigned 22 Nov 2026, see pro-library.jsx): a header
-// with the count, the search box, a region filter, then players grouped by
-// team in two columns where the popover is wide enough. Arrow keys move
-// through the list in reading order; Enter opens the profile.
-function ProLibraryPanel({onPick}){
-  const s=useEngine();
-  const [query,setQuery]=useState('');
-  const [region,setRegion]=useState('all');
-  const ready=s.proLibraryState==='ready';
-  const all=ready?proSearchResults(query):[];
-  const results=filterProRegion(all,region);
-  const groups=limitProGroups(proGroups(results,query),useProRowLimit());
-  const count=s.proLibraryState==='loading'?'Loading':s.proLibraryState==='error'?'Unavailable'
-    :`${results.length} ${results.length===1?'account':'accounts'}`;
-  return (
-    <Command shouldFilter={false} label="Pro player library" className="min-h-0 flex-1 bg-transparent">
-      <div className="flex items-baseline justify-between gap-3 px-2.5 pt-2 pb-2">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold">Pro players</div>
-          <div className="text-xs text-muted-foreground">Partnered teams from Rostermania’s rosters. Opens the player’s current account.</div>
-        </div>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-live="polite">{count}</span>
-      </div>
-      {/* A bordered box like the main search bar (the shadcn default is only a
-          bottom rule, which left the field with no visible outline). */}
-      <CommandInput placeholder="Search player, team or PUUID" value={query} onValueChange={setQuery} autoFocus className="h-9 py-2 max-sm:text-base"
-        wrapperClassName="mx-1.5 rounded-md border border-input bg-input/30 shadow-xs transition-[color,border-color,box-shadow] has-[[data-slot=command-input]:focus-visible]:border-ring has-[[data-slot=command-input]:focus-visible]:ring-1 has-[[data-slot=command-input]:focus-visible]:ring-ring/50"/>
-      {ready&&<ProRegionFilter value={region} onChange={setRegion} counts={proRegionCounts(all)} className="px-1.5 pt-2"/>}
-      <CommandList className="max-h-[min(56vh,520px)] min-h-0 flex-1 scrollbar-thin">
-        {s.proLibraryState==='loading'&&<div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner/>Loading pro players…</div>}
-        {s.proLibraryState==='error'&&<div className="py-6 text-center text-sm text-muted-foreground">The pro library could not be loaded.</div>}
-        {ready&&<CommandEmpty>No pro players match that search{region!=='all'?` in ${region}`:''}.</CommandEmpty>}
-        {groups.map(group=>(
-          // One-line rows in up to three columns by team; search results, whose
-          // rows also name the team, stop at two (24 Nov 2026).
-          <CommandGroup key={group.key} heading={<ProGroupHeading group={group}/>}
-            className={cn('border-border not-first:border-t [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:gap-x-1 @min-[420px]/pro:[&_[cmdk-group-items]]:grid-cols-2',
-              !group.flat&&'@min-[640px]/pro:[&_[cmdk-group-items]]:grid-cols-3')}>
-            {group.rows.map(row=>(
-              <CommandItem key={row.puuid} value={row.puuid} onSelect={()=>onPick(row)} aria-label={proAccountLabel(row)}
-                className="min-w-0 gap-2 py-1.5 data-[selected=true]:bg-foreground/10">
-                <ProAccount row={row} flat={group.flat} query={query}/>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-      </CommandList>
-      <div className="flex items-center justify-end gap-3 border-t px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground max-sm:hidden" aria-hidden="true">
-        <span className="flex items-center gap-1"><KbdGroup><Kbd>↑</Kbd><Kbd>↓</Kbd></KbdGroup>Move</span>
-        <span className="flex items-center gap-1"><Kbd>↵</Kbd>Open</span>
-        <span className="flex items-center gap-1"><Kbd>Esc</Kbd>Close</span>
-      </div>
-    </Command>
-  );
-}
-
-// Act picker: an outline Button (beside the pro library button) opening a Command
+// Act picker: an outline Button (beside the search input) opening a Command
 // list of played acts with their match counts.
 export function ActPicker({className}){
   const s=useEngine();
@@ -246,8 +190,6 @@ export function SearchHeader(){
   const s=useEngine();
   const inputRef=useRef(null);
   const [shaking,setShaking]=useState(false);
-  const [proOpen,setProOpen]=useState(false);
-  const [sheetOpen,setSheetOpen]=useState(false);
   const landing=!s.hasAnalysis&&s.activePage==='overview';
   const info=s.headerInfo;
   const searchText=useSearchText();
@@ -271,49 +213,27 @@ export function SearchHeader(){
   if(mobile&&!landing)return <MobileTopBar/>;
   const height=landing?'h-11':'h-10';
   const search=(
-    <Popover open={proOpen} onOpenChange={setProOpen}>
-      <PopoverAnchor asChild>
-        <form role="search" className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap"
-          onSubmit={event=>{event.preventDefault();submitSearch();}}>
-          <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',shaking&&'animate-[shake-bar_.4s_ease]')}
-            onAnimationEnd={()=>setShaking(false)}>
-            <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
-            <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)}
-              placeholder="name#tag, pro player or PUUID" aria-label="Player name and tag, pro player, or PUUID"
-              autoComplete="off" spellCheck={false} className="max-sm:text-base"/>
-            <InputGroupAddon align="inline-end">
-              {info
-                ?<span key={info.riotId} className="flex items-center gap-1.5 max-sm:hidden" data-slot="account-badges"><AccountBadges info={info} compactTracker={compactTracker}/></span>
-                :<KbdGroup className="max-sm:hidden" aria-hidden="true"><Kbd>{IS_MAC?'⌘':'Ctrl'}</Kbd><Kbd>K</Kbd></KbdGroup>}
-              <InputGroupButton type="submit" variant="default" size="sm" aria-label="Search">
-                <span className="max-sm:hidden">Search</span><ArrowRight className="sm:hidden" aria-hidden="true"/>
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-          <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
-            {mobile
-              // Phones open the full-screen search sheet (pro list included)
-              // instead of a popover that would cover the landing page.
-              ?<Button type="button" variant="outline" aria-haspopup="dialog" className={cn(height,'flex-auto')} onClick={()=>setSheetOpen(true)}>
-                <Users aria-hidden="true"/>Pro players<ChevronDown className="opacity-60" aria-hidden="true"/>
-              </Button>
-              :<PopoverTrigger asChild>
-                <Button type="button" variant="outline" aria-haspopup="dialog" className={cn(height,'max-sm:flex-auto',proOpen&&'bg-accent dark:bg-input/50')}>
-                  <Users aria-hidden="true"/>Pro players
-                  <ChevronDown className={cn('opacity-60 transition-transform',proOpen&&'rotate-180')} aria-hidden="true"/>
-                </Button>
-              </PopoverTrigger>}
-            <ActPicker className={cn(height,'max-w-48 max-sm:max-w-none max-sm:flex-auto')}/>
-          </div>
-        </form>
-      </PopoverAnchor>
-      {/* The list shrinks to the space Radix measures on the side it opens
-          (12px from the window edge), so it never runs off screen. */}
-      <PopoverContent align="start" sideOffset={8} collisionPadding={12} onOpenAutoFocus={event=>event.preventDefault()}
-        className="@container/pro flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col p-1.5">
-        <ProLibraryPanel onPick={row=>{setProOpen(false);analyzeProAccount(row);}}/>
-      </PopoverContent>
-    </Popover>
+    <form role="search" className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap"
+      onSubmit={event=>{event.preventDefault();submitSearch();}}>
+      <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',shaking&&'animate-[shake-bar_.4s_ease]')}
+        onAnimationEnd={()=>setShaking(false)}>
+        <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
+        <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)}
+          placeholder="name#tag, pro player or PUUID" aria-label="Player name and tag, pro player, or PUUID"
+          autoComplete="off" spellCheck={false} className="max-sm:text-base"/>
+        <InputGroupAddon align="inline-end">
+          {info
+            ?<span key={info.riotId} className="flex items-center gap-1.5 max-sm:hidden" data-slot="account-badges"><AccountBadges info={info} compactTracker={compactTracker}/></span>
+            :<KbdGroup className="max-sm:hidden" aria-hidden="true"><Kbd>{IS_MAC?'⌘':'Ctrl'}</Kbd><Kbd>K</Kbd></KbdGroup>}
+          <InputGroupButton type="submit" variant="default" size="sm" aria-label="Search">
+            <span className="max-sm:hidden">Search</span><ArrowRight className="sm:hidden" aria-hidden="true"/>
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+      <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
+        <ActPicker className={cn(height,'max-w-48 max-sm:max-w-none max-sm:flex-auto')}/>
+      </div>
+    </form>
   );
   if(landing){
     return (
@@ -321,7 +241,6 @@ export function SearchHeader(){
         <Intro/>
         {search}
         <StatusBar/>
-        {mobile&&<MobileSearchSheet open={sheetOpen} onOpenChange={setSheetOpen}/>}
       </div>
     );
   }
