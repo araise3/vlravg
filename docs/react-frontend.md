@@ -444,17 +444,11 @@ All hand-built charts follow one system, checked against the dataviz method:
   fit beside the full wordmark, so it does not flicker at the edge). Phones replace this card with the app
   bar described in [mobile-layout.md](mobile-layout.md); the phone landing page
   keeps the full form.
-- Landing page (redesigned 16 Dec 2026, on request): the wordmark in a pill, a
-  larger two-tone headline ("not just the rank." muted), the intro text, the
-  search bar beside the act picker, then "Try a pro" chips (`EXAMPLE_PROS`: Boaster, zekken,
-  f0rsakeN, ZmjjKK, one main account per VCT league, each with its league
-  colour; shown only once the pro list has loaded and only for pros still in
-  it; a click opens the account like a typed search) and one line naming what
-  a search shows. A faint brand-blue radial wash sits behind the top of the
-  page, portalled to `<body>` because the landing column's `translate` would
-  otherwise clip a fixed layer to the column. Phones show the feature line in
-  two columns, one below 360px. Checked at 1440, 700, 375 and 320px wide (no
-  sideways scroll).
+- Landing page (16 Dec 2026, on request: "just the search bar and act
+  selector"): the search row and its status line alone, centered, with an
+  `sr-only` `<h1>`. The wordmark pill, two-tone headline, intro text, "Try a
+  pro" chips, feature line and brand-blue wash added earlier that day were
+  removed. Pros are still found by typing their name.
 - Pages have no visible title or description (17 Nov 2026, on request): the
   navigation names the page, so content starts right under it. Each page
   keeps its `<h1>` as `sr-only` (`PageHeading`), since it is the page's

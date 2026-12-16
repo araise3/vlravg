@@ -68,22 +68,13 @@ test('a name too long for the input shrinks the Tracker.gg pill to its logo and 
   assert.equal(trackerNeedsCompact(230,264,true),true);
 });
 
-test('the landing page offers one example pro per VCT league, each a main account in the pro list',async()=>{
-  const {EXAMPLE_PROS}=await load('/src/app/SearchHeader.jsx');
+test('the landing page is the search row and its status line, nothing else',async()=>{
   const {readFileSync}=await import('node:fs');
-  const data=JSON.parse(readFileSync(new URL('../pro-players.json',import.meta.url),'utf8'));
-  const regions=EXAMPLE_PROS.map(handle=>{
-    const player=data.players.find(p=>p.handle===handle);
-    assert.ok(player?.accounts?.length,`${handle} is in pro-players.json`);
-    return player.region;
-  });
-  assert.deepEqual(regions.sort(),['Americas','China','EMEA','Pacific']);
   const source=readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
   const landing=source.slice(source.indexOf('  if(landing){'),source.indexOf('  return (\n    <Card'));
-  // Example pros and the feature line sit under the bar; the wash is portalled
-  // so the landing column's translate does not clip it.
-  assert.match(landing,/\{search\}\s*<StatusBar\/>\s*<ProExamples\/>\s*<LandingFeatures\/>/);
-  assert.match(landing,/createPortal\(<div aria-hidden="true" data-slot="landing-wash"[^>]*className="pointer-events-none fixed /);
+  // 16 Dec 2026, on request: no headline, example pros, feature line or wash.
+  assert.match(landing,/data-slot="landing">\s*<h1 className="sr-only">[^<]+<\/h1>\s*\{search\}\s*<StatusBar\/>\s*<\/div>/);
+  assert.doesNotMatch(source,/EXAMPLE_PROS|ProExamples|LandingFeatures|landing-wash|createPortal/);
 });
 
 test('focus border and glow animate together, so a click shows one outline, not two in a row',async()=>{
