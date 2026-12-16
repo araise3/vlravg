@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:15171a,100:3b82f6&height=190&section=header&text=vlravg&fontColor=ffffff&fontSize=68&fontAlignY=32&desc=Valorant%20stats%20that%20look%20past%20your%20own%20rank&descSize=18&descAlignY=52" alt="vlravg" width="100%">
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:15171a,100:3b82f6&height=200&section=header&text=vlravg&fontColor=ffffff&fontSize=64&fontAlignY=30&desc=Valorant%20stats%20that%20look%20past%20your%20own%20rank&descSize=18&descAlignY=57" alt="vlravg" width="100%">
 
 <a href="https://vlravg1.pages.dev">
   <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=18&duration=2600&pause=900&color=3B82F6&center=true&vCenter=true&width=560&lines=Average+lobby+rank%2C+not+just+your+rank;RR+gains%2C+losses+and+trends;Duos%2C+encounters+and+clutches;Servers+and+an+EU+ping+map;Match+and+name+history" alt="What vlravg shows">
