@@ -1653,6 +1653,20 @@ const CLOVE_REVIVE_ROUND_BOUNDARY_MS=100000+POST_ROUND_PHASE_MS;
 // See computeRealDeaths case 2b for how this gets used.
 const MAX_CLOVE_SELF_REVIVE_WINDOW_MS=17300;
 
+// When the round's outcome was decided, in time_in_round_in_ms: the defuse,
+// else the detonation (plant + 45 s), else the 100 s round timer. Kills
+// after it happen in the Post-Round Phase and cannot start a clutch. Rounds
+// that end by elimination end at their last kill, so nothing after it
+// matters there. Checked against the replays' own round ends
+// (RoundResults): all 3,905 kills of 24 matches fell on the same side of
+// this boundary, 14 of them after it (docs/replay-clutch-validation.md).
+function roundEndMs(roundData){
+  const defuse=roundData?.defuse?.round_time_in_ms;
+  if(Number.isFinite(defuse))return defuse;
+  const plant=roundData?.plant?.round_time_in_ms;
+  return Number.isFinite(plant)?plant+45000:100000;
+}
+
 /* ── Step 1 · Who was actually in this round? ─────────────────────── */
 
 // Primary method: DIRECT OBSERVATION via the positional snapshot Riot
@@ -1787,6 +1801,9 @@ function presentCount(teamPlayers,roundData,roundKills){
 // Resolution order per death event (gate-open players only), earliest
 // death first:
 //
+//   0. The player dies again later in the round → this death was undone;
+//      keep walking (only the last death can be the real one).
+//
 //   1. A snapshot exists after this death:
 //        · player reappears in one  → this death was undone; keep
 //          walking to their next death event
@@ -1866,7 +1883,19 @@ function computeRealDeaths(roundKills,roundData,players){
     const firstDeathOf={};
     for(const pu in deathsByVictim)firstDeathOf[pu]=Math.min(...deathsByVictim[pu]);
 
-    for(const t of deaths){
+    for(const [i,t] of deaths.entries()){
+      // 0 · Died again later this round → this death did not stick (16 Dec
+      // 2026). A Clove who revives herself and dies again seconds later is
+      // often in no snapshot in between: the next snapshot is her own
+      // second death, which does not list its victim. Checked against 24
+      // matches with replays: every one of 87 players with two deaths in a
+      // round had a resurrect of that player in the replay, and the walk
+      // below had kept the first death as final for 34 of them
+      // (docs/replay-clutch-validation.md). The note above the function
+      // describes two death entries that were one ordinary death; none of
+      // the 87 was one, and a player nobody could revive still keeps their
+      // first death (the gate above).
+      if(i<deaths.length-1)continue;
       // 1 · Positional evidence available? Checked first for EVERY
       // death, including an Ability-tagged one ("Not Dead Yet" — Clove's
       // own revive failing). That death is not automatically final: a
@@ -1952,7 +1981,7 @@ function computeRealDeaths(roundKills,roundData,players){
 //   killTimes               timestamps of those kills
 //   enemyAliveAfterLastKill enemies left standing after the final kill
 //   deathMs                 when the player died, or null if they survived
-function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemyAlive=5){
+function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemyAlive=5,endMs=Infinity){
   let myAlive=startMyAlive,enemyAlive=startEnemyAlive,meAlive=true;
   let clutchType=null,clutchStartMs=null,deathMs=null;
   let killsAfterClutch=0,killTimes=[],enemyAliveAfterLastKill=null;
@@ -1960,6 +1989,15 @@ function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemy
   for(const k of roundKills){
     const victim=k.victim?.puuid;
     const killMs=k.time_in_round_in_ms??0;
+
+    // Post-Round Phase (after endMs, see roundEndMs): the round is decided.
+    // Only the player's own death still matters, since dying there loses
+    // the gun (a loss, not a save); nobody else's death can make them the
+    // last one alive, and their kills are not clutch kills.
+    if(killMs>endMs){
+      if(victim===puuid&&realDeath[victim]===killMs){meAlive=false;deathMs=killMs;break;}
+      continue;
+    }
 
     if(victim&&realDeath[victim]===killMs){
       const victimTeam=k.victim?.team?.toLowerCase();
@@ -2119,6 +2157,11 @@ function processMatch(m){
       for(let r=0;r<m.rounds.length;r++){
         const roundData=m.rounds[r];
         const roundKills=killsByRound[r]||[];
+        // An absent player never dies, so once their present teammates fall
+        // they would read as the last one alive: no clutch for them (16 Dec
+        // 2026; 9 such situations in 24 replay-checked matches).
+        if(presentCount([p],roundData,roundKills)===0)continue;
+        const endMs=roundEndMs(roundData);
         const{realDeath,unresolved}=realDeathByRound[r]||{realDeath:{},unresolved:new Set()};
         // Corrected starting alive-counts — NOT always 5/5. A teammate who
         // was AFK/disconnected this round doesn't count toward "how many
@@ -2127,7 +2170,7 @@ function processMatch(m){
         // flag rather than being inferred from the kill feed.
         const startMyAlive=presentCount(myRoster,roundData,roundKills);
         const startEnemyAlive=presentCount(enemyRoster,roundData,roundKills);
-        const detected=detectClutch(roundKills,realDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive);
+        const detected=detectClutch(roundKills,realDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive,endMs);
         if(!detected)continue;
         const{clutchType,deathMs}=detected;
         const won=roundData.winning_team?.toLowerCase()===pTeam;
@@ -2163,7 +2206,7 @@ function processMatch(m){
         if(isUnresolved){
           const altRealDeath={...realDeath};
           for(const u of unresolved)delete altRealDeath[u];
-          const detectedAlt=detectClutch(roundKills,altRealDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive);
+          const detectedAlt=detectClutch(roundKills,altRealDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive,endMs);
           const outcomeAlt=detectedAlt?classifyClutchOutcome({won,deathMs:detectedAlt.deathMs}):null;
           countThis=detectedAlt!=null&&detectedAlt.clutchType===clutchType&&outcomeAlt===outcome;
         }

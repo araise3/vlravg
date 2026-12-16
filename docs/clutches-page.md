@@ -9,6 +9,11 @@ It uses the same 1vX detection as the Overview's clutch card (`detectClutch`,
 its totals match that card. Win rate on this page is won ÷ situations, as on
 the Overview card: a save counts as a situation that was not won.
 
+Since 16 Dec 2026 the detection skips players absent from the round, ignores
+kills after the round ended (`roundEndMs`), and takes a revivable player's
+last death in a round as the real one. The fixes, and the replay check that
+found the bugs, are in [replay-clutch-validation.md](replay-clutch-validation.md).
+
 ## Data
 
 - **Per clutch** (`myClutches` on each processed match): the searched player's
