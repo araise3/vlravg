@@ -97,6 +97,15 @@ test('the opened card is a strip of tiles: K/D, ACS, damage delta, HS%, KAST, cl
   assert.equal(hints.KAST,'Rounds with a kill, assist, survival or trade (17 of 23 rounds)');
   assert.equal(hints.Clutches,'1 of 3 won: 1v2 won, 1v1 lost, 1v3 saved');
   assert.equal(matchInfoTiles({...match,myClutches:null},{}).find(t=>t.label==='Clutches').hint,'No round data for this match');
+  // An uploaded replay whose kills line up: agreeing, it only adds a note;
+  // disagreeing, its situations are shown and the kill-feed reading named.
+  const tile=replay=>matchInfoTiles({...match,myStats:stats,myClutches:clutches},{},replay).find(t=>t.label==='Clutches');
+  assert.equal(tile({state:'aligned',clutches,agrees:true}).hint,'1 of 3 won: 1v2 won, 1v1 lost, 1v3 saved. Same situations in the uploaded replay');
+  const differs=tile({state:'aligned',clutches:[{round:3,type:2,outcome:'win'}],agrees:false});
+  assert.equal(differs.value,'100%');
+  assert.equal(differs.hint,'1 of 1 won: 1v2 won. From the uploaded replay; the kill feed alone gives 1v2 won, 1v1 lost, 1v3 saved');
+  assert.match(tile({state:'mismatch',reason:'round 4 kills differ'}).hint,/The uploaded replay was not used: its kills differ from this match$/);
+  for(const state of ['loading','old','error'])assert.equal(tile({state}).hint,'1 of 3 won: 1v2 won, 1v1 lost, 1v3 saved');
   assert.match(info,/<dl class="mc-stats" data-slot="match-stats"><div class="mc-stat-tile"><dt class="mc-stat-label">/);
   // A positive delta is green, a negative one red.
   assert.match(info,/<dd class="mc-stat-value text-positive">\+34<\/dd>/);

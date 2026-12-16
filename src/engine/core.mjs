@@ -10,6 +10,9 @@
 //  export list is at the end) and grep tests/ before renaming anything.
 // ─────────────────────────────────────────────────────────────────────────
 
+import {validateCompact,COMPACT_MAX_JSON_BYTES} from '../../lib/replay-compact.mjs';
+import {replayClutches,alignReplayKills,sameClutches} from './replay-clutches.mjs';
+
 /* ── UI STATE ────────────────────────────────────────────── */
 // Every state change calls emit(). Notifications are coalesced into one
 // microtask so a burst of updates renders once.
@@ -585,7 +588,7 @@ const REPLAY_FAILED_STEP={upload_aborted:'upload',upload_abandoned:'upload',down
   compact_failed:'decode',timeout:'decode',oversize:'decode',output_rejected:'decode',parser_failed:'decode',compact_invalid:'store',
   export_missing:'store',players_mismatch:'store',rounds_mismatch:'store',map_mismatch:'store',kills_mismatch:'store',size_mismatch:'store',parser_attempts_exhausted:'run'};
 // notes: a file rejected in the browser before upload, shown until the row next changes.
-const replayImport={config:null,configLoad:null,status:new Map(),busy:new Set(),live:new Map(),uploadFailed:new Set(),expanded:new Set(),notes:new Map(),pollTimer:null,polls:0,turnstileLoad:null};
+const replayImport={config:null,configLoad:null,status:new Map(),busy:new Set(),live:new Map(),uploadFailed:new Set(),expanded:new Set(),notes:new Map(),pollTimer:null,polls:0,turnstileLoad:null,clutches:new Map()};
 
 
 // The replay header carries the match UUID (UTF-16 FString at offset 44).
@@ -798,9 +801,45 @@ function watchReplay(id){
     if(!replayImport.status.has(id))await refreshReplayStatuses([id]);
     emit();
     scheduleReplayPoll();
+    loadReplayClutches(id);
   })().finally(()=>replayWatches.delete(id));
   replayWatches.set(id,run);
   return run;
+}
+
+// The searched player's clutches rebuilt from an opened card's parsed replay
+// (16 Dec 2026; docs/replay-clutch-validation.md). Used only for a version 2
+// document whose kills are this match's HenrikDev kills round by round
+// (alignReplayKills): an upload is user data, and that check is what ties it
+// to the match. States: loading, old (parsed before round facts existed),
+// mismatch, error, aligned {clutches, agrees with the kill-feed detection}.
+async function loadReplayClutches(id){
+  if(replayImport.clutches.has(id)||replayImport.status.get(id)?.status!=='parsed')return;
+  replayImport.clutches.set(id,{state:'loading'});
+  let verdict;
+  try{
+    const res=await fetch('/api/replays/compact/'+id);
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const text=await res.text();
+    if(text.length>COMPACT_MAX_JSON_BYTES)throw new Error('too large');
+    const doc=validateCompact(JSON.parse(text),{matchId:id});
+    const m=allMatches.find(x=>String(x.matchId||'').toLowerCase()===id);
+    if(doc.version!==2)verdict={state:'old'};
+    else if(!m||!PUUID)verdict={state:'error'};
+    else{
+      const align=alignReplayKills(doc,m.killOrder);
+      if(!align.aligned)verdict={state:'mismatch',reason:align.reason};
+      else{
+        const clutches=replayClutches(doc)[PUUID]||[];
+        verdict={state:'aligned',clutches,agrees:sameClutches(clutches,m.myClutches||[])};
+      }
+    }
+  }catch{verdict={state:'error'};}
+  replayImport.clutches.set(id,verdict);
+  emit();
+}
+function replayClutchView(id){
+  return replayImport.clutches.get(String(id||'').toLowerCase())||null;
 }
 
 function scheduleReplayPoll(){
@@ -815,6 +854,7 @@ function scheduleReplayPoll(){
     replayImport.notes.clear();
     emit();
     scheduleReplayPoll();
+    waiting.forEach(loadReplayClutches);
   },REPLAY_POLL_MS);
 }
 
@@ -2140,12 +2180,16 @@ function processMatch(m){
   // The searched player's counted clutches one by one, for the Clutches
   // page: null when the match has no round data, [] when it has no clutch.
   let myClutches=null;
+  // Per round, [killer, victim] PUUIDs in kill order: what an uploaded
+  // replay must reproduce before its round facts are used (alignReplayKills).
+  let killOrder=null;
   if(Array.isArray(m.kills)&&Array.isArray(m.rounds)){
     const attackers=roundAttackers(m.rounds);
     if(me)myClutches=[];
     const killsByRound=[];
     m.kills.forEach(k=>{(killsByRound[k.round]??=[]).push(k);});
     killsByRound.forEach(arr=>arr.sort((a,b)=>(a.time_in_round_in_ms??0)-(b.time_in_round_in_ms??0)));
+    killOrder=m.rounds.map((_,i)=>(killsByRound[i]||[]).map(k=>[k.killer?.puuid??null,k.victim?.puuid??null]));
     const realDeathByRound=killsByRound.map((rk,ri)=>computeRealDeaths(rk||[],m.rounds[ri],m.players));
     const redRoster=players.filter(p=>p.team_id?.toLowerCase()==='red');
     const blueRoster=players.filter(p=>p.team_id?.toLowerCase()==='blue');
@@ -2359,7 +2403,7 @@ function processMatch(m){
   // Whether Rank Shield absorbed this match's loss (badge didn't drop even
   // though myRR above still carries the normal negative payout).
   const myDerankProtected=_derankProtectedByMatchId[matchId]??false;
-  return{mvpBasis,scorePlaces,mapName,serverName,startedAt,startedAtMs,durationMs:durationMs||myRRDetails?.duration||durationMs,won,myR,opR,avgRank,avgRankRaw:rawAvg,avgTeamRank,avgEnemyRank,lowRated,ratedCount,myStats,players:playersOut,myTierId,myRankKnown,myTierName,myRR,myRRDetails,myPreRR,myPreTierId,myPostRR,myPostTierId,myRefundedRR,myDerankProtected,myPartyPenalty,partySize,myPartyId,matchMvpPuuid,teamMvpPuuids,myClutchAll,myClutches,myAgent:me?.agent?.name??null,myAgentId:me?.agent?.id??null,matchId,seasonShort:meta.season?.short??null,seasonId:meta.season?.id??null};
+  return{mvpBasis,scorePlaces,mapName,serverName,startedAt,startedAtMs,durationMs:durationMs||myRRDetails?.duration||durationMs,won,myR,opR,avgRank,avgRankRaw:rawAvg,avgTeamRank,avgEnemyRank,lowRated,ratedCount,myStats,players:playersOut,myTierId,myRankKnown,myTierName,myRR,myRRDetails,myPreRR,myPreTierId,myPostRR,myPostTierId,myRefundedRR,myDerankProtected,myPartyPenalty,partySize,myPartyId,matchMvpPuuid,teamMvpPuuids,myClutchAll,myClutches,killOrder,myAgent:me?.agent?.name??null,myAgentId:me?.agent?.id??null,matchId,seasonShort:meta.season?.short??null,seasonId:meta.season?.id??null};
 }
 
 // Per-round stats for one player, from the v4 rounds[] and kills[] arrays.
@@ -4869,7 +4913,7 @@ export {
   analyzeProAccount,proSearchResults,navigateToPage,pageHref,
   toggleIncludeReset,setServerPartySize,setLobbyRankPartySize,
   setRRRange,setRRMovementZoomTier,loadMoreMatches,loadOlderNames,loadNameHistory,
-  watchReplay,uploadReplay,toggleReplaySteps,replayRowView,
+  watchReplay,uploadReplay,toggleReplaySteps,replayRowView,replayClutchView,
   // presentation helpers
   overviewStatValues,PARTY_LABELS,PER_PAGE,MIN_RATED,RANK_MAP,rName,rColor,rClass,avgLabel,avgLabelShort,tierRR,lobbyRR,lobbyRankText,hexToRgb,
   seasonOptionCountText,playerRouteUrl,PUUID_RE,

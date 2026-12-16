@@ -2,7 +2,7 @@ import {Fragment,memo,useCallback,useEffect,useMemo,useState} from 'react';
 import {ChevronDown,Shield} from 'lucide-react';
 import {
   avgLabel,avgLabelShort,dayHeaderLabel,loadMatchMapMetadata,loadMoreMatches,matchAward,placeText,
-  lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,rrSigned,tierRR,
+  lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,replayClutchView,rrSigned,tierRR,
 } from '@/engine/core.mjs';
 import {useEngine,useIsMobile} from '@/app/hooks.js';
 import {EmptyState,Hint,PageHeading,PlacementToggle,RankIcon} from '@/app/shared.jsx';
@@ -257,6 +257,11 @@ function RRChange({m,v,className}){
   );
 }
 
+function describeClutches(clutches){
+  const c=clutchSummaryText(clutches);
+  return !c?'no round data':c.total?c.detail:'no clutch situations';
+}
+
 // Your clutches this match as a tile value and hint: won of situations.
 export function clutchSummaryText(clutches){
   if(!Array.isArray(clutches))return null;
@@ -278,9 +283,17 @@ export function clutchSummaryText(clutches){
 // Phones (23 Nov 2026) add the start time, which their closed row no longer
 // shows (`.mc-info-started`); the time alone, as the day header above gives
 // the date.
-export function matchInfoTiles(m,v){
+// replay: replayClutchView(matchId), the clutches rebuilt from this match's
+// uploaded replay (16 Dec 2026). Used only when its kills are this match's
+// kills round by round; where it disagrees with the kill-feed detection the
+// replay's situations are shown and the hint says so.
+export function matchInfoTiles(m,v,replay=null){
   const st=m.myStats||{};
-  const clutch=clutchSummaryText(m.myClutches);
+  const fromReplay=replay?.state==='aligned'&&!replay.agrees;
+  const clutch=clutchSummaryText(fromReplay?replay.clutches:m.myClutches);
+  const replayNote=replay?.state==='aligned'
+    ?(replay.agrees?'Same situations in the uploaded replay':`From the uploaded replay; the kill feed alone gives ${describeClutches(m.myClutches)}`)
+    :replay?.state==='mismatch'?'The uploaded replay was not used: its kills differ from this match':null;
   const count=n=>Math.round(n).toLocaleString('en-GB');
   const hint=(text,detail)=>detail?`${text} (${detail})`:text;
   return [
@@ -291,7 +304,7 @@ export function matchInfoTiles(m,v){
     {label:'HS%',value:st.hsPct!=null?st.hsPct+'%':null,hint:'Headshots as a share of your hits'},
     {label:'KAST',value:st.kast!=null?st.kast+'%':null,hint:hint('Rounds with a kill, assist, survival or trade',st.kastRounds!=null&&`${st.kastRounds} of ${st.kastTotalRounds} rounds`)},
     {label:'Clutches',value:clutch?.total?Math.round(clutch.won/clutch.total*100)+'%':null,
-      hint:!clutch?'No round data for this match':clutch.total?`${clutch.won} of ${clutch.total} won: ${clutch.detail}`:'No clutch situations'},
+      hint:[!clutch?'No round data for this match':clutch.total?`${clutch.won} of ${clutch.total} won: ${clutch.detail}`:'No clutch situations',replayNote].filter(Boolean).join('. ')},
     {label:'Length',value:v.duration},
     {label:'Server',value:m.serverName,className:'mc-info-server'},
     {label:'Start',value:v.time,className:'mc-info-started'},
@@ -299,7 +312,8 @@ export function matchInfoTiles(m,v){
 }
 
 function MatchInfo({m,v}){
-  const tiles=matchInfoTiles(m,v);
+  useEngine();
+  const tiles=matchInfoTiles(m,v,replayClutchView(m.matchId));
   return (
     <section className="space-y-3" aria-label="Match info" data-slot="match-info">
       <dl className="mc-stats" data-slot="match-stats">
