@@ -124,6 +124,17 @@ test('rounds a surrender left unplayed have nobody present',()=>{
   assert.equal(rounds[2].present.size,0);
 });
 
+test('a revived player is dead until the revive, and the type is the most enemies at once',()=>{
+  // Red 0 is left 1v3 when red 2 dies, kills two, revives red 2, and makes
+  // the last kill: a 1v3 win. Blue 5, left alone against red 0, then faced
+  // two: a 1v2 loss.
+  const d=doc({kills:[[10000,3,1],[12000,4,2],[13000,0,3],[14000,0,4],[17000,0,5]],revives:[[15000,0,2]]});
+  const c=replayClutches(d);
+  assert.deepEqual(c[id(1)],[{round:1,type:3,outcome:'win'}]);
+  assert.deepEqual(c[id(6)],[{round:1,type:2,outcome:'loss'}]);
+  assert.deepEqual(c[id(3)],[],'red 2 came back, so not their loss');
+});
+
 test('sameClutches compares situations, not order',()=>{
   const a=[{round:1,type:2,outcome:'win'},{round:4,type:1,outcome:'loss'}];
   assert.equal(sameClutches(a,[...a].reverse()),true);

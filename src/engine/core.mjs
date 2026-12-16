@@ -1693,6 +1693,17 @@ const CLOVE_REVIVE_ROUND_BOUNDARY_MS=100000+POST_ROUND_PHASE_MS;
 // See computeRealDeaths case 2b for how this gets used.
 const MAX_CLOVE_SELF_REVIVE_WINDOW_MS=17300;
 
+// When a revived player was back, inside the window the kill feed allows
+// (computeRealDeaths): lo is the last moment they were seen dead, hi the
+// first sign they were back. The middle of it. Measured on 68 matches with
+// replays (docs/replay-clutch-validation.md, 17 Dec 2026): all 313 replay
+// resurrects fell inside the window, the middle was a median 1.0 s (90 %
+// within 3.8 s, at most 9.9 s) from them, and it gave the replay's clutches
+// in all 1,713 situations; the window's end gave 1,707 and its start 1,674.
+function reviveEstimate(lo,hi){
+  return Number.isFinite(hi)?(lo+hi)/2:lo;
+}
+
 // When the round's outcome was decided, in time_in_round_in_ms: the defuse,
 // else the detonation (plant + 45 s), else the 100 s round timer. Kills
 // after it happen in the Post-Round Phase and cannot start a clutch. Rounds
@@ -1889,6 +1900,14 @@ function computeRealDeaths(roundKills,roundData,players){
   }
 
   const realDeath={},unresolved=new Set();
+  // Deaths that did not stick, with when the player was back (17 Dec 2026):
+  // a revived player is dead from the death until the revive, which is how
+  // detectClutch counts who is alive. HenrikDev has no revive time, so it is
+  // bounded: after the death and after any snapshot that still misses the
+  // player, and no later than the first sign they are back (a snapshot
+  // listing them, a kill of theirs, their next death). reviveEstimate picks
+  // the time inside that window.
+  const revived=[];
 
   for(const puuid in deathsByVictim){
     const deaths=deathsByVictim[puuid].sort((a,b)=>a-b);
@@ -1923,6 +1942,15 @@ function computeRealDeaths(roundKills,roundData,players){
     const firstDeathOf={};
     for(const pu in deathsByVictim)firstDeathOf[pu]=Math.min(...deathsByVictim[pu]);
 
+    const backBy=(t,next)=>{
+      let hi=next??Infinity;
+      for(const s of snaps)if(s.ms>t&&s.alive.has(puuid)){hi=Math.min(hi,s.ms);break;}
+      for(const k of roundKills){const ms=k.time_in_round_in_ms??0;if(ms>t&&k.killer?.puuid===puuid&&k.victim?.puuid!==puuid){hi=Math.min(hi,ms);break;}}
+      let lo=t;
+      for(const s of snaps)if(s.ms>t&&s.ms<hi&&!s.alive.has(puuid))lo=Math.max(lo,s.ms);
+      return reviveEstimate(lo,hi);
+    };
+
     for(const [i,t] of deaths.entries()){
       // 0 · Died again later this round → this death did not stick (16 Dec
       // 2026). A Clove who revives herself and dies again seconds later is
@@ -1935,7 +1963,7 @@ function computeRealDeaths(roundKills,roundData,players){
       // describes two death entries that were one ordinary death; none of
       // the 87 was one, and a player nobody could revive still keeps their
       // first death (the gate above).
-      if(i<deaths.length-1)continue;
+      if(i<deaths.length-1){revived.push({puuid,team:teamOf[puuid],diedMs:t,backMs:backBy(t,deaths[i+1])});continue;}
       // 1 · Positional evidence available? Checked first for EVERY
       // death, including an Ability-tagged one ("Not Dead Yet" — Clove's
       // own revive failing). That death is not automatically final: a
@@ -1948,7 +1976,7 @@ function computeRealDeaths(roundKills,roundData,players){
       // final and got this wrong.
       const later=snaps.filter(s=>s.ms>t);
       if(later.length){
-        if(later.some(s=>s.alive.has(puuid)))continue;  // came back — death undone
+        if(later.some(s=>s.alive.has(puuid))){revived.push({puuid,team:teamOf[puuid],diedMs:t,backMs:backBy(t)});continue;}  // came back — death undone
         realDeath[puuid]=t;break;                        // stayed dead — real
       }
 
@@ -1995,7 +2023,7 @@ function computeRealDeaths(roundKills,roundData,players){
     }
   }
 
-  return{realDeath,unresolved};
+  return{realDeath,unresolved,revived};
 }
 
 /* ── Step 3 · Was there a clutch, and what kind? ──────────────────── */
@@ -2010,20 +2038,24 @@ function computeRealDeaths(roundKills,roundData,players){
 // situation stays invisible. Cross-checking Elimination rounds found 83
 // clutch situations in a single dataset hidden by exactly this.
 //
-// Only real deaths (Step 2) decrement the counters, so a teammate who
-// dies and gets revived still counts as standing — you were never truly
-// the last one alive if someone came back up.
+// A revived player is dead from their death until the revive (owner's
+// decision, 17 Dec 2026): a Sage-style revive does not erase the moments
+// you were alone. revived (Step 2) gives each death that did not stick and
+// when the player was back; other deaths count only when real (Step 2).
 //
 // Returns null when no clutch occurred, otherwise:
-//   clutchType              how many enemies were alive at the trigger (1-5)
-//   clutchStartMs           when the last teammate permanently died
+//   clutchType              the most enemies alive at once while the player
+//                           was in the clutch (1-5); an enemy revived
+//                           mid-clutch raises it (owner's decision)
+//   startType               enemies alive when the clutch started
+//   clutchStartMs           when the player became the last one alive
 //   killsAfterClutch        kills the player got from that point on
 //   killTimes               timestamps of those kills
 //   enemyAliveAfterLastKill enemies left standing after the final kill
 //   deathMs                 when the player died, or null if they survived
-function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemyAlive=5,endMs=Infinity){
+function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemyAlive=5,endMs=Infinity,revived=[]){
   let myAlive=startMyAlive,enemyAlive=startEnemyAlive,meAlive=true;
-  let clutchType=null,clutchStartMs=null,deathMs=null;
+  let clutchType=null,startType=null,clutchStartMs=null,deathMs=null;
   let killsAfterClutch=0,killTimes=[],enemyAliveAfterLastKill=null;
   // Deaths in the same millisecond (a trade, a multikill) happen at once,
   // but the feed lists them in an arbitrary order: replays have such pairs
@@ -2031,63 +2063,78 @@ function detectClutch(roundKills,realDeath,pTeam,puuid,startMyAlive=5,startEnemy
   // per instant, after all its deaths, and the player's kills in the
   // instant that starts their clutch are not clutch kills
   // (docs/replay-clutch-validation.md, 17 Dec 2026).
-  let pendingDeath=false,clutchBeforeInstant=false;
+  let pending=false,clutchBeforeInstant=false;
 
-  for(let i=0;i<roundKills.length;i++){
-    const k=roundKills[i];
-    const victim=k.victim?.puuid;
-    const killMs=k.time_in_round_in_ms??0;
-    const firstOfInstant=i===0||(roundKills[i-1].time_in_round_in_ms??0)!==killMs;
-    const lastOfInstant=i===roundKills.length-1||(roundKills[i+1].time_in_round_in_ms??0)!==killMs;
+  const temporary=new Set((revived||[]).map(r=>`${r.puuid}@${r.diedMs}`));
+  const events=roundKills.map((kill,order)=>({ms:kill.time_in_round_in_ms??0,kill,order}));
+  for(const r of revived||[])
+    if(Number.isFinite(r.backMs)&&r.backMs<=endMs)events.push({ms:r.backMs,revive:r,order:Infinity});
+  events.sort((a,b)=>a.ms-b.ms||a.order-b.order);
+
+  for(let i=0;i<events.length;i++){
+    const{ms,kill:k,revive}=events[i];
+    const firstOfInstant=i===0||events[i-1].ms!==ms;
+    const lastOfInstant=i===events.length-1||events[i+1].ms!==ms;
     if(firstOfInstant)clutchBeforeInstant=clutchType!=null;
 
-    // Post-Round Phase (after endMs, see roundEndMs): the round is decided.
-    // Only the player's own death still matters, since dying there loses
-    // the gun (a loss, not a save); nobody else's death can make them the
-    // last one alive, and their kills are not clutch kills.
-    if(killMs>endMs){
-      if(victim===puuid&&realDeath[victim]===killMs){meAlive=false;deathMs=killMs;break;}
-      continue;
-    }
-
-    if(victim&&realDeath[victim]===killMs){
-      const victimTeam=k.victim?.team?.toLowerCase();
-      if(victimTeam===pTeam)myAlive--;else if(victimTeam)enemyAlive--;
-
-      // The tracked player's own death ends their round — stop here so
-      // nothing after it counts toward them.
-      if(victim===puuid){meAlive=false;deathMs=killMs;break;}
-      pendingDeath=true;
-    }
-
-    // Last teammate down, player still up → clutch begins. Latched on
-    // first trigger only; myAlive only ever counts down, so it can
-    // pass through 1 exactly once per round. Checked at the end of the
-    // instant, once every death in it has counted.
-    if(lastOfInstant&&pendingDeath){
-      pendingDeath=false;
-      if(meAlive&&myAlive===1&&clutchType==null){
-        clutchType=enemyAlive;
-        clutchStartMs=killMs;
+    if(revive){
+      if(revive.team===pTeam)myAlive++;else if(revive.team)enemyAlive++;
+      if(revive.puuid===puuid)meAlive=true;
+      pending=true;
+    }else{
+      const victim=k.victim?.puuid;
+      // Post-Round Phase (after endMs, see roundEndMs): the round is decided.
+      // Only the player's own death still matters, since dying there loses
+      // the gun (a loss, not a save); nobody else's death can make them the
+      // last one alive, and their kills are not clutch kills.
+      if(ms>endMs){
+        if(victim===puuid&&realDeath[victim]===ms){meAlive=false;deathMs=ms;break;}
+        continue;
       }
+      const real=!!victim&&realDeath[victim]===ms;
+      if(real||temporary.has(`${victim}@${ms}`)){
+        const victimTeam=k.victim?.team?.toLowerCase();
+        if(victimTeam===pTeam)myAlive--;else if(victimTeam)enemyAlive--;
+        // The tracked player's own final death ends their round — stop here
+        // so nothing after it counts toward them. A death they come back
+        // from only takes them out until the revive.
+        if(victim===puuid){
+          meAlive=false;
+          if(real){deathMs=ms;break;}
+        }
+        pending=true;
+      }
+    }
+
+    // Last teammate down, player still up → clutch begins. Latched on the
+    // first trigger only. Checked at the end of the instant, once every
+    // death and revive in it has counted; while the clutch runs, the type
+    // follows the most enemies alive at once.
+    if(lastOfInstant&&pending){
+      pending=false;
+      if(clutchType==null){
+        if(meAlive&&myAlive===1){clutchType=startType=enemyAlive;clutchStartMs=ms;}
+      }else if(meAlive)clutchType=Math.max(clutchType,enemyAlive);
     }
 
     // Kills the player lands once the clutch is underway. Self-kills
     // (walking into your own utility) don't count as progress. A kill in
     // a lone death's instant counts as before (alone from the start).
+    if(!k)continue;
+    const victim=k.victim?.puuid;
     const isSelfKill=k.killer?.puuid===victim;
     const afterStart=clutchBeforeInstant||(firstOfInstant&&lastOfInstant);
     if(clutchType!=null&&afterStart&&k.killer?.puuid===puuid&&!isSelfKill){
       killsAfterClutch++;
       enemyAliveAfterLastKill=enemyAlive;
-      killTimes.push(killMs);
+      killTimes.push(ms);
     }
   }
 
-  // clutchType is the enemy count at trigger time. 0 means the enemy team
+  // startType is the enemy count at trigger time. 0 means the enemy team
   // was already wiped, which isn't a clutch — the round was already won.
-  if(clutchType==null||clutchType<1||clutchType>5)return null;
-  return{clutchType,clutchStartMs,killsAfterClutch,killTimes,enemyAliveAfterLastKill,deathMs};
+  if(startType==null||startType<1||clutchType>5)return null;
+  return{clutchType,startType,clutchStartMs,killsAfterClutch,killTimes,enemyAliveAfterLastKill,deathMs};
 }
 
 /* ── Step 4 · How did it end? ─────────────────────────────────────── */
@@ -2225,7 +2272,7 @@ function processMatch(m){
         // 2026; 9 such situations in 24 replay-checked matches).
         if(presentCount([p],roundData,roundKills)===0)continue;
         const endMs=roundEndMs(roundData);
-        const{realDeath,unresolved}=realDeathByRound[r]||{realDeath:{},unresolved:new Set()};
+        const{realDeath,unresolved,revived}=realDeathByRound[r]||{realDeath:{},unresolved:new Set(),revived:[]};
         // Corrected starting alive-counts — NOT always 5/5. A teammate who
         // was AFK/disconnected this round doesn't count toward "how many
         // people have to die before you're the last one alive." See
@@ -2233,7 +2280,7 @@ function processMatch(m){
         // flag rather than being inferred from the kill feed.
         const startMyAlive=presentCount(myRoster,roundData,roundKills);
         const startEnemyAlive=presentCount(enemyRoster,roundData,roundKills);
-        const detected=detectClutch(roundKills,realDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive,endMs);
+        const detected=detectClutch(roundKills,realDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive,endMs,revived);
         if(!detected)continue;
         const{clutchType,deathMs}=detected;
         const won=roundData.winning_team?.toLowerCase()===pTeam;
@@ -2269,7 +2316,7 @@ function processMatch(m){
         if(isUnresolved){
           const altRealDeath={...realDeath};
           for(const u of unresolved)delete altRealDeath[u];
-          const detectedAlt=detectClutch(roundKills,altRealDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive,endMs);
+          const detectedAlt=detectClutch(roundKills,altRealDeath,pTeam,p.puuid,startMyAlive,startEnemyAlive,endMs,revived);
           const outcomeAlt=detectedAlt?classifyClutchOutcome({won,deathMs:detectedAlt.deathMs}):null;
           countThis=detectedAlt!=null&&detectedAlt.clutchType===clutchType&&outcomeAlt===outcome;
         }

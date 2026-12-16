@@ -1,12 +1,12 @@
 # Clutch detection checked against replays
 
-Measured on 16 Dec 2026: how often the site's clutch detection, which works from HenrikDev's kill feed alone, agrees with the same situations rebuilt from VALORANT replays, and what Riot's own round ceremony says. The three bugs it found were fixed the same day (see [Fixes](#fixes)). On 17 Dec 2026 the check was rerun on 68 matches (41 new replays); that found a fourth case, deaths in one millisecond, and two gaps in the replay checks ([Rerun on 68 matches](#rerun-on-68-matches)). Sections below that name 24 matches describe the first run.
+Measured on 16 Dec 2026: how often the site's clutch detection, which works from HenrikDev's kill feed alone, agrees with the same situations rebuilt from VALORANT replays, and what Riot's own round ceremony says. The three bugs it found were fixed the same day (see [Fixes](#fixes)). On 17 Dec 2026 the check was rerun on 68 matches (41 new replays); that found a fourth case, deaths in one millisecond, and two gaps in the replay checks ([Rerun on 68 matches](#rerun-on-68-matches)). Sections below that name 24 matches describe the first run. The same day the owner changed two rules: a revived player is dead until the revive, and the type is the most enemies at once ([Revives in time](#revives-in-time-17-dec-2026)).
 
 ## Result
 
 | Check | Result |
 | --- | --- |
-| Clutch situations (player × round), site vs replay, all rounds | Before the fixes **612 of 626 agree (97.8 %)**: same player, same 1vX, same win/loss/save. After them **614 of 614 (100 %)**. On 68 matches, with deaths in one millisecond counted together: **1,683 of 1,683** |
+| Clutch situations (player × round), site vs replay, all rounds | Before the fixes **612 of 626 agree (97.8 %)**: same player, same 1vX, same win/loss/save. After them **614 of 614 (100 %)**. On 68 matches, with deaths in one millisecond counted together: **1,683 of 1,683**; with revives in time and the most enemies at once ([below](#revives-in-time-17-dec-2026)): **1,713 of 1,713** |
 | The 14 disagreements before | Three site bugs, below: phantom clutches for absent players (9), post-round kills (3), a missed Clove self-revive (2) |
 | Player presence per round, site (`presentCount`) vs replay (agent respawn) | **519 of 519 rounds** name the same absent players (9 player-rounds absent). On 68 matches: 1,423 of 1,423 played rounds, 17 player-rounds absent |
 | Post-round rule from HenrikDev alone (below) vs the replay's round end | **3,905 of 3,905 kills** classified the same; 14 of them post-round. On 68 matches 10,687 of 10,691; the 4 others change no clutch (below) |
@@ -18,7 +18,7 @@ Measured on 16 Dec 2026: how often the site's clutch detection, which works from
 | Kills, HenrikDev vs replay, round by round (killer, victim, order) | **519 of 519 rounds** identical; time offset within a round varies by at most 26 ms. On 68 matches 1,413 of 1,423 identical, 7 with a same-millisecond pair listed the other way round, 3 with a fall death HenrikDev credits to a killer |
 | Parser compact version 2 vs this report's timeline (27 replays) | teams 240/240 with HenrikDev, round results and presence 590/590 rounds, clutches 270/270 players. 68 replays: teams 680/680, round results and presence 1,427/1,427 rounds, clutches 680/680 players |
 | Upload cross-check and card kill check (68 replays) | all 68 accepted and aligned after the two fixes below; before them, one surrendered match was rejected and 10 were not aligned |
-| Riot `ClutchCeremony` rounds | 28 of 28 are a won 1v2+ in the replay timeline; on 68 matches 73 of 75 (below) |
+| Riot `ClutchCeremony` rounds | 28 of 28 are a won 1v2+ in the replay timeline; on 68 matches 73 of 75, and 74 of 75 with revives in time (below) |
 | Won 1v2+ rounds without a Clutch ceremony | 15: Ace 4, Closer 8, Default 2, Thrifty 1 (all 27 replays) |
 
 ## Data
@@ -46,7 +46,7 @@ Object references (`AssignedTeamState`, `InactivePlayerArray`) are not decoded b
 
 ## Replay timeline (method)
 
-Per round, from round start to the next round start: deaths from `characterDeath` events, resurrects from the field above. Teams are `AssignedTeamState`. A player is present in a round when their agent respawned for it (`RespawnNumber` between the previous round's result and this one's); absent players start dead. A death followed by a resurrect of the same player in the round is dropped, as the site's `computeRealDeaths` does. Deaths count toward the trigger only up to the round's end (`RoundResults` time). A player's clutch starts the first time they are their team's last one alive with at least one enemy alive; the type is the enemies alive then. Win: their team won the round. Otherwise loss if they died in the round (post-round included), else save. Sides come from two-colouring the killer–victim graph and are named by elimination rounds; they agree with HenrikDev's teams for all 240 players.
+Per round, from round start to the next round start: deaths from `characterDeath` events, resurrects from the field above. Teams are `AssignedTeamState`. A player is present in a round when their agent respawned for it (`RespawnNumber` between the previous round's result and this one's); absent players start dead. In the first run a death followed by a resurrect of the same player in the round was dropped, as the site's `computeRealDeaths` did; since 17 Dec 2026 the player is dead until the resurrect ([Revives in time](#revives-in-time-17-dec-2026)). Deaths count toward the trigger only up to the round's end (`RoundResults` time). A player's clutch starts the first time they are their team's last one alive with at least one enemy alive; the type is the enemies alive then. Win: their team won the round. Otherwise loss if they died in the round (post-round included), else save. Sides come from two-colouring the killer–victim graph and are named by elimination rounds; they agree with HenrikDev's teams for all 240 players.
 
 ## Player presence and teams
 
@@ -120,7 +120,33 @@ On 17 Dec 2026 the owner added 41 replays (all build 13.11, all exported with `-
 
 ## Riot's ceremony is not a clutch label
 
-In the first 27 replays every Clutch ceremony is a won 1v2+, but the ceremony is one per round, and 15 won 1v2+ rounds showed another one. In 68 replays 73 of 75 Clutch ceremonies are a won 1v2+; one round has a won 1v1 and one has no won clutch in the replay timeline (not examined further). Ace takes precedence in all 4 such rounds (inference from 4 rounds). Closer, Default and Thrifty also appear on won 1v2+ rounds, including ones where the clutcher made every kill. Riot's selection rule for those is unknown. So the ceremony can confirm a clutch but its absence does not deny one.
+In the first 27 replays every Clutch ceremony is a won 1v2+, but the ceremony is one per round, and 15 won 1v2+ rounds showed another one. In 68 replays 73 of 75 Clutch ceremonies are a won 1v2+. The other two, examined on 17 Dec 2026:
+
+- **`a34a0d8c` round 20, a won 1v1 with a Clutch ceremony.** The losing team's fifth player (`562814d8`) was AFK: HenrikDev marks them `was_afk` that round and the one before, with a penalty this round. Their agent actor was closed at the exact millisecond the round started, so they were not spawned. The only enemy alive was a real 1v1. Riot's ceremony appears to count the removed player as an enemy still alive (inference from one round). The owner's rule (17 Dec 2026): an AFK player who is spawned counts, one who is not does not. So this stays a 1v1.
+- **`d3ed9724` round 14, no won clutch but a Clutch ceremony.** `5bd86873` was their team's last one alive, 1v3, from 65.1 s; they killed two, revived the teammate who had just died (`040462d4`, replay resurrect event at 69.0 s) and made the last kill. The timeline then dropped a revived death as if it never happened (the site's old definition in `computeRealDeaths`), so it never saw `5bd86873` alone. The enemy left alone, `ece59f4b`, was 1v1 when it started and faced two after the revive. The owner's call: a 1v3 win for `5bd86873` and a 1v2 loss for `ece59f4b`. That led to the rule change below.
+
+Beyond these two, Riot shows Ace, Closer, Default or Thrifty on many won 1v2+ rounds, including rounds where the clutcher made every kill, and Ace took precedence in all 4 such rounds of the first 27 replays (inference). Its selection rule for the others is unknown. So the ceremony can confirm a clutch but its absence does not deny one.
+
+## Revives in time (17 Dec 2026)
+
+Owner's decisions after `d3ed9724`:
+
+1. **A revived player is dead from the death until the revive.** Before, a death followed by a revive was dropped, so the moments a teammate lay dead never counted.
+2. **The type is the most enemies alive at once while the clutcher is alive.** An enemy revived mid-clutch raises it; the count at the start is kept as `startType`.
+
+On the replay timeline (`replay_truth.py`, now the default; `REVIVE=drop TYPE=start` reproduces the old rules) rule 1 changes 56 situations: 46 in rounds with only self-revives (Clove), 8 with only revives by another player, 2 with both. 13 of them become won 1v2+ rounds. Rule 2 then differs from the start count in 9 of 1,713 situations, every one an enemy revived during the clutch. With both, 74 of 75 Clutch ceremonies are a won 1v2+; the 75th is the AFK round above. Other ceremonies sit on 39 won 1v2+ rounds (28 under the old rules), so the ceremony neither confirms nor refutes the change beyond `d3ed9724`.
+
+**On the site.** HenrikDev has no revive events, so `computeRealDeaths` now returns each death that did not stick with a window for the revive. The window opens at the death, or later at any positional snapshot that still misses the player. It closes at the first sign they are back: a snapshot listing them, a kill of theirs, or their next death. `reviveEstimate` takes the middle. `detectClutch` counts those deaths and revives in time, with every death and revive of one millisecond counted together, and takes the type as the most enemies at once. Checked on the 68 matches (`revive-window.mjs`, `site-clutches.mjs` with `REVIVE_EST`):
+
+| Revive time on the site | Situations agreeing with the replay (1,713) |
+| --- | --- |
+| Middle of the window (used) | **1,713** |
+| End of the window | 1,707 |
+| Start of the window | 1,674 |
+
+All 313 replay resurrects of revived deaths the site found fell inside their window, and every window closed. The middle was a median 1.0 s from the resurrect (90 % within 3.8 s, at most 9.9 s). The choice among the three was made on the same 68 matches it was measured on.
+
+On the card, `replayClutches` applies the same rules to the parsed replay's resurrect events, and gives the same clutches as `replay_truth.py` for all 680 players (`check-v2.mjs`).
 
 ## Limits
 

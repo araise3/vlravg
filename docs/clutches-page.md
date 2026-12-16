@@ -14,6 +14,13 @@ kills after the round ended (`roundEndMs`), and takes a revivable player's
 last death in a round as the real one. The fixes, and the replay check that
 found the bugs, are in [replay-clutch-validation.md](replay-clutch-validation.md).
 
+Since 17 Dec 2026 deaths in one millisecond count together, a revived player
+is dead from the death until the revive (the time estimated from the kill
+feed), and a clutch's type is the most enemies alive at once while the
+clutcher is alive, so an enemy revived mid-clutch raises it. On 68 matches
+with replays the site then gives the replay's clutches in all 1,713
+situations.
+
 ## Data
 
 - **Per clutch** (`myClutches` on each processed match): the searched player's

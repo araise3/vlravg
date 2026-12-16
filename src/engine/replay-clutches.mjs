@@ -11,8 +11,9 @@
 
 // Per round, from the replay's own fields: start, end (the round result's
 // write), winner, reason, who was present (their agent respawned for the
-// round), and deaths in order with revived ones removed. Rounds a surrender
-// left unplayed have a result but never started: nobody was present.
+// round), deaths and revives in time order (timeline), and the deaths that
+// stuck (deaths: revived ones removed). Rounds a surrender left unplayed have
+// a result but never started: nobody was present.
 export function replayRounds(compact){
   const ev=compact?.events;
   if(compact?.version!==2||!ev)return null;
@@ -35,16 +36,19 @@ export function replayRounds(compact){
     const deaths=events.filter((e,j)=>e.kind==='death'&&!undone.has(j));
     const prevEnd=ends.filter(e=>e<end).at(-1)??-Infinity;
     const present=new Set(i<starts.length?ev.respawns.filter(([t])=>t>prevEnd&&t<=end).map(([,p])=>p):[]);
-    return{index:i,start:lo,end,winner,reason,present,deaths,kills:ev.kills.filter(([t])=>inRound(t))};
+    return{index:i,start:lo,end,winner,reason,present,deaths,timeline:events,kills:ev.kills.filter(([t])=>inRound(t))};
   });
 }
 
 // Clutch situations per player PUUID: [{round (1-based), type, outcome}].
 // A player's clutch starts the first time they are their team's last one
-// alive with an enemy alive; only deaths up to the round's end count for
-// that, and deaths in the same millisecond count together (a trade is one
-// instant, whatever order the replay lists it in). Outcome: win if their
-// team won, else loss if they died in the round (post-round included), else
+// alive with an enemy alive. A revived player is dead from the death until
+// the revive. Only deaths and revives up to the round's end count, and those
+// in the same millisecond count together (a trade is one instant, whatever
+// order the replay lists it in). The type is the most enemies alive at once
+// while the clutcher is alive, so an enemy revived mid-clutch raises it
+// (owner's decisions, 17 Dec 2026). Outcome: win if their team won, else
+// loss if their final death is in the round (post-round included), else
 // save.
 export function replayClutches(compact){
   const rounds=replayRounds(compact);
@@ -55,13 +59,16 @@ export function replayClutches(compact){
   for(const r of rounds){
     const alive=new Map(compact.players.map((p,i)=>[i,r.present.has(i)&&!!team[i]]));
     const latched=new Map();
-    const deaths=r.deaths.filter(d=>d.t<=r.end);
-    for(const[j,d]of deaths.entries()){
-      alive.set(d.player,false);
-      if(deaths[j+1]?.t===d.t)continue;
+    const timeline=r.timeline.filter(e=>e.t<=r.end);
+    const enemiesOf=side=>[...alive].filter(([i,a])=>a&&team[i]&&team[i]!==side).length;
+    for(const[j,e]of timeline.entries()){
+      alive.set(e.player,e.kind==='revive'&&r.present.has(e.player)&&!!team[e.player]);
+      if(timeline[j+1]?.t===e.t)continue;
+      for(const[i,peak]of latched)if(alive.get(i))latched.set(i,Math.max(peak,enemiesOf(team[i])));
+      if(e.kind==='revive')continue;
       for(const side of ['red','blue']){
         const mine=[...alive].filter(([i,a])=>a&&team[i]===side).map(([i])=>i);
-        const enemies=[...alive].filter(([i,a])=>a&&team[i]&&team[i]!==side).length;
+        const enemies=enemiesOf(side);
         if(mine.length===1&&enemies&&!latched.has(mine[0]))latched.set(mine[0],enemies);
       }
     }

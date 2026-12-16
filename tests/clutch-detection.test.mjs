@@ -75,7 +75,7 @@ test('a player absent from the round gets no clutch',()=>{
   assert.equal(presentCount([players.find(p=>p.puuid==='me')],roundData,[]),1);
   // processMatch skips such a player before detecting.
   assert.match(source,/if\(presentCount\(\[p\],roundData,roundKills\)===0\)continue;\n\s*const endMs=roundEndMs\(roundData\);/);
-  assert.equal(source.match(/detectClutch\(roundKills,[a-zA-Z]+,pTeam,p\.puuid,startMyAlive,startEnemyAlive,endMs\)/g)?.length,2);
+  assert.equal(source.match(/detectClutch\(roundKills,[a-zA-Z]+,pTeam,p\.puuid,startMyAlive,startEnemyAlive,endMs,revived\)/g)?.length,2);
 });
 
 test('deaths in one millisecond count together, whatever order the feed lists them in',()=>{
@@ -108,4 +108,43 @@ test('alone from the start, the first kill still counts toward the clutch',()=>{
   const c=detectClutch(kills,realDeath,'blue','me',1,5,100000);
   assert.equal(c.clutchType,4);
   assert.equal(c.killsAfterClutch,2);
+});
+
+test('a revived player is dead until the revive, and the type is the most enemies at once',()=>{
+  // From replay-checked match d3ed9724 round 14: me is left 1v3 when the
+  // Sage-revivable mate dies, kills two, revives the mate, makes the last
+  // kill: a 1v3 win. The enemy left alone (e3) saw one player, then two
+  // once the mate was back: a 1v2 loss.
+  const kills=[
+    kill(8749,'me','e5'),kill(10334,'e1','x'),kill(31109,'e2','y'),kill(31844,'e1','clove'),
+    kill(34735,'me','e1'),kill(35234,'e4','mate'),kill(37137,'me','e2'),kill(37347,'me','e4'),kill(40709,'me','e3'),
+  ];
+  const realDeath=Object.fromEntries(kills.filter(k=>k.victim.puuid!=='mate').map(k=>[k.victim.puuid,k.time_in_round_in_ms]));
+  const revived=[{puuid:'mate',team:'blue',diedMs:35234,backMs:39100}];
+  const mine=detectClutch(kills,realDeath,'blue','me',5,5,100000,revived);
+  assert.equal(mine.clutchType,3);
+  assert.equal(mine.startType,3);
+  assert.equal(mine.clutchStartMs,35234);
+  assert.equal(mine.killsAfterClutch,3);
+  const theirs=detectClutch(kills,realDeath,'red','e3',5,5,100000,revived);
+  assert.equal(theirs.startType,1);
+  assert.equal(theirs.clutchType,2);
+  assert.equal(theirs.deathMs,40709);
+  // Without the revive time (the old rule) the mate never died, so neither
+  // player was alone like that.
+  assert.equal(detectClutch(kills,realDeath,'blue','me',5,5,100000),null);
+});
+
+test('a revived death gets a revive time in the middle of what the kill feed allows',()=>{
+  const sage={puuid:'mate',team_id:'Blue',agent:{name:'Sage'}};
+  const roster=players.map(p=>p.puuid==='mate'?sage:p.puuid==='clove'?{...p,agent:{name:'Sage'}}:p);
+  // mate dies at 10 s; a snapshot at 12 s still misses them; at 20 s one lists them.
+  const kills=[kill(10000,'e1','mate',['me','e1']),kill(12000,'me','e1',['me','e2']),kill(20000,'me','e2',['me','mate','e3'])];
+  const {realDeath,revived}=computeRealDeaths(kills,{},roster);
+  assert.equal(realDeath.mate,undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(revived)),[{puuid:'mate',team:'blue',diedMs:10000,backMs:16000}]);
+  // A later death of theirs closes the window too.
+  const twice=computeRealDeaths([kill(10000,'e1','mate',['me']),kill(14000,'e2','mate',['me'])],{},roster);
+  assert.equal(twice.realDeath.mate,14000);
+  assert.equal(twice.revived[0].backMs,12000);
 });
