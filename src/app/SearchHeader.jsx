@@ -27,7 +27,7 @@ import {Spinner} from '@/components/ui/spinner';
 
 // Act picker: an outline Button (beside the search input) opening a Command
 // list of played acts with their match counts.
-export function ActPicker({className}){
+export function ActPicker({className,align='end'}){
   const s=useEngine();
   const [open,setOpen]=useState(false);
   useSignal(s.seasonOpenSignal,()=>setOpen(true));
@@ -49,9 +49,11 @@ export function ActPicker({className}){
           <ChevronDown className={cn('opacity-60 transition-transform',shown&&'rotate-180')} aria-hidden="true"/>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-[min(220px,calc(100vw-24px))] p-1">
+      {/* As wide as the button (fixed beside the search input), never
+          narrower than the counts need. */}
+      <PopoverContent align={align} sideOffset={6} className="w-(--radix-popover-trigger-width) min-w-48 max-w-[calc(100vw-24px)] p-1">
         <Command label="Played acts" value={s.seasonValue||'recent'} className="bg-transparent">
-          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-thin">
+          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list">
             <CommandGroup className="p-0">
               {options.map(option=>{
                 const countText=seasonOptionCountText(option);
@@ -218,7 +220,7 @@ export function SearchHeader(){
         </InputGroupAddon>
       </InputGroup>
       <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
-        <ActPicker className={cn(height,'max-w-48 max-sm:max-w-none max-sm:flex-auto')}/>
+        <ActPicker className={cn(height,'w-48 max-sm:w-auto max-sm:flex-auto')}/>
       </div>
     </form>
   );

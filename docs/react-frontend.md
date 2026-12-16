@@ -449,6 +449,16 @@ All hand-built charts follow one system, checked against the dataviz method:
   `sr-only` `<h1>`. The wordmark pill, two-tone headline, intro text, "Try a
   pro" chips, feature line and brand-blue wash added earlier that day were
   removed. Pros are still found by typing their name.
+- Act picker list (16 Dec 2026, on request): as wide as its button
+  (`--radix-popover-trigger-width`, at least 192px for the match counts); the
+  button beside the search input is a fixed 192px (`w-48`), full width on
+  phones, and the phone top bar opens the list from its left edge
+  (`align="start"`). The list scrolls on `.scrollbar-list` (`index.css`): a
+  4px thumb in a stable 10px gutter beside the items, so it no longer covers
+  the highlighted act, and no arrow buttons. Chrome on Windows drew arrows for
+  the standard `scrollbar-width`/`scrollbar-color` properties and ignores
+  `::-webkit-scrollbar` while either is set, so the class resets both where
+  the pseudo-elements exist; Firefox keeps `scrollbar-width: thin`.
 - Pages have no visible title or description (17 Nov 2026, on request): the
   navigation names the page, so content starts right under it. Each page
   keeps its `<h1>` as `sr-only` (`PageHeading`), since it is the page's

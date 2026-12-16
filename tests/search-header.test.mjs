@@ -77,6 +77,24 @@ test('the landing page is the search row and its status line, nothing else',asyn
   assert.doesNotMatch(source,/EXAMPLE_PROS|ProExamples|LandingFeatures|landing-wash|createPortal/);
 });
 
+test('the act list is as wide as its button and scrolls on a slim bar without arrows beside the items',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const source=read('src/app/SearchHeader.jsx');
+  // 16 Dec 2026, on request: the list matched neither the button's width nor its edge.
+  assert.match(source,/<PopoverContent align=\{align\} sideOffset=\{6\} className="w-\(--radix-popover-trigger-width\) min-w-48 /);
+  assert.match(source,/<ActPicker className=\{cn\(height,'w-48 /);
+  assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 /);
+  assert.match(source,/<CommandList className="[^"]*scrollbar-list">/);
+  const css=read('src/index.css');
+  const rules=css.slice(css.indexOf('.scrollbar-list {'),css.indexOf('@keyframes shake'));
+  // Its own gutter, so the bar never covers an item's highlight.
+  assert.match(rules,/\.scrollbar-list \{\s*scrollbar-gutter: stable;/);
+  // Chrome ignores ::-webkit-scrollbar (and draws arrows) while either standard property is set.
+  assert.match(rules,/scrollbar-width: auto;\s*scrollbar-color: auto;/);
+  assert.match(rules,/\.scrollbar-list::-webkit-scrollbar-button \{ display: none; \}/);
+});
+
 test('focus border and glow animate together, so a click shows one outline, not two in a row',async()=>{
   const {readdirSync,readFileSync}=await import('node:fs');
   const dir=new URL('../src/components/ui/',import.meta.url);

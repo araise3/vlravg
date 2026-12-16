@@ -136,6 +136,34 @@
   }
 }
 
+/* The act list's scrollbar (16 Dec 2026, on request): slim, no arrow buttons,
+   and in its own gutter beside the items instead of over their highlight.
+   Chrome on Windows draws arrows for the standard scrollbar-width and
+   scrollbar-color properties and ignores ::-webkit-scrollbar while either is
+   set (html sets scrollbar-color), so both are reset where the pseudo-elements
+   exist. Firefox draws no arrows and keeps the standard thin bar. */
+.scrollbar-list {
+  scrollbar-gutter: stable;
+}
+@supports selector(::-webkit-scrollbar) {
+  .scrollbar-list {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .scrollbar-list::-webkit-scrollbar { width: 10px; }
+  .scrollbar-list::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-list::-webkit-scrollbar-button { display: none; }
+  .scrollbar-list::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: oklch(1 0 0 / 14%) padding-box;
+  }
+  .scrollbar-list::-webkit-scrollbar-thumb:hover { background-color: oklch(1 0 0 / 24%); }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-list { scrollbar-width: thin; }
+}
+
 @keyframes shake {
   10%, 90% { transform: translateX(-2px); }
   20%, 80% { transform: translateX(4px); }
