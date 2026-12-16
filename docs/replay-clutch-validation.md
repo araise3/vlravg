@@ -1,23 +1,24 @@
 # Clutch detection checked against replays
 
-Measured on 16 Dec 2026: how often the site's clutch detection, which works from HenrikDev's kill feed alone, agrees with the same situations rebuilt from VALORANT replays, and what Riot's own round ceremony says. The three bugs it found were fixed the same day (see [Fixes](#fixes)).
+Measured on 16 Dec 2026: how often the site's clutch detection, which works from HenrikDev's kill feed alone, agrees with the same situations rebuilt from VALORANT replays, and what Riot's own round ceremony says. The three bugs it found were fixed the same day (see [Fixes](#fixes)). On 17 Dec 2026 the check was rerun on 68 matches (41 new replays); that found a fourth case, deaths in one millisecond, and two gaps in the replay checks ([Rerun on 68 matches](#rerun-on-68-matches)). Sections below that name 24 matches describe the first run.
 
 ## Result
 
 | Check | Result |
 | --- | --- |
-| Clutch situations (player × round), site vs replay, all rounds | Before the fixes **612 of 626 agree (97.8 %)**: same player, same 1vX, same win/loss/save. After them **614 of 614 (100 %)** |
+| Clutch situations (player × round), site vs replay, all rounds | Before the fixes **612 of 626 agree (97.8 %)**: same player, same 1vX, same win/loss/save. After them **614 of 614 (100 %)**. On 68 matches, with deaths in one millisecond counted together: **1,683 of 1,683** |
 | The 14 disagreements before | Three site bugs, below: phantom clutches for absent players (9), post-round kills (3), a missed Clove self-revive (2) |
-| Player presence per round, site (`presentCount`) vs replay (agent respawn) | **519 of 519 rounds** name the same absent players (9 player-rounds absent) |
-| Post-round rule from HenrikDev alone (below) vs the replay's round end | **3,905 of 3,905 kills** classified the same; 14 of them post-round |
+| Player presence per round, site (`presentCount`) vs replay (agent respawn) | **519 of 519 rounds** name the same absent players (9 player-rounds absent). On 68 matches: 1,423 of 1,423 played rounds, 17 player-rounds absent |
+| Post-round rule from HenrikDev alone (below) vs the replay's round end | **3,905 of 3,905 kills** classified the same; 14 of them post-round. On 68 matches 10,687 of 10,691; the 4 others change no clutch (below) |
 | Players who died twice in a round whose site death time is the first death | 34 of 87 |
-| Round winners, HenrikDev vs replay | 519 of 519 rounds agree |
-| Player teams, HenrikDev vs replay (`AssignedTeamState`) | 240 of 240 agree |
+| Round winners, HenrikDev vs replay | 519 of 519 rounds agree; on 68 matches 1,427 of 1,427 |
+| Player teams, HenrikDev vs replay (`AssignedTeamState`) | 240 of 240 agree; on 68 matches 680 of 680 |
 | Replay downed events (`TemporaryDeathEvent`) | 64, all Phoenix's ult; none is a kill |
-| Kill feed complete: replay death counter (`AggregateDeaths`) vs HenrikDev deaths stat | 240 of 240 players equal; every counted death is in the kill feed |
-| Kills, HenrikDev vs replay, round by round (killer, victim, order) | **519 of 519 rounds** identical; time offset within a round varies by at most 26 ms |
-| Parser compact version 2 vs this report's timeline (27 replays) | teams 240/240 with HenrikDev, round results and presence 590/590 rounds, clutches 270/270 players |
-| Riot `ClutchCeremony` rounds | 28 of 28 are a won 1v2+ in the replay timeline |
+| Kill feed complete: replay death counter (`AggregateDeaths`) vs HenrikDev deaths stat | 240 of 240 players equal; every counted death is in the kill feed. On 68 matches 680 of 680 |
+| Kills, HenrikDev vs replay, round by round (killer, victim, order) | **519 of 519 rounds** identical; time offset within a round varies by at most 26 ms. On 68 matches 1,413 of 1,423 identical, 7 with a same-millisecond pair listed the other way round, 3 with a fall death HenrikDev credits to a killer |
+| Parser compact version 2 vs this report's timeline (27 replays) | teams 240/240 with HenrikDev, round results and presence 590/590 rounds, clutches 270/270 players. 68 replays: teams 680/680, round results and presence 1,427/1,427 rounds, clutches 680/680 players |
+| Upload cross-check and card kill check (68 replays) | all 68 accepted and aligned after the two fixes below; before them, one surrendered match was rejected and 10 were not aligned |
+| Riot `ClutchCeremony` rounds | 28 of 28 are a won 1v2+ in the replay timeline; on 68 matches 73 of 75 (below) |
 | Won 1v2+ rounds without a Clutch ceremony | 15: Ace 4, Closer 8, Default 2, Thrifty 1 (all 27 replays) |
 
 ## Data
@@ -101,16 +102,32 @@ Applied in `src/engine/core.mjs` on 16 Dec 2026, tested in `tests/clutch-detecti
 
 Rerun with the fixed code on the same 24 matches: 614 situations, all 614 agree with the replay timeline; none of the 612 that agreed before changed. In the replays, each of the 87 players with two deaths in a HenrikDev round has exactly one resurrect of that player in that round (`double_death_check.py`; counted per round, not aligned to the gap between the two deaths).
 
+## Rerun on 68 matches
+
+On 17 Dec 2026 the owner added 41 replays (all build 13.11, all exported with `--solve-unknown`; the registry line decoded every one). 25 of their matches were in the match archive; the other 19, including 3 old ones, were fetched once through the site's `match-detail` route (`fetch-detail.mjs`). The 68 matches: 67 competitive, 1 custom game (`4b33e775`), 6 into overtime, 1 surrendered (`291a3ce1`, 8–0).
+
+**Deaths in one millisecond.** The only disagreement left was `92e9a405` round 21: the player's kill and their last teammate's death share a millisecond in both sources, and the two sources list them in opposite order. Checked death by death, that gave 1v4 one way and 1v5 the other. Both now apply every death of an instant before checking who is last alive (`detectClutch` and `replayClutches`, and `replay_truth.py`; `INSTANT=0` reproduces the old rule). The player's kills in the instant that starts their clutch are not clutch kills. Dying in the same instant as the last teammate is no clutch. The change moves this one situation in the replay timeline and in the site; all 1,683 then agree.
+
+**Kill order on the card.** 10 of 68 matches failed the card's kill check (`alignReplayKills`). In 7, two kills share a millisecond (multikills: Sheriff, Classic, Bandit, Showstopper) and the sources list them in different orders. In 3, a fall death that the replay records as a self-kill is credited by HenrikDev to the last player who damaged the victim (`weapon.type === 'Fall'`: 14 fall deaths are self-kills in HenrikDev too, 3 name a killer). The check now accepts kills the replay has in one millisecond in any order when HenrikDev also has them in one millisecond, and a replay self-kill against a HenrikDev killer only for a fall death; the victim must always match. All 68 align, and swapping two victims still fails every match (68 of 68).
+
+**Surrender.** The upload cross-check compared the replay's round count with the score. A surrendered match leaves the round the vote ended out of the score (8–0) while the replay has it (9 rounds), so `291a3ce1` was rejected as `rounds_mismatch`. `matchMismatch` now allows one round more when HenrikDev lists surrendered rounds. Rounds a surrender left unplayed have a result in the replay but no start; `replayRounds` gives them nobody present (the site has no kills in them either way).
+
+**Death counter.** `AggregateDeaths` equals HenrikDev's deaths stat for all 680 players; the kill events exceed it for 18 players by one each, and each of the 18 is that player's spike death (`weapon.type === 'Bomb'`; HenrikDev's 68 feeds have exactly 18). That settles the earlier "presumably the spike".
+
+**Post-round rule.** 4 of 10,691 kills are classified differently from the replay's round end. 3 are kills after an elimination ended the round (one is a fall death); the HenrikDev-only end (defuse, plant + 45 s, 100 s) does not model an elimination ending, but by then the losing side has nobody alive, so no clutch can start, and a clutcher's team has already won. 1 is a spike death 13 ms after plant + 45 s, which the replay writes at the detonation itself. No clutch changed.
+
+**Idle players.** Three player-rounds had an agent with movement samples that never moved all round (`4b33e775` round 7, `a34a0d8c` round 19, `ef581ae4` round 13). The site and the replay both count them present, as the owner decided; two of the three were gone the next round.
+
 ## Riot's ceremony is not a clutch label
 
-Every Clutch ceremony is a won 1v2+, but the ceremony is one per round, and 15 won 1v2+ rounds showed another one. Ace takes precedence in all 4 such rounds (inference from 4 rounds). Closer, Default and Thrifty also appear on won 1v2+ rounds, including ones where the clutcher made every kill. Riot's selection rule for those is unknown. So the ceremony can confirm a clutch but its absence does not deny one.
+In the first 27 replays every Clutch ceremony is a won 1v2+, but the ceremony is one per round, and 15 won 1v2+ rounds showed another one. In 68 replays 73 of 75 Clutch ceremonies are a won 1v2+; one round has a won 1v1 and one has no won clutch in the replay timeline (not examined further). Ace takes precedence in all 4 such rounds (inference from 4 rounds). Closer, Default and Thrifty also appear on won 1v2+ rounds, including ones where the clutcher made every kill. Riot's selection rule for those is unknown. So the ceremony can confirm a clutch but its absence does not deny one.
 
 ## Limits
 
-- **Idle but connected players.** Decided 16 Dec 2026 (owner): a connected player who stands still all round counts as present. The replay counts them, because their agent respawns. The site's `presentCount` should too: a positional snapshot lists every living player wherever they stand (inference; no such round occurred in this sample, so both are untested). One exception on the site: in a round with no positional snapshot at all, `presentCount` falls back to Riot's `received_penalty`, so a player penalised for being AFK would count as absent there.
-- **Revives by other players.** 124 self-revives but only 5 revives of one player by another in the 27 replays.
+- **Idle but connected players.** Decided 16 Dec 2026 (owner): a connected player who stands still all round counts as present. The replay counts them, because their agent respawns, and so does the site's `presentCount`, because a positional snapshot lists every living player wherever they stand. Three such player-rounds in the 68 matches confirm both. One exception on the site, untested: in a round with no positional snapshot at all, `presentCount` falls back to Riot's `received_penalty`, so a player penalised for being AFK would count as absent there.
+- **Revives by other players.** 124 self-revives but only 5 revives of one player by another in the 27 replays. In 68 matches, each of the 246 players with two or more deaths in a HenrikDev round has one resurrect fewer than deaths in that round.
 - **Weapon kept.** A save is checked as surviving the round, not by reading the next round's inventory. HenrikDev's next-round economy cannot settle it either: of 13 saves followed by a round in the same half, 9 started it with the same weapon and 4 with a different, more expensive one (bought or picked up), while 153 of 445 losses also started with the same weapon again (bought again). Reading the replay's inventory fields is not done.
-- **Modes and endings.** All 27 are competitive; 5 went to overtime. No surrender, remake, Swiftplay or Premier match is in the sample, so `surrendered` round results and those modes' timers are untested.
+- **Modes and endings.** 67 competitive matches and 1 custom game; 6 went to overtime; 1 surrender. No remake, Swiftplay or Premier match is in the sample, so those modes' timers are untested. The custom game has rounds whose replay-minus-HenrikDev offset reaches 79.1 s (elsewhere at most 45.0 s); pauses are possible there (inference).
 - **Version 1 uploads.** Replays parsed before 16 Dec 2026 have no round facts and get no replay check on their card until re-uploaded.
-- **Sample.** 24 matched matches, 519 rounds, from the owner's own replays (mostly one account). The agreement is on this sample, not a population rate, and the fixes were checked on the same sample that found the bugs.
+- **Sample.** 68 matched matches, 1,423 played rounds, from the owner's own replays (mostly two accounts). The agreement is on this sample, not a population rate. The first three fixes were found on 24 matches and held on the 44 new ones; the same-millisecond rule was found and checked on the same 68.
 - **Field semantics.** The oracle validates framing, not meaning. `RoundResults`, the resurrect event and the ceremony reference are read by name; their agreement with HenrikDev (winners 519/519, teams 240/240) is the check on the first, not on every field.

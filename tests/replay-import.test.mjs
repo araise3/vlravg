@@ -277,8 +277,8 @@ test('daily and per-match budgets are enforced atomically', async t => {
 });
 
 // An archived HenrikDev match shaped like the v4 payloads match_archive holds.
-function henrikMatch({ won = 1, lost = 0, mapId = '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba', kills = players.map((_, i) => (i === 0 ? 1 : 0)) } = {}) {
-  return { metadata: { match_id: matchId, map: { id: mapId, name: 'Bind' } }, teams: [{ rounds: { won, lost } }, { rounds: { won: lost, lost: won } }],
+function henrikMatch({ won = 1, lost = 0, mapId = '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba', kills = players.map((_, i) => (i === 0 ? 1 : 0)), rounds } = {}) {
+  return { metadata: { match_id: matchId, map: { id: mapId, name: 'Bind' } }, teams: [{ rounds: { won, lost } }, { rounds: { won: lost, lost: won } }], ...(rounds ? { rounds } : {}),
     players: players.map((puuid, i) => ({ puuid, stats: { kills: kills[i] } })) };
 }
 
@@ -295,6 +295,10 @@ test('a replay must match the archived match: rounds, map and kills per player',
   const parsed = { status: 'parsed', reason: undefined, rawLeft: true };
   assert.deepEqual(await run(henrikMatch()), parsed);
   assert.deepEqual(await run(henrikMatch({ won: 13, lost: 9 })), { status: 'rejected', reason: 'rounds_mismatch', rawLeft: false });
+  // A surrender leaves the round it ended out of the score (match 291a3ce1:
+  // 8-0, 9 rounds in the replay); only then may the replay have one more.
+  assert.deepEqual(await run(henrikMatch({ won: 0, lost: 0, rounds: [{ result: 'Surrendered' }] })), parsed, 'the round the vote ended');
+  assert.equal((await run(henrikMatch({ won: 0, lost: 0 }))).reason, 'rounds_mismatch');
   assert.equal((await run(henrikMatch({ mapId: '7eaecc1b-4337-bbf6-6ab9-04b8f06b3319' }))).reason, 'map_mismatch');
   assert.deepEqual(await run(henrikMatch({ mapId: 'ffffffff-0000-4000-8000-000000000000' })), parsed, 'a map not listed is not checked');
   assert.equal((await run(henrikMatch({ kills: players.map((_, i) => (i === 1 ? 4 : 0)) }))).reason, 'kills_mismatch', 'kills credited to the wrong player');

@@ -118,7 +118,7 @@ A `.vrf` carries no signature that the pipeline checks, so a decodable replay is
 | Code | Check | Skipped when |
 | --- | --- | --- |
 | `players_mismatch` | every PUUID HenrikDev lists is among the replay's subjects | never; no archived match also fails it |
-| `rounds_mismatch` | `roundStarted` events equal the HenrikDev score's rounds (won + lost) | the archive has no team score |
+| `rounds_mismatch` | `roundStarted` events equal the HenrikDev score's rounds (won + lost), or one more when the match lists surrendered rounds (the round the vote ended is in the replay, not in the score; seen in `291a3ce1`, 17 Dec 2026) | the archive has no team score |
 | `map_mismatch` | the replay's map path is the one for HenrikDev's map UUID (table from valorant-api.com, 2026-10-29) | the map UUID is not in the table |
 | `kills_mismatch` | kills credited beyond HenrikDev's ≤ 2 in total; kills missing ≤ unresolved killers + 2; unresolved killers ≤ 15 % of deaths | a HenrikDev player has no kill count |
 
