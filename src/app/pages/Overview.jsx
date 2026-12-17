@@ -268,7 +268,7 @@ export function RecentRRCard({matches}){
     ['Avg gain',rr.avgGain==null?'—':rrSigned(rr.avgGain,1),rr.avgGain!=null&&'text-positive',`${rr.wins} ${rr.wins===1?'win':'wins'}`],
     ['Avg loss',rr.avgLoss==null?'—':rrSigned(-rr.avgLoss,1),rr.avgLoss!=null&&'text-negative',`${rr.losses} ${rr.losses===1?'loss':'losses'}`],
     ['RR gained',rrSigned(gained,0),gained>0&&'text-positive'],
-    ['RR lost',`−${Math.abs(lost).toFixed(0)}`,lost<0&&'text-negative'],
+    ['RR lost',rrSigned(-Math.abs(lost),0),lost<0&&'text-negative'],
   ];
   return (
     <Card className="gap-4" aria-labelledby="overview-rr-title">

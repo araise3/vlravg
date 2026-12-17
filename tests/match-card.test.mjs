@@ -121,6 +121,10 @@ test('the opened card is a strip of tiles: K/D, ACS, damage delta, HS%, KAST, cl
   assert.match(text(rrCell),/> RR \+24 \+5 \+12 </);
   assert.match(rrCell,/<span class="mc-rr-value" data-slot="rr-value"><span class="match-rr-change gain"[^>]*>\+24<\/span><span class="mc-rr-extra gain" data-extra="bonus"[^>]*>\+5<\/span><span class="mc-rr-extra gain" data-extra="refund"[^>]*>\+12<\/span><\/span>/);
   assert.match(noted,/aria-label="[^"]* \+5 RR performance bonus\. \+12 RR refunded\. Hide match details and roster"/);
+  // No change is grey and unsigned: "0", not a green "+0" (17 Dec 2026, on request).
+  const flat=await renderHtml(PAGE,'MatchCard',{m:{...match,myRR:0,myRRDetails:null,myRefundedRR:0},s,maps:null,agents,open:false,onOpenChange(){}});
+  assert.match(flat,/<span class="match-rr-change zero"[^>]*>0<\/span>/);
+  assert.doesNotMatch(flat,/\+0</);
   // A negative bonus is red; zeros are left out.
   const negative=await renderHtml(PAGE,'MatchCard',{m:{...match,myRR:-18,myRRDetails:{bonus:-2},myRefundedRR:0},s,maps:null,agents,open:false,onOpenChange(){}});
   assert.match(negative,/<span class="mc-rr-extra loss" data-extra="bonus"[^>]*>-2<\/span><\/span>/);
@@ -254,4 +258,10 @@ test('the day recap: record and net RR, then lobby, K/D, ACS, ADR, KAST and PS, 
   assert.match(source,/const DAY_LABEL='text-\[9\.5px\] leading-3 tracking-\[\.06em\] text-muted-foreground uppercase';/);
   assert.match(source,/<span className=\{DAY_LABEL\}>\{item\.label\}<\/span>\s*<span className="text-sm leading-5 font-semibold text-foreground">\{value\}<\/span>/);
   assert.match(header,/data-slot="day-recap-result">[^]*?<\/div>\s*<span aria-hidden="true" className="h-8 w-px self-center bg-white\/10 @max-xl:hidden"\/>/);
+});
+
+test('a change that shows as zero carries no sign',async()=>{
+  // 17 Dec 2026, on request: no gain is grey and unsigned, never "+0".
+  const {rrSigned}=await import('../src/engine/core.mjs');
+  assert.deepEqual([rrSigned(0,0),rrSigned(0.3,0),rrSigned(-0.04,1),rrSigned(12,0),rrSigned(-7,0),rrSigned(0.25,1)],['0','0','0.0','+12','−7','+0.3']);
 });

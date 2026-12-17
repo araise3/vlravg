@@ -550,6 +550,7 @@
 .match-rr-change { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .match-rr-change.gain { color: #4ade80; }
 .match-rr-change.loss { color: #f87171; }
+.match-rr-change.zero { color: #a1a1aa; }
 .match-rr-change.shielded { padding: 0 5px; border-radius: 6px; background: rgba(37,99,235,.1); box-shadow: 0 0 0 1px #60a5fa, 0 0 0 2px rgba(96,165,250,.12); }
 .match-rr-change.shielded svg { width: 13px; height: 13px; flex-shrink: 0; color: #60a5fa; }
 .match-card-details { padding: 18px 12px; border-top: 1px solid #222; background: #101012; }

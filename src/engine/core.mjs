@@ -4214,7 +4214,8 @@ function computeRRStats(matches){
 
 // ── Column renderer ──────────────────────────────────────────────────────
 // Signs use U+2212 so figures line up under font-variant-numeric:tabular-nums.
-const rrSigned=(x,d)=>`${x<0?'−':'+'}${Math.abs(x).toFixed(d)}`;
+// A change that shows as zero has no sign (17 Dec 2026, on request: not "+0").
+const rrSigned=(x,d)=>{const s=Math.abs(x).toFixed(d);return Number(s)===0?s:`${x<0?'−':'+'}${s}`;};
 
 function rrPositionFromElo(elo,tierHint=null){
   let tier=tierHint>=3?tierHint:Math.floor(elo/100)+3;

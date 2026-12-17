@@ -136,8 +136,9 @@ test('overview is built from shadcn cards with no scrolling lists',()=>{
 test('an all-draw window shows no averages, and a window without RR says so',async()=>{
   const draws=[1,2].map(i=>({matchId:'d'+i,startedAtMs:i,won:null,myRR:0,myPostRR:1500,myTierId:15,partySize:1}));
   const t=text(await renderHtml(PAGE,'RecentRRCard',{matches:draws}));
-  assert.match(t,/\+0 RR /);
-  assert.match(t,/Avg gain — 0 wins Avg loss — 0 losses RR gained \+0 RR lost −0/);
+  // A zero has no sign (17 Dec 2026, on request): "0", not "+0" or "−0".
+  assert.match(t,/ 0 RR /);
+  assert.match(t,/Avg gain — 0 wins Avg loss — 0 losses RR gained 0 RR lost 0 /);
   const none=text(await renderHtml(PAGE,'RecentRRCard',{matches:[{matchId:'x',won:true,myRR:null}]}));
   assert.match(none,/No recorded RR changes in these matches/);
   assert.doesNotMatch(none,/ RR trend, last 1 match [+−]/);

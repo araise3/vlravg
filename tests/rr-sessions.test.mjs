@@ -52,7 +52,7 @@ test('the session chart draws one bar per session, a summary and accessible labe
   const text=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
   assert.match(text,/Sessions 3 Avg per session \+8\.0 Net gain in 1 of 3 Best \+42 \([^)]+\) Worst −18 \([^)]+\)/);
   assert.match(html,/aria-label="Session 1 of 3, [^"]+: \+42 RR over 2 games, 2 wins, 0 losses"/);
-  assert.match(html,/aria-label="Session 3 of 3, [^"]+: \+0 RR over 1 game, 0 wins, 0 losses, 1 draw"/);
+  assert.match(html,/aria-label="Session 3 of 3, [^"]+: 0 RR over 1 game, 0 wins, 0 losses, 1 draw"/);
   assert.match(text,/A new session starts after a break of more than 3 hours\./);
   const empty=await renderHtml(PAGE,'RRSessionChart',{matches:[m('a',0,null,true)]});
   assert.match(empty,/No recorded RR changes in this range\./);

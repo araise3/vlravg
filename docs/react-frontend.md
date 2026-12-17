@@ -227,7 +227,11 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   notes (placement, forgiveness, AFK and party penalties, a replenished
   shield too) were text lines under the strip, then icons at the RR change
   for an hour; both were too much. A Rank Shield that kept your rank turns
-  the RR change blue with a shield. The RR column's minimum width grew from
+  the RR change blue with a shield. An RR change of zero is grey and
+  unsigned, "0" rather than a green "+0" (17 Dec 2026, on request); the
+  shared `rrSigned` in core.mjs drops the sign from any figure that shows as
+  zero, so net RR, the Overview's RR gained and lost and other signed
+  figures read "0" too. The RR column's minimum width grew from
   40px to 56px for the figures on wide cards. The
   old "Your RR details" grid (queue id, "No"/0 rows, payout restated, a
   footnote) was removed on 22 Nov 2026 on request as debug output. Then the

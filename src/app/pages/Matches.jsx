@@ -239,8 +239,9 @@ function RRChange({m,v,className}){
   const extras=rrExtras(m);
   const change=(
     <Hint asChild content={myRR==null?'No RR data for this match':v.shielded?'Rank Shield protected your displayed rank; this recorded RR loss still applied':'Recorded RR change for this match'}>
-      <span className={cn('match-rr-change',myRR!=null&&(myRR>=0?'gain':'loss'),v.shielded&&'shielded',!extras.length&&className)}>
-        {v.shielded&&<Shield aria-hidden="true"/>}{myRR!=null?(myRR>=0?'+':'')+myRR:'—'}
+      <span className={cn('match-rr-change',myRR!=null&&(myRR>0?'gain':myRR<0?'loss':'zero'),v.shielded&&'shielded',!extras.length&&className)}>
+        {/* No change is grey and unsigned, "0" not "+0" (17 Dec 2026, on request). */}
+        {v.shielded&&<Shield aria-hidden="true"/>}{myRR!=null?(myRR>0?'+':'')+myRR:'—'}
       </span>
     </Hint>
   );
