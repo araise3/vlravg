@@ -147,7 +147,16 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   boxed eight-tile strip was tried first the same day and dropped as too
   heavy. Narrow lists (under 576px, phones) keep the record and RR beside
   the day and spread the rest over a second line with the lobby's short
-  name; on 320px phones the last figures wrap rather than overflow. The card
+  name; on 320px phones the last figures wrap rather than overflow. On 17 Dec
+  2026 (on request: the line looked "all over the place") each figure became
+  a small column like the match card's cells under it: the cell's muted 9.5px
+  uppercase label (`DAY_LABEL`, matching `.mc-performance-lbl`) over a 14px
+  semibold value. The day is labelled the same way, with the match count over
+  the date. A hairline splits the record and RR from the rest, and there are
+  still no boxes. Checked at desktop width, 375px and 320px: no overflow, and
+  the performance figures fit one line at 320px. The same day (on request)
+  the day's K/D turned red below 1.0 and green above (`kdTone`, judged on the
+  two decimals shown, so "1.00" stays plain). The card
   was redesigned on 22 Nov 2026 (on request, with agent icons) and slimmed
   the same day because it was too tall. Closed, it is one 64px row of
   labelled cells (a small uppercase label over each value) spread over
@@ -527,6 +536,13 @@ All hand-built charts follow one system, checked against the dataviz method:
     "V26A6". The list has 4px padding and 8px row padding and is `w-max` with
     the button's width as its minimum, so a scrolling list's bar never cuts a
     name short. With 37 acts no name was truncated.
+  - Hover clear of the scrollbar (same day, on request: the highlight met the
+    thumb). A list that scrolls marks itself (`markScrolling`, a ref callback
+    setting `data-scrolls`) and pulls its rows 10px back from the bar
+    (`data-[scrolls=true]:pr-2.5`), so the highlight ends about 13px before
+    the thumb. A short list keeps even 4px sides. Checked with 31 acts, made
+    by a temporary local change that was reverted, and with the fixture's one
+    act.
   - Checked: desktop width and 375px; the act list scrolling with 37 acts
     (rows and real act names put in the page for the check); the Tracker.gg
     link shown by a temporary local fixture change that was reverted.

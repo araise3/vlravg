@@ -221,14 +221,19 @@ test('a day\'s K/D, ACS, ADR, KAST and PS are weighted like the act stats and co
   assert.deepEqual([none.kd,none.acs,none.adr,none.kast,none.ps],[null,null,null,null,null]);
 });
 
-test('the day recap is one quiet line: record and net RR, then lobby, K/D, ACS, ADR, KAST and PS as value-and-unit pairs',async()=>{
+test('the day recap: record and net RR, then lobby, K/D, ACS, ADR, KAST and PS, each a labelled column like the card cells',async()=>{
   const {dayRecapItems}=await import('./helpers/react-render.mjs').then(r=>r.load(PAGE));
   const stat={matches:4,wins:2,losses:1,draws:1,sum:18.5*3,count:3,rrTotal:28,rrCount:3,
     perf:{matches:4,kd:1.234,kdCount:4,acs:241.6,acsCount:4,adr:158.4,adrCount:4,kast:72.5,kastCount:3,ps:229.5,psCount:4}};
   const {result,performance}=dayRecapItems(stat);
-  assert.deepEqual(result.map(i=>i.key),['record','rr']);
+  assert.deepEqual(result.map(i=>[i.key,i.label]),[['record','Record'],['rr','RR']]);
+  assert.deepEqual(performance.map(i=>i.label),['Lobby','K/D','ACS','ADR','KAST','PS']);
   assert.deepEqual(performance.map(i=>[i.key,i.value,i.unit]),[['lobby','Diamond 2','lobby'],['kd','1.23','K/D'],['acs',242,'ACS'],['adr',158,'ADR'],['kast','73%','KAST'],['ps',230,'PS']]);
   assert.equal(result[1].value,'+28');
+  // K/D: green above 1.0, red below, plain at the shown 1.00 (17 Dec 2026).
+  const {kdTone}=await import('./helpers/react-render.mjs').then(r=>r.load(PAGE));
+  assert.equal(performance.find(i=>i.key==='kd').tone,'text-positive');
+  assert.deepEqual([0.85,0.999,1,1.004,1.006,null].map(kdTone),['text-negative',null,null,null,'text-positive',null]);
   assert.equal(result[1].tone,'text-positive');
   // Win rate is wins over decided matches; partial coverage is named in the hint.
   assert.match(result[0].hint,/^67% win rate/);
@@ -238,10 +243,15 @@ test('the day recap is one quiet line: record and net RR, then lobby, K/D, ACS, 
   // Without data: dashes, not zeros.
   const empty=dayRecapItems({matches:1,wins:0,losses:0,draws:1,sum:0,count:0,rrTotal:0,rrCount:0,perf:{}});
   assert.deepEqual([...empty.result,...empty.performance].slice(1).map(i=>i.value),[null,null,null,null,null,null,null]);
-  // The rendered page: no boxed tiles, only plain pairs, under a day heading.
+  // The rendered page: no boxed tiles. Since 17 Dec 2026 (on request: "all
+  // over the place") each figure is the card cell's muted uppercase label over
+  // its value, and a hairline splits the record and RR from the rest.
   const {readFileSync}=await import('node:fs');
   const source=readFileSync(new URL('../src/app/pages/Matches.jsx',import.meta.url),'utf8');
   const header=source.slice(source.indexOf('function DayHeader('),source.indexOf('export function MatchesPage('));
   assert.doesNotMatch(header,/<dl|rounded-lg|bg-card|grid-cols/);
   assert.match(header,/data-slot="day-recap-result"[^]*data-slot="day-recap-performance"/);
+  assert.match(source,/const DAY_LABEL='text-\[9\.5px\] leading-3 tracking-\[\.06em\] text-muted-foreground uppercase';/);
+  assert.match(source,/<span className=\{DAY_LABEL\}>\{item\.label\}<\/span>\s*<span className="text-sm leading-5 font-semibold text-foreground">\{value\}<\/span>/);
+  assert.match(header,/data-slot="day-recap-result">[^]*?<\/div>\s*<span aria-hidden="true" className="h-8 w-px self-center bg-white\/10 @max-xl:hidden"\/>/);
 });

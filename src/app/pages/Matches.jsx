@@ -489,6 +489,16 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
 // hint says when a figure covers only some of the day's matches. Narrow
 // lists (phones) put the record and RR beside the day and the rest on a
 // second line, with the lobby as its short name.
+// Since 17 Dec 2026 (on request: the line looked "all over the place"), each
+// figure is a small column like the match card's cells below it: a muted
+// uppercase label over the value. The record and RR form one group, the rest
+// another, split by a hairline; still no boxes.
+// Judged on the shown two decimals, so "1.00" is never coloured.
+export function kdTone(kd){
+  if(kd==null)return null;
+  const shown=Number(kd.toFixed(2));
+  return shown>1?'text-positive':shown<1?'text-negative':null;
+}
 export function dayRecapItems(stat){
   const matches=stat?.matches??0;
   const perf=stat?.perf||{};
@@ -500,23 +510,27 @@ export function dayRecapItems(stat){
   const whole=v=>v==null?null:Math.round(v);
   return {
     result:[
-      {key:'record',value:matches?true:null,
+      {key:'record',label:'Record',value:matches?true:null,
         hint:decided?`${Math.round(stat.wins/decided*100)}% win rate: wins divided by wins plus losses; draws excluded`:'No decided matches this day'},
-      {key:'rr',unit:'RR',value:net==null?null:rrSigned(net,0),tone:net==null||net===0?null:net>0?'text-positive':'text-negative',
+      {key:'rr',label:'RR',unit:'RR',value:net==null?null:rrSigned(net,0),tone:net==null||net===0?null:net>0?'text-positive':'text-negative',
         hint:net==null?'No RR data is available for this day':covered(stat.rrCount,'Net RR: every recorded RR change this day, Rank Shield losses included')},
     ],
     performance:[
-      {key:'lobby',unit:'lobby',value:lobby==null?null:avgLabel(lobbyTier),short:lobby==null?null:avgLabelShort(lobbyTier),tone:lobby==null?null:RANK_TEXT[rClass(lobbyTier)],
+      {key:'lobby',label:'Lobby',unit:'lobby',value:lobby==null?null:avgLabel(lobbyTier),short:lobby==null?null:avgLabelShort(lobbyTier),tone:lobby==null?null:RANK_TEXT[rClass(lobbyTier)],
         hint:lobby==null?'No lobby this day had enough rated players for an average':covered(stat.count,'Average lobby: '+lobbyRankText(lobby))},
-      {key:'kd',unit:'K/D',value:perf.kd==null?null:perf.kd.toFixed(2),hint:covered(perf.kdCount,'Kills divided by deaths, summed over the day')},
-      {key:'acs',unit:'ACS',value:whole(perf.acs),hint:covered(perf.acsCount,'Combat score per round, over every round played this day')},
-      {key:'adr',unit:'ADR',value:whole(perf.adr),hint:covered(perf.adrCount,'Damage to enemies per round, over every round played this day')},
-      {key:'kast',unit:'KAST',value:perf.kast==null?null:Math.round(perf.kast)+'%',hint:covered(perf.kastCount,'Rounds with a kill, assist, survival or trade')},
-      {key:'ps',unit:'PS',value:whole(perf.ps),hint:covered(perf.psCount,'Average Performance Score')},
+      // Red below 1.0, green above, plain at exactly 1.00 (17 Dec 2026, on request).
+      {key:'kd',label:'K/D',unit:'K/D',value:perf.kd==null?null:perf.kd.toFixed(2),tone:kdTone(perf.kd),hint:covered(perf.kdCount,'Kills divided by deaths, summed over the day')},
+      {key:'acs',label:'ACS',unit:'ACS',value:whole(perf.acs),hint:covered(perf.acsCount,'Combat score per round, over every round played this day')},
+      {key:'adr',label:'ADR',unit:'ADR',value:whole(perf.adr),hint:covered(perf.adrCount,'Damage to enemies per round, over every round played this day')},
+      {key:'kast',label:'KAST',unit:'KAST',value:perf.kast==null?null:Math.round(perf.kast)+'%',hint:covered(perf.kastCount,'Rounds with a kill, assist, survival or trade')},
+      {key:'ps',label:'PS',unit:'PS',value:whole(perf.ps),hint:covered(perf.psCount,'Average Performance Score')},
     ],
   };
 }
 
+// The match card's cell label (.mc-performance-lbl), so the day reads as a
+// summary of the cards under it.
+const DAY_LABEL='text-[9.5px] leading-3 tracking-[.06em] text-muted-foreground uppercase';
 function DayRecapItem({item,stat}){
   let value;
   if(item.value==null)value=<span className="text-muted-foreground">—</span>;
@@ -527,9 +541,9 @@ function DayRecapItem({item,stat}){
   else value=<span className={item.tone}>{item.value}</span>;
   return (
     <Hint asChild content={item.hint}>
-      <span className="flex items-baseline gap-1 whitespace-nowrap" data-stat={item.key}>
-        <span className="font-semibold text-foreground">{value}</span>
-        {item.unit&&<span className={cn('text-muted-foreground',item.key==='lobby'&&'@max-xl:hidden')}>{item.unit}</span>}
+      <span className="flex flex-col gap-0.5 whitespace-nowrap" data-stat={item.key}>
+        <span className={DAY_LABEL}>{item.label}</span>
+        <span className="text-sm leading-5 font-semibold text-foreground">{value}</span>
       </span>
     </Hint>
   );
@@ -540,17 +554,18 @@ const DayHeader=memo(function DayHeader({ms,stat,first}){
   const {result,performance}=dayRecapItems(stat);
   return (
     <section className={cn('@container border-b pb-2.5',first?'':'mt-5')} aria-label={`${dayHeaderLabel(ms)} recap`} data-slot="day-recap">
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-xs tabular-nums">
-        <div className="mr-auto flex items-baseline gap-2">
-          <h3 className="text-sm font-semibold whitespace-nowrap">{dayHeaderLabel(ms)}</h3>
-          <span className="whitespace-nowrap text-muted-foreground">{matchCount} {matchCount===1?'match':'matches'}</span>
+      <div className="flex flex-wrap items-end gap-x-5 gap-y-2.5 tabular-nums">
+        <div className="mr-auto flex flex-col gap-0.5">
+          <span className={DAY_LABEL}>{matchCount} {matchCount===1?'match':'matches'}</span>
+          <h3 className="text-sm leading-5 font-semibold whitespace-nowrap">{dayHeaderLabel(ms)}</h3>
         </div>
-        <div className="flex items-baseline gap-x-3" data-slot="day-recap-result">
+        <div className="flex items-end gap-x-5" data-slot="day-recap-result">
           {result.map(item=><DayRecapItem key={item.key} item={item} stat={stat}/>)}
         </div>
+        <span aria-hidden="true" className="h-8 w-px self-center bg-white/10 @max-xl:hidden"/>
         {/* Narrow lists: the full width, spread out; the narrowest phones (320px)
             wrap the last figures to a second line rather than overflow. */}
-        <div className="flex items-baseline gap-x-3 @max-xl:w-full @max-xl:flex-wrap @max-xl:justify-between @max-xl:gap-x-2.5 @max-xl:gap-y-1" data-slot="day-recap-performance">
+        <div className="flex items-end gap-x-5 @max-xl:w-full @max-xl:flex-wrap @max-xl:justify-between @max-xl:gap-x-2.5 @max-xl:gap-y-2" data-slot="day-recap-performance">
           {performance.map(item=><DayRecapItem key={item.key} item={item} stat={stat}/>)}
         </div>
       </div>
