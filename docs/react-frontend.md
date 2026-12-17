@@ -84,7 +84,22 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   off under `prefers-reduced-motion`; it also follows wrapped rows). Lists on
   hidden pages keep their last position and snap, without animating, on first
   show and when their page is shown again (`nextIndicatorBox`). The
-  filters (party size, RR range, duo stat side) use the same Tabs.
+  filters (party size, RR range, duo stat side) use the same Tabs. Since
+  17 Dec 2026 (on request: on its own the bar looked like it was floating)
+  the desktop pill bar is the search card's bottom row: `SearchHeader`
+  takes it as `nav` once a page can show. It spans the card's full width,
+  from the search field's left edge to the act picker's right edge, with
+  equal-width pills; below 900px the eight pills form an even 4 by 2 grid.
+  There is no visible status line beside it any more: the loading bar runs
+  along the card's bottom edge (`HeaderProgress`, absolute, 2px) and the
+  engine's status reaches screen readers only (`HeaderStatus`, sr-only).
+  Loading therefore no longer moves the tabs or changes the card's height;
+  a live load checked this from the first page to the last. An underline
+  style, bare pills without the bar's field and a short status at the right
+  end of the row were tried the same day and rejected. A notice left after
+  loading (for example that the match scan stopped early) is no longer
+  shown on desktop.
+  Phones keep their bottom tab bar.
 - Tables (`SortableTable` and Name History get `.rank-table`): uppercase
   header strip, column lines, tinted best-value cell (`.table-best`), sticky
   first column. The sort arrow appears on hover and stays on the sorted

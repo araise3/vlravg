@@ -209,7 +209,8 @@ const LANDING_GLOW='pointer-events-none absolute -inset-x-6 -inset-y-14 -z-10 bg
 
 const IS_MAC=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
 
-export function SearchHeader(){
+// nav: the desktop page tabs, the card's bottom row once a player is loaded.
+export function SearchHeader({nav=null}){
   const s=useEngine();
   const inputRef=useRef(null);
   const [shaking,setShaking]=useState(false);
@@ -272,7 +273,25 @@ export function SearchHeader(){
           {search}
         </div>
         <StatusBar/>
+        {nav}
       </div>
+    );
+  }
+  if(nav){
+    // With the page tabs (17 Dec 2026, on request): the pill bar is the
+    // card's last row, as wide as the search row above it, and the loading
+    // bar runs along the card's bottom edge without taking space, so loading
+    // never moves the tabs.
+    return (
+      <Card className="relative mb-8 gap-3 overflow-hidden py-4" data-slot="search-card">
+        <CardContent className="flex flex-col gap-3 px-4">
+          {search}
+          {info&&<div key={info.riotId} className="flex flex-wrap items-center gap-1.5 sm:hidden"><AccountBadges info={info}/></div>}
+          <div data-slot="header-nav">{nav}</div>
+          <HeaderStatus/>
+        </CardContent>
+        <HeaderProgress/>
+      </Card>
     );
   }
   return (
@@ -283,5 +302,23 @@ export function SearchHeader(){
         <StatusBar/>
       </CardContent>
     </Card>
+  );
+}
+
+// With the page tabs there is no visible status line (17 Dec 2026, on
+// request): the loading bar on the card's edge shows progress, and the
+// engine's status still reaches screen readers.
+function HeaderStatus(){
+  const s=useEngine();
+  return <span role="status" aria-live="polite" className="sr-only" data-slot="header-status">{s.statusText}</span>;
+}
+
+// The loading bar along the card's bottom edge, over the border, taking no space.
+function HeaderProgress(){
+  const s=useEngine();
+  if(!s.statusSpin)return null;
+  return (
+    <Progress value={s.progressValue==null?null:Math.min(s.progressValue||0,100)} data-slot="header-progress"
+      className="absolute inset-x-0 bottom-0 h-0.5 rounded-none bg-white/[0.06]" indicatorClassName="bg-white/60" aria-label="Loading matches"/>
   );
 }

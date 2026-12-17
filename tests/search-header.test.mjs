@@ -78,7 +78,7 @@ test('the landing page is the search row and its status line, nothing else',asyn
   const source=readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
   const landing=source.slice(source.indexOf('  if(landing){'),source.indexOf('  return (\n    <Card'));
   // 16 Dec 2026, on request: no headline, example pros, feature line or wash.
-  assert.match(landing,/data-slot="landing">\s*<h1 className="sr-only">[^<]+<\/h1>\s*<div className="relative isolate">\s*<div aria-hidden="true" data-slot="landing-glow"[^>]*\/>\s*\{search\}\s*<\/div>\s*<StatusBar\/>\s*<\/div>/);
+  assert.match(landing,/data-slot="landing">\s*<h1 className="sr-only">[^<]+<\/h1>\s*<div className="relative isolate">\s*<div aria-hidden="true" data-slot="landing-glow"[^>]*\/>\s*\{search\}\s*<\/div>\s*<StatusBar\/>\s*\{nav\}\s*<\/div>/);
   assert.doesNotMatch(source,/EXAMPLE_PROS|ProExamples|LandingFeatures|landing-wash|createPortal/);
 });
 
@@ -221,4 +221,24 @@ test('the whole site uses the glass styles of the landing bar',async()=>{
   for(const file of ['input.jsx','input-group.jsx','native-select.jsx'])assert.match(ui(file),/border glass-field/,file);
   assert.match(read('src/app/data-table.jsx'),/export const TABLE_FRAME='overflow-hidden border glass';/);
   assert.equal(read('src/app/MobileShell.jsx').match(/ glass-overlay /g)?.length,2,'the phone top bar and tab bar');
+});
+
+test('desktop page tabs are the search card bottom row, as wide as the search row',async()=>{
+  // 17 Dec 2026, on request: on its own the pill bar looked like it was
+  // floating, then it jumped as the status line came and went. An underline
+  // style, bare pills and a status beside the tabs were tried and rejected.
+  const {readFileSync}=await import('node:fs');
+  const src=f=>readFileSync(new URL('../src/'+f,import.meta.url),'utf8');
+  const app=src('app/App.jsx');
+  assert.match(app,/<SearchHeader nav=\{!mobile&&navVisible&&<PageNav navRef=\{navRef\}\/>\}\/>\n\s*\{mobile&&<PageNav navRef=\{navRef\} mobile\/>\}/);
+  assert.match(app,/<TabsList className="h-auto w-full flex-wrap justify-start max-\[900px\]:grid max-\[900px\]:grid-cols-4">/);
+  assert.match(app,/<TabsTrigger key=\{page\} value=\{page\} asChild className="h-8 flex-1 px-3">/);
+  assert.doesNotMatch(src('components/ui/tabs.jsx'),/variant/);
+  const header=src('app/SearchHeader.jsx');
+  assert.match(header,/<Card className="relative mb-8 gap-3 overflow-hidden py-4" data-slot="search-card">/);
+  assert.match(header,/<div data-slot="header-nav">\{nav\}<\/div>\n\s*<HeaderStatus\/>\n\s*<\/CardContent>\n\s*<HeaderProgress\/>/);
+  // No visible status line: the loading bar rides the card's bottom edge and
+  // takes no space; the status still reaches screen readers.
+  assert.match(header,/className="absolute inset-x-0 bottom-0 h-0\.5 rounded-none bg-white\/\[0\.06\]"/);
+  assert.match(header,/<span role="status" aria-live="polite" className="sr-only" data-slot="header-status">\{s\.statusText\}<\/span>/);
 });

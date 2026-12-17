@@ -24,8 +24,12 @@ const NAV=[
 ];
 
 // shadcn Tabs as page navigation. Each trigger is a real link (new-tab and
-// copy-link keep working); the list wraps onto more rows on phones so every
-// page stays reachable without sideways scrolling.
+// copy-link keep working). On desktop the pill bar is the search card's
+// bottom row (17 Dec 2026, on request: on its own it looked like it was
+// floating), spread over the card's full width so it lines up with the act
+// picker. An underline style and bare pills without the bar's field were
+// tried the same day and rejected; the bar, its pills and the sliding
+// highlight stay as they were.
 function PageNav({navRef,mobile}){
   const s=useEngine();
   const visible=s.analysisState==='ready'||s.nameHistoryState==='ready';
@@ -34,11 +38,13 @@ function PageNav({navRef,mobile}){
   if(mobile)return s.hasAnalysis||visible?<MobileTabBar/>:null;
   if(!visible)return null;
   return (
-    <nav aria-label="Main navigation" ref={navRef}>
+    <nav aria-label="Main navigation" ref={navRef} data-slot="page-nav">
       <Tabs value={s.activePage} onValueChange={navigateToPage} activationMode="manual">
-        <TabsList className="h-auto max-w-full flex-wrap justify-start max-sm:w-full">
+        {/* Too narrow for one row (below 900px), the eight tabs form an even
+            4 by 2 grid instead of a wrapped row with two stretched tabs. */}
+        <TabsList className="h-auto w-full flex-wrap justify-start max-[900px]:grid max-[900px]:grid-cols-4">
           {NAV.map(([page,label])=>(
-            <TabsTrigger key={page} value={page} asChild className="h-8 flex-none px-3 max-sm:flex-1">
+            <TabsTrigger key={page} value={page} asChild className="h-8 flex-1 px-3">
               <PageLink page={page} aria-current={s.activePage===page?'page':undefined}>{label}{WIP_PAGES.has(page)&&<WipBadge/>}</PageLink>
             </TabsTrigger>
           ))}
@@ -96,14 +102,15 @@ export default function App(){
   // Phones: the sticky top bar is full-bleed and the fixed tab bar needs room
   // at the bottom (plus the home-indicator inset).
   const tabBar=mobile&&(s.hasAnalysis||s.analysisState==='ready'||s.nameHistoryState==='ready');
+  const navVisible=s.analysisState==='ready'||s.nameHistoryState==='ready';
   return (
     <TooltipProvider delayDuration={200}>
       <div data-layout={mobile?'mobile':'desktop'} className={cn('mx-auto w-full px-6',landing
         ?'flex min-h-dvh max-w-[1040px] flex-col justify-center py-12 max-[700px]:justify-start max-[700px]:px-5 max-[700px]:pt-[clamp(72px,15vh,128px)]'
         :mobile?'space-y-5 px-4 pt-0':'max-w-[960px] space-y-6 pt-10 pb-20 max-[700px]:pt-6',
         tabBar?'pb-[calc(6rem+env(safe-area-inset-bottom))]':mobile&&!landing&&'pb-12')}>
-        <SearchHeader/>
-        <PageNav navRef={navRef} mobile={mobile}/>
+        <SearchHeader nav={!mobile&&navVisible&&<PageNav navRef={navRef}/>}/>
+        {mobile&&<PageNav navRef={navRef} mobile/>}
         <div ref={resultsRef} className="scroll-mt-4">
           {s.errorMessage&&(
             <Alert variant="destructive" className="mb-6">
