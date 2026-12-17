@@ -141,7 +141,9 @@ function InputGroupInput({
     <Input
       data-slot="input-group-control"
       className={cn(
-        "flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent",
+        // bg-none: the group is the glass; the input inside it must not draw
+        // its own glass-field gradient (17 Dec 2026).
+        "flex-1 rounded-none border-0 bg-transparent bg-none shadow-none focus-visible:ring-0 dark:bg-transparent",
         className
       )}
       {...props}

@@ -478,6 +478,13 @@ All hand-built charts follow one system, checked against the dataviz method:
     `bg-muted`.
   - Charts are untouched. The glass card is about as dark as the old `#141416`
     card that their palette was checked on.
+  - Fixed the same day: the input inside the search bar drew its own glass
+    box, because `bg-transparent` clears only the colour and `glass-field`'s
+    gradient stayed. `InputGroupInput` adds `bg-none`.
+  - Landing glow (same day, on request: "a background glow to emphasize the
+    glass"): a blurred blue (left) and violet (right) radial glow behind the
+    landing bar only (`LANDING_GLOW`), so its backdrop blur shows colour. The
+    loaded search card has none.
   - Checked: every page at desktop width (800px pane) and at 375px, the act list, a select, a
     tooltip, the More sheet, a match card opened, page switches. No overflow.
 - Act picker list (16 Dec 2026, on request): as wide as its button

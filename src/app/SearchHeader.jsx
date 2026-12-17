@@ -180,6 +180,9 @@ export function StatusBar({bar=true}){
 
 const GLASS='rounded-2xl border-white/[0.12] bg-transparent dark:bg-transparent bg-linear-to-b from-white/[0.09] to-white/[0.03] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_16px_48px_rgb(0_0_0/0.5)] has-[[data-slot=input-group-control]:focus-visible]:border-white/25 has-[[data-slot=input-group-control]:focus-visible]:ring-white/10';
 const GLASS_TILE='border border-white/[0.14] bg-linear-to-b from-white/[0.16] to-white/[0.07] shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_8px_rgb(0_0_0/0.3)]';
+// A soft blue and violet glow behind the landing bar (17 Dec 2026, on
+// request), so the blur has colour to work on and the glass reads as glass.
+const LANDING_GLOW='pointer-events-none absolute -inset-x-6 -inset-y-14 -z-10 bg-[radial-gradient(45%_70%_at_28%_50%,rgb(59_130_246/0.42),transparent_72%),radial-gradient(45%_70%_at_72%_50%,rgb(168_85_247/0.34),transparent_72%)] blur-2xl';
 
 const IS_MAC=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
 
@@ -241,7 +244,10 @@ export function SearchHeader(){
     return (
       <div className="mx-auto flex w-full max-w-[720px] -translate-y-[4vh] flex-col gap-4 max-[700px]:translate-y-0" data-slot="landing">
         <h1 className="sr-only">vlravg: Valorant stats search</h1>
-        {search}
+        <div className="relative isolate">
+          <div aria-hidden="true" data-slot="landing-glow" className={LANDING_GLOW}/>
+          {search}
+        </div>
         <StatusBar/>
       </div>
     );

@@ -79,7 +79,7 @@ test('the landing page is the search row and its status line, nothing else',asyn
   const source=readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
   const landing=source.slice(source.indexOf('  if(landing){'),source.indexOf('  return (\n    <Card'));
   // 16 Dec 2026, on request: no headline, example pros, feature line or wash.
-  assert.match(landing,/data-slot="landing">\s*<h1 className="sr-only">[^<]+<\/h1>\s*\{search\}\s*<StatusBar\/>\s*<\/div>/);
+  assert.match(landing,/data-slot="landing">\s*<h1 className="sr-only">[^<]+<\/h1>\s*<div className="relative isolate">\s*<div aria-hidden="true" data-slot="landing-glow"[^>]*\/>\s*\{search\}\s*<\/div>\s*<StatusBar\/>\s*<\/div>/);
   assert.doesNotMatch(source,/EXAMPLE_PROS|ProExamples|LandingFeatures|landing-wash|createPortal/);
 });
 
@@ -94,6 +94,20 @@ test('the landing bar is frosted glass and the act picker waits for a profile',a
   assert.match(source,/variant=\{landing\?'ghost':'default'\}[\s\S]*?className=\{cn\(landing&&\[GLASS_TILE,/);
   // The loaded card keeps its plain bar, and only it carries the act picker.
   assert.match(source,/\{!landing&&\(\s*<div role="group"[^>]*data-slot="search-options">\s*<ActPicker /);
+});
+
+test('the landing bar sits on a blue and violet glow, and the input inside a group draws no glass of its own',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const source=read('src/app/SearchHeader.jsx');
+  // 17 Dec 2026, on request: a background glow to emphasize the glass.
+  assert.match(source,/const LANDING_GLOW='pointer-events-none absolute [^']*-z-10 [^']*rgb\(59_130_246\/[^']*rgb\(168_85_247\/[^']*blur-2xl'/);
+  assert.match(source,/<div className="relative isolate">\s*<div aria-hidden="true" data-slot="landing-glow" className=\{LANDING_GLOW\}\/>\s*\{search\}/);
+  assert.equal(source.match(/LANDING_GLOW/g).length,2,'only the landing page has the glow');
+  // Input carries glass-field; inside a group the group is the glass, so the
+  // input drops the gradient (bg-transparent alone leaves background-image).
+  assert.match(read('src/components/ui/input.jsx'),/border glass-field/);
+  assert.match(read('src/components/ui/input-group.jsx'),/data-slot="input-group-control"\s*className=\{cn\(\s*\/\/[^\n]*\n[^\n]*\n\s*"flex-1 rounded-none border-0 bg-transparent bg-none shadow-none/);
 });
 
 test('the act list is as wide as its button and scrolls on a slim bar without arrows beside the items',async()=>{
