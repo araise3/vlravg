@@ -120,7 +120,10 @@ test('the act picker is the search bar glass, minimal: the act name, a muted che
   // The scrollbar keeps clear of the rows: no right padding on the panel, a
   // 6px gap inside the list, then the 10px gutter at the panel's edge.
   assert.match(source,/<PopoverContent [^>]*className="[^"]* rounded-xl p-1 pr-0">/);
-  assert.match(source,/<CommandList className="[^"]*scrollbar-list pr-1">/);
+  // A scrolling list pulls its rows 10px back from the bar so a hover
+  // highlight never meets the thumb; a short list keeps even 4px sides.
+  assert.match(source,/<CommandList ref=\{markScrolling\} className="[^"]*scrollbar-list pr-1 data-\[scrolls=true\]:pr-2\.5">/);
+  assert.match(source,/function markScrolling\(node\)\{\s*if\(node\)node\.dataset\.scrolls=String\(node\.scrollHeight>node\.clientHeight\);/);
   // The current act is the brighter, medium-weight row.
   assert.match(source,/aria-current=\{selected\|\|undefined\} className=\{cn\('rounded-lg px-2 py-1\.5',selected\?'font-medium text-foreground':'text-foreground\/70'\)\}>/);
   // The phone top bar's smaller picker keeps smaller corners.
@@ -151,7 +154,7 @@ test('the act list is as wide as its button and scrolls on a slim bar without ar
   // As wide as the act's name since 17 Dec 2026 (on request); 192px, then 176px before.
   assert.match(source,/<ActPicker className=\{cn\(height,'shrink-0'\)\}\/>/);
   assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 /);
-  assert.match(source,/<CommandList className="[^"]*scrollbar-list[^"]*">/);
+  assert.match(source,/<CommandList [^>]*className="[^"]*scrollbar-list[^"]*">/);
   const css=read('src/index.css');
   const rules=css.slice(css.indexOf('.scrollbar-list {'),css.indexOf('@keyframes shake'));
   // Room for the bar only once the list scrolls: the list is as narrow as

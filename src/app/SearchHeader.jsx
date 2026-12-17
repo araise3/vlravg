@@ -46,6 +46,9 @@ const GLASS_LOADED=cn('rounded-xl',GLASS_SURFACE,GLASS_FOCUS);
 // touched the thumb (17 Dec 2026, on request).
 const ACT_TRIGGER=cn('min-w-0 gap-1.5 rounded-xl border px-2.5 font-normal text-foreground disabled:cursor-wait',GLASS_SURFACE,
   'hover:border-white/20 hover:bg-transparent hover:from-white/[0.12] hover:to-white/[0.04] hover:text-foreground dark:hover:bg-transparent');
+function markScrolling(node){
+  if(node)node.dataset.scrolls=String(node.scrollHeight>node.clientHeight);
+}
 export function ActPicker({className,align='end'}){
   const s=useEngine();
   const [open,setOpen]=useState(false);
@@ -74,7 +77,10 @@ export function ActPicker({className,align='end'}){
           scrolling list's bar would otherwise cut a name short. */}
       <PopoverContent align={align} sideOffset={6} className="w-max min-w-(--radix-popover-trigger-width) max-w-[calc(100vw-24px)] rounded-xl p-1 pr-0">
         <Command label="Played acts" value={s.seasonValue||undefined} className="bg-transparent">
-          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list pr-1">
+          {/* A scrolling list pulls its rows 10px back from the bar, so a hover
+              highlight never runs into the thumb (17 Dec 2026, on request);
+              a short list keeps even 4px sides. */}
+          <CommandList ref={markScrolling} className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list pr-1 data-[scrolls=true]:pr-2.5">
             <CommandGroup className="p-0">
               {options.map(option=>{
                 const selected=option.value===s.seasonValue;
