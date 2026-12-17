@@ -24,6 +24,10 @@ import {Spinner} from '@/components/ui/spinner';
 // The landing page is the search row alone (16 Dec 2026, on request: no
 // headline, example pros or feature line); once a player loads it moves into a
 // Card with the account's rank and region badges and the status line.
+// Since 17 Dec 2026 (on request) the landing bar is frosted glass, after the
+// Windows clipboard panel: a translucent tile with a light hairline border, a
+// top highlight and a soft drop shadow, its button and shortcut keys lighter
+// glass tiles inside it. The act picker shows only once a profile loads.
 
 // Act picker: an outline Button (beside the search input) opening a Command
 // list of played acts with their match counts.
@@ -81,7 +85,8 @@ export function ActPicker({className,align='end'}){
 // lack the width, so there the same pills slide in on their own row below.
 const SLIDE='animate-in fade-in-0 slide-in-from-right-4 duration-300 ease-out fill-mode-backwards motion-reduce:animate-none';
 // 32px tall with 14px text since 16 Dec 2026 (on request: bigger); 24px/12px before.
-const PILL='inline-flex h-8 shrink-0 items-center gap-2 rounded-md border bg-background/60 px-3 text-sm font-medium whitespace-nowrap shadow-xs dark:border-input dark:bg-input/40';
+// Glass tiles like every raised control since 17 Dec 2026 (on request).
+const PILL='inline-flex h-8 shrink-0 items-center gap-2 rounded-md border glass-tile px-3 text-sm font-medium whitespace-nowrap';
 
 // The Tracker.gg wordmark is 78px wide at 14px tall; compact, only its 14px
 // square logo shows, giving the typed name 64px more room.
@@ -173,6 +178,9 @@ export function StatusBar({bar=true}){
   );
 }
 
+const GLASS='rounded-2xl border-white/[0.12] bg-transparent dark:bg-transparent bg-linear-to-b from-white/[0.09] to-white/[0.03] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_16px_48px_rgb(0_0_0/0.5)] has-[[data-slot=input-group-control]:focus-visible]:border-white/25 has-[[data-slot=input-group-control]:focus-visible]:ring-white/10';
+const GLASS_TILE='border border-white/[0.14] bg-linear-to-b from-white/[0.16] to-white/[0.07] shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_8px_rgb(0_0_0/0.3)]';
+
 const IS_MAC=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
 
 export function SearchHeader(){
@@ -200,11 +208,11 @@ export function SearchHeader(){
   // (the landing page keeps the full search form).
   const mobile=useIsMobile();
   if(mobile&&!landing)return <MobileTopBar/>;
-  const height=landing?'h-11':'h-10';
+  const height=landing?'h-12':'h-10';
   const search=(
     <form role="search" className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap"
       onSubmit={event=>{event.preventDefault();submitSearch();}}>
-      <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',shaking&&'animate-[shake-bar_.4s_ease]')}
+      <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',landing&&GLASS,shaking&&'animate-[shake-bar_.4s_ease]')}
         onAnimationEnd={()=>setShaking(false)}>
         <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
         <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)}
@@ -213,15 +221,20 @@ export function SearchHeader(){
         <InputGroupAddon align="inline-end">
           {info
             ?<span key={info.riotId} className="flex items-center gap-1.5 max-sm:hidden" data-slot="account-badges"><AccountBadges info={info} compactTracker={compactTracker}/></span>
-            :<KbdGroup className="max-sm:hidden" aria-hidden="true"><Kbd>{IS_MAC?'⌘':'Ctrl'}</Kbd><Kbd>K</Kbd></KbdGroup>}
-          <InputGroupButton type="submit" variant="default" size="sm" aria-label="Search">
+            :<KbdGroup className="max-sm:hidden" aria-hidden="true">
+              <Kbd className={cn(landing&&GLASS_TILE)}>{IS_MAC?'⌘':'Ctrl'}</Kbd><Kbd className={cn(landing&&GLASS_TILE)}>K</Kbd>
+            </KbdGroup>}
+          <InputGroupButton type="submit" variant={landing?'ghost':'default'} size="sm" aria-label="Search"
+            className={cn(landing&&[GLASS_TILE,'h-8 rounded-xl px-3.5 text-foreground hover:from-white/[0.22] hover:to-white/[0.1] hover:bg-transparent hover:text-foreground'])}>
             <span className="max-sm:hidden">Search</span><ArrowRight className="sm:hidden" aria-hidden="true"/>
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
-      <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
-        <ActPicker className={cn(height,'w-48 max-sm:w-auto max-sm:flex-auto')}/>
-      </div>
+      {!landing&&(
+        <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
+          <ActPicker className={cn(height,'w-48 max-sm:w-auto max-sm:flex-auto')}/>
+        </div>
+      )}
     </form>
   );
   if(landing){

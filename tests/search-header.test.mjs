@@ -13,8 +13,14 @@ test('search bar is a shadcn input group with a submit button beside a button gr
   // Engine state is shared across test files (isolation=none), so the header
   // may render empty or with an account already loaded: the input's right
   // end then holds either the shortcut hint or the account badges, never both.
-  const end=html.slice(html.indexOf('data-align="inline-end"'),html.indexOf('data-slot="search-options"'));
+  const end=html.slice(html.indexOf('data-align="inline-end"'),html.indexOf('</form>'));
   assert.equal(/data-slot="kbd"/.test(end)+/data-slot="account-badges"/.test(end),1);
+  // The landing page has no act picker (17 Dec 2026, on request); a loaded
+  // profile does.
+  if(html.includes('data-slot="landing"')){
+    assert.doesNotMatch(html,/data-slot="search-options"|aria-label="Act: /);
+    return;
+  }
   const group=html.slice(html.indexOf('data-slot="search-options"'));
   // The pro library popover was removed (16 Dec 2026): pros are found by name in the input.
   assert.doesNotMatch(group,/Pro players/);
@@ -42,9 +48,9 @@ test('a loaded account slides its rank, region and Tracker.gg link into the sear
   // 32px tall with 14px text since 16 Dec 2026 (on request: bigger). It was
   // 24px/12px; a 28px/13px size was tried and reverted on 24 Nov 2026.
   assert.match(source,/const PILL='inline-flex h-8 [^']*px-3 text-sm /);
-  // The same border as the outline Button the Tracker.gg pill is built from,
-  // so rank, region and Tracker.gg match in dark mode.
-  assert.match(source,/const PILL='[^']* border [^']*dark:border-input[^']*'/);
+  // Glass tiles like the outline Button the Tracker.gg pill is built from
+  // (17 Dec 2026), so rank, region and Tracker.gg match.
+  assert.match(source,/const PILL='[^']* border glass-tile [^']*'/);
   assert.match(source,/<RankIcon tier=\{current\.tier\.id\} size=\{18\}\/>/);
   assert.match(source,/tracker-gg\.svg" alt="" data-compact=\{compactTracker\|\|undefined\}\s*className=\{compactTracker\?'size-3\.5 object-cover object-left':'h-3\.5 w-\[78px\]'\}/);
   const badges=source.slice(source.indexOf('function AccountBadges'),source.indexOf('function StatusBar'));
@@ -75,6 +81,19 @@ test('the landing page is the search row and its status line, nothing else',asyn
   // 16 Dec 2026, on request: no headline, example pros, feature line or wash.
   assert.match(landing,/data-slot="landing">\s*<h1 className="sr-only">[^<]+<\/h1>\s*\{search\}\s*<StatusBar\/>\s*<\/div>/);
   assert.doesNotMatch(source,/EXAMPLE_PROS|ProExamples|LandingFeatures|landing-wash|createPortal/);
+});
+
+test('the landing bar is frosted glass and the act picker waits for a profile',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const source=readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
+  // 17 Dec 2026, on request: glass after the Windows clipboard panel.
+  assert.match(source,/const GLASS='rounded-2xl [^']*bg-linear-to-b from-white\/\[0\.09\] to-white\/\[0\.03\] backdrop-blur-xl [^']*inset_0_1px_0_[^']*'/);
+  assert.match(source,/<InputGroup className=\{cn\(height,'min-w-0 flex-1 max-sm:basis-full',landing&&GLASS,/);
+  // Button and shortcut keys are lighter glass tiles inside the bar.
+  assert.match(source,/<Kbd className=\{cn\(landing&&GLASS_TILE\)\}>/);
+  assert.match(source,/variant=\{landing\?'ghost':'default'\}[\s\S]*?className=\{cn\(landing&&\[GLASS_TILE,/);
+  // The loaded card keeps its plain bar, and only it carries the act picker.
+  assert.match(source,/\{!landing&&\(\s*<div role="group"[^>]*data-slot="search-options">\s*<ActPicker /);
 });
 
 test('the act list is as wide as its button and scrolls on a slim bar without arrows beside the items',async()=>{
@@ -129,4 +148,26 @@ test('replay import is marked work in progress on the match card, and no page is
   assert.match(src('MobileShell.jsx'),/\{label\}\{WIP_PAGES\.has\(target\)&&<WipBadge\/>\}<\/ItemTitle>/);
   assert.match(src('replay-section.jsx'),/<Hint content=\{DEMOS_HINT\}>Replay<\/Hint><WipBadge\/>/);
   assert.match(src('replay-section.jsx'),/Replay import is still being built/);
+});
+
+test('the whole site uses the glass styles of the landing bar',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  // 17 Dec 2026, on request: "make the whole website in the same style".
+  const css=read('src/index.css');
+  for(const name of ['glass','glass-field','glass-tile','glass-tile-hover','glass-overlay'])
+    assert.match(css,new RegExp(`@utility ${name} \\{`));
+  // Only what floats above the page blurs.
+  assert.match(css.slice(css.indexOf('@utility glass-overlay'),css.indexOf('@layer base')),/backdrop-filter: blur\(24px\)/);
+  assert.doesNotMatch(css.slice(css.indexOf('@utility glass {'),css.indexOf('@utility glass-overlay')),/backdrop-filter/);
+  const ui=file=>read('src/components/ui/'+file);
+  assert.match(ui('card.jsx'),/rounded-2xl border glass /);
+  assert.match(ui('button.jsx'),/outline:\s*"border glass-tile hover:glass-tile-hover/);
+  assert.match(ui('button.jsx'),/default: "border glass-tile text-foreground hover:glass-tile-hover"/);
+  assert.match(ui('tabs.jsx'),/rounded-xl border glass-field/);
+  assert.match(ui('tabs.jsx'),/rounded-lg border glass-tile"/);
+  for(const file of ['popover.jsx','select.jsx','tooltip.jsx','sheet.jsx','dialog.jsx'])assert.match(ui(file),/glass-overlay/,file);
+  for(const file of ['input.jsx','input-group.jsx','native-select.jsx'])assert.match(ui(file),/border glass-field/,file);
+  assert.match(read('src/app/data-table.jsx'),/export const TABLE_FRAME='overflow-hidden border glass';/);
+  assert.equal(read('src/app/MobileShell.jsx').match(/ glass-overlay /g)?.length,2,'the phone top bar and tab bar');
 });

@@ -292,7 +292,7 @@ test('teammates: a plain sortable table of shared results and the teammate\'s ow
   // Just the table, like the party-size table: no card, no card title around it.
   assert.match(html,/^<section aria-label="Teammates">/);
   assert.doesNotMatch(html,/data-slot="card|<h2/);
-  assert.match(html,/rounded-\[12px\]/);
+  assert.match(html,/rounded-2xl/);
   const table=html.slice(html.indexOf('id="teammates-list"'));
   const heads=[...table.matchAll(/aria-label="([^"]+): sort/g)].map(m=>m[1]);
   // The site's column order, shared with the party-size table above it.

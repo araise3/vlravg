@@ -52,7 +52,7 @@ function MobileNameList({rows}){
               <span className={`mt-1.5 size-2.5 rounded-full ring-4 ring-background ${current?'bg-brand':'bg-muted-foreground/50'}`}/>
               {i<rows.length-1&&<span className="absolute top-4 bottom-[-6px] w-px bg-border"/>}
             </span>
-            <span className="min-w-0 flex-1 rounded-xl border bg-card px-4 py-3">
+            <span className="min-w-0 flex-1 rounded-xl border glass px-4 py-3">
               <span className="flex min-w-0 items-baseline gap-0.5 text-[15px]">
                 <strong className="truncate font-bold text-[#f4f4f5]">{h.name}</strong><span className="shrink-0 font-medium text-muted-foreground">#{h.tag}</span>
                 {current&&<span className="ml-auto shrink-0 pl-2 text-[11px] font-bold text-brand">Current</span>}

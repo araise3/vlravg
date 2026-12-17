@@ -24,8 +24,8 @@ const features=tableFeatures({
 
 // Shared look for every table on the site (also used by plain, unsorted
 // tables such as the Overview's recent matches).
-export const TABLE_FRAME='overflow-hidden border bg-card';
-export const TABLE_HEAD_ROW='bg-muted/40 hover:bg-muted/40';
+export const TABLE_FRAME='overflow-hidden border glass';
+export const TABLE_HEAD_ROW='bg-white/[0.035] hover:bg-white/[0.035]';
 export const TABLE_HEAD='h-10 px-3 text-xs font-medium text-muted-foreground';
 export const TABLE_CELL='px-3 py-2.5';
 
@@ -285,7 +285,7 @@ export function SortableTable({id,caption,columns,rows,values,maxima=[],classNam
     <div className={className} data-slot="data-table">
       {toolbar}
       {(
-        <div className={cn(TABLE_FRAME,standalone?'rounded-[12px]':'rounded-lg')}>
+        <div className={cn(TABLE_FRAME,standalone?'rounded-2xl':'rounded-lg')}>
           <Table id={id} className={widths&&'table-fixed'}>
             <caption className="sr-only">{caption}</caption>
             {widths&&<colgroup>{widths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>}
@@ -349,7 +349,7 @@ export function SortableTable({id,caption,columns,rows,values,maxima=[],classNam
                     })}
                   </TableRow>
                   {open&&(
-                    <TableRow className="bg-muted/20 hover:bg-muted/20" data-slot="row-detail">
+                    <TableRow className="bg-white/[0.025] hover:bg-white/[0.025]" data-slot="row-detail">
                       <TableCell id={`${id}-detail-${index}`} colSpan={columns.length} className="px-4 py-4 whitespace-normal">{detail(index)}</TableCell>
                     </TableRow>
                   )}

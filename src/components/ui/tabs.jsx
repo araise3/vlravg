@@ -103,7 +103,7 @@ function TabsList({
       ref={setRefs}
       data-slot="tabs-list"
       className={cn(
-        "relative isolate inline-flex h-9 w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground",
+        "relative isolate inline-flex h-9 w-fit items-center justify-center rounded-xl border glass-field p-[3px] text-muted-foreground",
         className
       )}
       {...props}
@@ -112,7 +112,7 @@ function TabsList({
         aria-hidden="true"
         data-slot="tabs-indicator"
         className={cn(
-          "pointer-events-none absolute top-0 left-0 -z-10 rounded-md border border-transparent bg-background shadow-sm dark:border-input dark:bg-input/30",
+          "pointer-events-none absolute top-0 left-0 -z-10 rounded-lg border glass-tile",
           box && !box.snap && "transition-[transform,width,height] duration-200 ease-out motion-reduce:transition-none",
           !box && "opacity-0"
         )}

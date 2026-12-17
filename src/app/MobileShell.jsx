@@ -152,13 +152,13 @@ export function MobileTopBar(){
   return (
     <>
       <header data-slot="mobile-top-bar"
-        className="sticky top-0 z-40 -mx-4 border-b bg-background/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
+        className="sticky top-0 z-40 -mx-4 border-b glass-overlay px-4 pt-[env(safe-area-inset-top)]">
         <div className="flex h-14 items-center gap-3">
           <button type="button" onClick={()=>setOpen(true)} aria-label={name?`${name}. Search another player`:'Search players'}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
             {rank
               ?<RankIcon tier={rank.tier} size={32} className="drop-shadow-[0_2px_6px_rgb(0_0_0/.5)]"/>
-              :<span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted">{loading?<Spinner className="size-4"/>:<Search className="size-4 text-muted-foreground"/>}</span>}
+              :<span className="grid size-8 shrink-0 place-items-center rounded-full border glass-tile">{loading?<Spinner className="size-4"/>:<Search className="size-4 text-muted-foreground"/>}</span>}
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-baseline gap-0.5 leading-tight">
                 {player?<><span className="truncate font-semibold">{player}</span><span className="shrink-0 text-sm text-muted-foreground">#{tag}</span></>
@@ -179,7 +179,7 @@ export function MobileTopBar(){
         {s.hasAnalysis&&<div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <ActPicker align="start" className="h-8 max-w-56 shrink-0 px-3 text-xs"/>
           {info?.showTracker&&info.trackerHref&&(
-            <Button variant="outline" size="sm" asChild className="shrink-0 gap-1.5 bg-background/60 px-3 text-muted-foreground has-[>svg]:px-3 active:bg-accent">
+            <Button variant="outline" size="sm" asChild className="shrink-0 gap-1.5 px-3 text-muted-foreground has-[>svg]:px-3 active:glass-tile-hover">
               <a href={info.trackerHref} target="_blank" rel="noopener noreferrer" aria-label={`Open ${info.riotId} on Tracker.gg`}>
                 <img src="/assets/tracker-gg.svg" alt="" className="h-3 w-[67px]"/>
                 <ExternalLink className="size-3" aria-hidden="true"/>
@@ -223,7 +223,7 @@ export function MobileTabBar(){
   return (
     <>
       <nav aria-label="Main navigation" data-slot="mobile-tab-bar"
-        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
+        className="fixed inset-x-0 bottom-0 z-40 border-t glass-overlay pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto flex h-16 max-w-lg items-stretch px-1">
           {MOBILE_TABS.map(tab=><TabItem key={tab.page} {...tab} active={page===tab.page}/>)}
           <TabItem asButton label={inMore?inMore.label:'More'} icon={inMore?inMore.icon:Ellipsis} active={!!inMore}
@@ -244,7 +244,7 @@ export function MobileTabBar(){
                 <li key={target}>
                   <Item asChild size="sm" className={cn('flex-nowrap gap-3 rounded-xl px-3 py-3 text-base focus-visible:bg-accent active:bg-accent',active&&'bg-accent')}>
                     <PageLink page={target} aria-current={active?'page':undefined} onClickCapture={()=>setMoreOpen(false)}>
-                      <ItemMedia variant="icon" className={cn('size-10 rounded-xl bg-card',active&&'border-rank/50 text-rank')}><Icon className="size-[18px]" aria-hidden="true"/></ItemMedia>
+                      <ItemMedia variant="icon" className={cn('size-10 rounded-xl glass-tile',active&&'border-rank/50 text-rank')}><Icon className="size-[18px]" aria-hidden="true"/></ItemMedia>
                       <ItemContent className="min-w-0 gap-0">
                         <ItemTitle className="text-base">{label}{WIP_PAGES.has(target)&&<WipBadge/>}</ItemTitle>
                         <ItemDescription className="line-clamp-1 text-xs">{note}</ItemDescription>

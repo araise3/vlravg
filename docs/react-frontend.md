@@ -449,6 +449,37 @@ All hand-built charts follow one system, checked against the dataviz method:
   `sr-only` `<h1>`. The wordmark pill, two-tone headline, intro text, "Try a
   pro" chips, feature line and brand-blue wash added earlier that day were
   removed. Pros are still found by typing their name.
+- Landing glass (17 Dec 2026, on request, after the Windows clipboard panel):
+  the landing bar is frosted glass (`GLASS` in `SearchHeader.jsx`: 48px tall,
+  16px corners, a top-lit white gradient at 9 % to 3 %, a 12 % hairline
+  border, an inset top highlight, `backdrop-blur-xl` and a soft drop shadow).
+  The Search button and the Ctrl K keys are lighter glass tiles (`GLASS_TILE`).
+  The act picker is gone from the landing page; it appears with the profile
+  card once a search starts, which keeps the plain bar. Checked at 1280px and
+  375px.
+- Glass everywhere (17 Dec 2026, on request: "make the whole website in the
+  same style"): five Tailwind utilities in `index.css` carry the landing bar's
+  look to every shared component, so the markup is unchanged and only classes
+  moved.
+  - `glass`: panels (Card, Alert, table frames, name history entries). A white
+    gradient at 5.5 % to 2 %, a 10 % hairline and an inset top highlight. Cards
+    get 16px corners, and so do standalone tables.
+  - `glass-field`: sunken controls (inputs, the input group, native and Radix
+    select triggers, the tab list, outline toggles and badges).
+  - `glass-tile` and `glass-tile-hover`: raised controls (default, outline and
+    secondary buttons, the active tab, Kbd, the rank/region/Tracker.gg pills,
+    pressed toggles).
+  - `glass-overlay`: whatever floats above the page and blurs what is behind
+    it (popover, select list, tooltip, sheet, dialog, the phone top bar and tab
+    bar). It is 78 % opaque, so text stays legible over charts.
+  - Panels do not blur: they sit on the flat page, so a blur would cost paint
+    time and show nothing.
+  - Table header rows, hover and selection use faint white tints instead of
+    `bg-muted`.
+  - Charts are untouched. The glass card is about as dark as the old `#141416`
+    card that their palette was checked on.
+  - Checked: every page at desktop width (800px pane) and at 375px, the act list, a select, a
+    tooltip, the More sheet, a match card opened, page switches. No overflow.
 - Act picker list (16 Dec 2026, on request): as wide as its button
   (`--radix-popover-trigger-width`, at least 192px for the match counts); the
   button beside the search input is a fixed 192px (`w-48`), full width on

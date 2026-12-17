@@ -92,6 +92,44 @@
   --color-brand: var(--brand);
 }
 
+/* Glass (17 Dec 2026, on request: "make the whole website in the same style"
+   as the landing search bar, after the Windows clipboard panel). Three levels:
+   glass for panels (cards, tables), glass-tile for raised controls (buttons,
+   pills, tabs, keys) and glass-overlay for what floats above the page (menus,
+   tooltips, sheets, the phone's sticky bars), the only level that blurs:
+   panels sit on the flat page, where a blur has nothing to work on and would
+   only cost scrolling. glass-field is for inputs. */
+@utility glass {
+  border-color: rgb(255 255 255 / 0.1);
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 12px 40px rgb(0 0 0 / 0.35);
+}
+@utility glass-field {
+  border-color: rgb(255 255 255 / 0.12);
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.025));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09);
+}
+@utility glass-tile {
+  border-color: rgb(255 255 255 / 0.13);
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.055));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.17), 0 2px 8px rgb(0 0 0 / 0.28);
+}
+@utility glass-tile-hover {
+  border-color: rgb(255 255 255 / 0.18);
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.09));
+}
+@utility glass-overlay {
+  border-color: rgb(255 255 255 / 0.12);
+  background-color: rgb(22 22 25 / 0.78);
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02));
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 16px 48px rgb(0 0 0 / 0.5);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

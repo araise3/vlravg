@@ -47,11 +47,11 @@ test('missing values sort last in both directions and ties keep the given order'
 test('desktop uses the shadcn data-table defaults: bordered frame, ghost sort buttons, no column menu',async()=>{
   const wide=[{label:'Player'},...['A','B','C','D','E'].map(label=>({label}))];
   const html=await renderHtml(MODULE,'SortableTable',{id:'dt-wide',caption:'t',columns:wide,rows:[{key:'p',cells:['P',1,2,3,4,5]}],values:[['P',1,2,3,4,5]]});
-  assert.match(html,/data-slot="data-table"><div class="overflow-hidden border bg-card rounded-lg">/);
+  assert.match(html,/data-slot="data-table"><div class="overflow-hidden border glass rounded-lg">/);
   // On its own the frame is the card.
-  assert.match(await renderHtml(MODULE,'SortableTable',{id:'dt-alone',caption:'t',columns:wide,rows:[{key:'p',cells:['P',1,2,3,4,5]}],values:[['P',1,2,3,4,5]],standalone:true}),/<div class="overflow-hidden border bg-card rounded-\[12px\]">/);
+  assert.match(await renderHtml(MODULE,'SortableTable',{id:'dt-alone',caption:'t',columns:wide,rows:[{key:'p',cells:['P',1,2,3,4,5]}],values:[['P',1,2,3,4,5]],standalone:true}),/<div class="overflow-hidden border glass rounded-2xl">/);
   // Muted header row; the sort arrow is hidden until hover or sort.
-  assert.match(html,/<tr[^>]*class="[^"]*bg-muted\/40/);
+  assert.match(html,/<tr[^>]*class="[^"]*bg-white\/\[0\.035\]/);
   assert.match(html,/opacity-0 group-hover\/sort:opacity-60/);
   assert.doesNotMatch(html,/rank-table|table-sort-btn|>Columns</);
   assert.equal((html.match(/<th[^>]*scope="col"[^>]*>(?:<div class="flex justify-end">)?<button data-slot="button"[^>]*data-variant="ghost"/g)||[]).length,6);
