@@ -203,9 +203,10 @@ export function StatusBar({bar=true}){
 }
 
 const GLASS_TILE='border border-white/[0.14] bg-linear-to-b from-white/[0.16] to-white/[0.07] shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_8px_rgb(0_0_0/0.3)]';
-// A soft blue and violet glow behind the landing bar (17 Dec 2026, on
-// request), so the blur has colour to work on and the glass reads as glass.
-const LANDING_GLOW='pointer-events-none absolute -inset-x-6 -inset-y-14 -z-10 bg-[radial-gradient(45%_70%_at_28%_50%,rgb(59_130_246/0.42),transparent_72%),radial-gradient(45%_70%_at_72%_50%,rgb(168_85_247/0.34),transparent_72%)] blur-2xl';
+// A soft glow behind the landing bar (17 Dec 2026, on request), so the blur
+// has light to work on and the glass reads as glass. Blue and violet at
+// first; neutral zinc grey since the same day (on request: "more neutral").
+const LANDING_GLOW='pointer-events-none absolute -inset-x-6 -inset-y-14 -z-10 bg-[radial-gradient(60%_70%_at_50%_50%,rgb(212_212_216/0.16),transparent_72%)] blur-2xl';
 
 const IS_MAC=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
 

@@ -514,9 +514,11 @@ All hand-built charts follow one system, checked against the dataviz method:
     box, because `bg-transparent` clears only the colour and `glass-field`'s
     gradient stayed. `InputGroupInput` adds `bg-none`.
   - Landing glow (same day, on request: "a background glow to emphasize the
-    glass"): a blurred blue (left) and violet (right) radial glow behind the
-    landing bar only (`LANDING_GLOW`), so its backdrop blur shows colour. The
-    loaded search card has none.
+    glass"): a blurred radial glow behind the landing bar only
+    (`LANDING_GLOW`), so its backdrop blur has light to work on. It was blue
+    (left) and violet (right) at first and became one neutral zinc-grey glow
+    the same day (on request: "more neutral"). The loaded search card has
+    none.
   - Act picker (same day, on request: "redo the act selector in the same
     style just as minimal"): the button is the search bar's glass
     (`GLASS_SURFACE`, shared with `GLASS`), 14px corners, with the act name

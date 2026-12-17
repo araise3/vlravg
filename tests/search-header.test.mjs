@@ -134,8 +134,10 @@ test('the landing bar sits on a blue and violet glow, and the input inside a gro
   const {readFileSync}=await import('node:fs');
   const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   const source=read('src/app/SearchHeader.jsx');
-  // 17 Dec 2026, on request: a background glow to emphasize the glass.
-  assert.match(source,/const LANDING_GLOW='pointer-events-none absolute [^']*-z-10 [^']*rgb\(59_130_246\/[^']*rgb\(168_85_247\/[^']*blur-2xl'/);
+  // 17 Dec 2026, on request: a background glow to emphasize the glass,
+  // neutral zinc grey rather than blue and violet (same day, on request).
+  assert.match(source,/const LANDING_GLOW='pointer-events-none absolute [^']*-z-10 [^']*rgb\(212_212_216\/0\.16\)[^']*blur-2xl'/);
+  assert.doesNotMatch(source,/59_130_246|168_85_247/);
   assert.match(source,/<div className="relative isolate">\s*<div aria-hidden="true" data-slot="landing-glow" className=\{LANDING_GLOW\}\/>\s*\{search\}/);
   assert.equal(source.match(/LANDING_GLOW/g).length,2,'only the landing page has the glow');
   // Input carries glass-field; inside a group the group is the glass, so the
