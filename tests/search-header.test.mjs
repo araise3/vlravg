@@ -38,23 +38,22 @@ test('a loaded account slides its rank, region and Tracker.gg link into the sear
   const addon=source.slice(source.indexOf('<InputGroupAddon align="inline-end">'),source.indexOf('</InputGroupAddon>',source.indexOf('align="inline-end"')));
   assert.match(addon,/info\s*\n?\s*\?<span key=\{info\.riotId\}[^>]*data-slot="account-badges"><AccountBadges info=\{info\} compactTracker=\{compactTracker\}\/>/);
   assert.match(addon,/:<KbdGroup/);
-  // Each item slides in from the right, staggered, and respects reduced motion.
+  // The chip slides in from the right and respects reduced motion.
   assert.match(source,/const SLIDE='animate-in fade-in-0 slide-in-from-right-4 duration-300[^']*fill-mode-backwards motion-reduce:animate-none'/);
-  assert.match(source,/\[animation-delay:90ms\]/);
-  assert.match(source,/\[animation-delay:180ms\]/);
-  // Rank, region and Tracker.gg are three separate pills sharing one style,
-  // rounded like the rest of the controls (rounded-md, not fully round).
-  assert.match(source,/const PILL='inline-flex[^']*rounded-md border[^']*'/);
   // 32px tall with 14px text since 16 Dec 2026 (on request: bigger). It was
   // 24px/12px; a 28px/13px size was tried and reverted on 24 Nov 2026.
-  assert.match(source,/const PILL='inline-flex h-8 [^']*px-3 text-sm /);
-  // Glass tiles like the outline Button the Tracker.gg pill is built from
-  // (17 Dec 2026), so rank, region and Tracker.gg match.
-  assert.match(source,/const PILL='[^']* border glass-tile [^']*'/);
+  assert.match(source,/const ACCOUNT_CHIP='inline-flex h-8 [^']*text-sm /);
+  // One recessed chip since 17 Dec 2026 (on request): glass-tile pills passed
+  // for the Search button and plain text was rejected. Sunk into the bar
+  // (darker, inner shadow), parts split by hairlines, no glass.
+  assert.match(source,/const ACCOUNT_CHIP='[^']*rounded-lg border border-white\/\[0\.07\] bg-black\/25 shadow-\[inset_[^']*divide-x divide-white\/\[0\.07\]/);
+  assert.doesNotMatch(source,/const (ACCOUNT_CHIP|PILL)='[^']*glass/);
+  assert.match(source,/<span data-slot="account-chip" className=\{cn\(SLIDE,ACCOUNT_CHIP\)\}>/);
+  assert.match(source,/<Button data-slot="account-pill" variant="ghost" size="sm" asChild\s*className=\{cn\(PILL,'h-auto rounded-none text-muted-foreground [^']*hover:bg-white\/\[0\.07\]/);
   assert.match(source,/<RankIcon tier=\{current\.tier\.id\} size=\{18\}\/>/);
   assert.match(source,/tracker-gg\.svg" alt="" data-compact=\{compactTracker\|\|undefined\}\s*className=\{compactTracker\?'size-3\.5 object-cover object-left':'h-3\.5 w-\[78px\]'\}/);
   const badges=source.slice(source.indexOf('function AccountBadges'),source.indexOf('function StatusBar'));
-  assert.equal(badges.match(/data-slot="account-pill" [^>]*?className=\{cn\(SLIDE,PILL,/gs)?.length,3);
+  assert.equal(badges.match(/data-slot="account-pill" [^>]*?className=\{cn\(PILL,/gs)?.length,3);
   assert.match(badges,/aria-label=\{`Current rank: /);
   assert.match(badges,/aria-label=\{`Region: /);
   assert.match(badges,/aria-label=\{`Open \$\{info\.riotId\} on Tracker\.gg`\}/);
@@ -99,26 +98,31 @@ test('the landing bar is frosted glass and the act picker waits for a profile',a
   assert.match(source,/\{!landing&&\(\s*<div role="group"[^>]*data-slot="search-options">\s*<ActPicker /);
 });
 
-test('the act picker is the search bar glass, minimal: muted icons, soft rounded rows, a small muted check',async()=>{
+test('the act picker is the search bar glass, minimal: the act name, a muted chevron, one-line rows',async()=>{
   const {readFileSync}=await import('node:fs');
   const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   const source=read('src/app/SearchHeader.jsx');
   // 17 Dec 2026, on request: "redo the act selector in the same style just as minimal".
   assert.ok(source.indexOf('const GLASS_SURFACE=')<source.indexOf('const ACT_TRIGGER='),'defined before use');
-  assert.match(source,/const ACT_TRIGGER=cn\('min-w-0 gap-2 rounded-xl border px-3 font-normal text-foreground [^']*',GLASS_SURFACE,/);
-  assert.match(source,/<Button type="button" variant="ghost" disabled=\{loading\} aria-label=\{`Act: \$\{s\.seasonTriggerLabel\}`\}\s*className=\{cn\(ACT_TRIGGER,shown&&'border-white\/25',className\)\}>/);
-  // No icon; a spinner takes the chevron's place while acts load. "Most
-  // recent" was tried and reverted the same day: it is "Most recent act".
+  // Tighter since 17 Dec 2026 (on request: "more width to save").
+  assert.match(source,/const ACT_TRIGGER=cn\('min-w-0 gap-1\.5 rounded-xl border px-2\.5 font-normal text-foreground [^']*',GLASS_SURFACE,/);
+  assert.match(source,/<Button type="button" variant="ghost" disabled=\{loading\} aria-label=\{`Act: \$\{label==='Act'\?'most recent':label\}`\}\s*className=\{cn\(ACT_TRIGGER,shown&&'border-white\/25',className\)\}>/);
+  // No icon; a spinner takes the chevron's place while acts load.
   assert.doesNotMatch(source,/CalendarDays/);
-  assert.match(source,/\{loading\?<Spinner className="text-muted-foreground"\/>:<ChevronDown className=\{cn\('text-muted-foreground transition-transform'/);
-  assert.match(source,/label:'Most recent act',countKind:null/);
-  assert.match(read('src/engine/core.mjs'),/let seasonUi=\{mode:'idle',label:'Most recent act'\};/);
+  assert.match(source,/\{loading\?<Spinner className="size-3\.5 text-muted-foreground"\/>:<ChevronDown className=\{cn\('size-3\.5 text-muted-foreground transition-transform'/);
+  // Only the played acts, no counts, no "Most recent act" row: the default
+  // (the most recent act) just reads "Act" (17 Dec 2026, on request).
+  assert.match(source,/const options=s\.seasonOptions;/);
+  assert.doesNotMatch(source,/seasonOptionCountText|Most recent act'|<Check /);
+  const core=read('src/engine/core.mjs');
+  assert.match(core,/let seasonUi=\{mode:'idle',label:'Act'\};/);
+  assert.doesNotMatch(core,/'Most recent act'/);
   // The scrollbar keeps clear of the rows: no right padding on the panel, a
   // 6px gap inside the list, then the 10px gutter at the panel's edge.
-  assert.match(source,/<PopoverContent [^>]*className="[^"]* rounded-2xl p-1\.5 pr-0">/);
-  assert.match(source,/<CommandList className="[^"]*scrollbar-list pr-1\.5">/);
-    assert.match(source,/className="relative flex-col items-start gap-0\.5 rounded-xl px-2\.5 py-2 pr-7">/);
-  assert.match(source,/<Check className="absolute top-1\/2 right-2\.5 size-3\.5 -translate-y-1\/2 text-muted-foreground"/);
+  assert.match(source,/<PopoverContent [^>]*className="[^"]* rounded-xl p-1 pr-0">/);
+  assert.match(source,/<CommandList className="[^"]*scrollbar-list pr-1">/);
+  // The current act is the brighter, medium-weight row.
+  assert.match(source,/aria-current=\{selected\|\|undefined\} className=\{cn\('rounded-lg px-2 py-1\.5',selected\?'font-medium text-foreground':'text-foreground\/70'\)\}>/);
   // The phone top bar's smaller picker keeps smaller corners.
   assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 max-w-56 shrink-0 rounded-lg /);
 });
@@ -142,15 +146,17 @@ test('the act list is as wide as its button and scrolls on a slim bar without ar
   const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   const source=read('src/app/SearchHeader.jsx');
   // 16 Dec 2026, on request: the list matched neither the button's width nor its edge.
-  assert.match(source,/<PopoverContent align=\{align\} sideOffset=\{6\} className="w-\(--radix-popover-trigger-width\) min-w-44 /);
-  // 160px since 17 Dec 2026 (on request: no icon, shorter label, narrower); 176px still fits "12 matches found" on one line.
-  assert.match(source,/<ActPicker className=\{cn\(height,'w-44 /);
+  // As wide as the button; wider only if a scrolling list's bar would cut a name.
+  assert.match(source,/<PopoverContent align=\{align\} sideOffset=\{6\} className="w-max min-w-\(--radix-popover-trigger-width\) /);
+  // As wide as the act's name since 17 Dec 2026 (on request); 192px, then 176px before.
+  assert.match(source,/<ActPicker className=\{cn\(height,'shrink-0'\)\}\/>/);
   assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 /);
   assert.match(source,/<CommandList className="[^"]*scrollbar-list[^"]*">/);
   const css=read('src/index.css');
   const rules=css.slice(css.indexOf('.scrollbar-list {'),css.indexOf('@keyframes shake'));
-  // Its own gutter, so the bar never covers an item's highlight.
-  assert.match(rules,/\.scrollbar-list \{\s*scrollbar-gutter: stable;/);
+  // Room for the bar only once the list scrolls: the list is as narrow as
+  // its button (17 Dec 2026). The styled bar is a classic one, beside the rows.
+  assert.match(rules,/\.scrollbar-list \{\s*\/\*[^*]*\*\/\s*scrollbar-gutter: auto;/);
   // Chrome ignores ::-webkit-scrollbar (and draws arrows) while either standard property is set.
   assert.match(rules,/scrollbar-width: auto;\s*scrollbar-color: auto;/);
   assert.match(rules,/\.scrollbar-list::-webkit-scrollbar-button \{ display: none; \}/);

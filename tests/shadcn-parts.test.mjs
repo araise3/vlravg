@@ -70,7 +70,7 @@ test('show-all, sort direction and Tracker.gg links are shadcn Buttons; the sort
   const table=source('app/data-table.jsx');
   assert.match(table,/<NativeSelect id=\{`\$\{id\}-sort`\} size="sm"/);
   assert.match(table,/<Button type="button" variant="outline" size="icon-sm" disabled=\{column==null\}/);
-  assert.match(source('app/SearchHeader.jsx'),/<Button data-slot="account-pill" variant="outline" size="sm" asChild/);
+  assert.match(source('app/SearchHeader.jsx'),/<Button data-slot="account-pill" variant="ghost" size="sm" asChild/);
   assert.match(source('app/MobileShell.jsx'),/<Button variant="outline" size="sm" asChild className="[^"]*">\s*<a href=\{info\.trackerHref\}/);
 });
 

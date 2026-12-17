@@ -431,8 +431,9 @@ All hand-built charts follow one system, checked against the dataviz method:
   and the input widens into its space. The act picker stays its own control. The landing page
   keeps the centered intro above it; once a player loads it sits in a `Card`
   with a `Spinner` + `Progress` status line. The account's current rank,
-  region and the Tracker.gg link slide into the right end of the input as
-  three separate pills (`PILL`: bordered, `rounded-md` like the other
+  region and the Tracker.gg link slide into the right end of the input
+  (one recessed chip since 17 Dec 2026, see "Account info in the search bar"; before
+  that, three separate pills: `PILL`, bordered, `rounded-md` like the other
   controls; 32px tall with 14px text, an 18px rank icon and a 14px Tracker.gg
   logo since 16 Dec 2026, on request. They were 24px/12px; a 28px/13px size
   was tried on 24 Nov 2026 and reverted; its dark-mode border match stayed),
@@ -467,7 +468,8 @@ All hand-built charts follow one system, checked against the dataviz method:
   - `glass-field`: sunken controls (inputs, the input group, native and Radix
     select triggers, the tab list, outline toggles and badges).
   - `glass-tile` and `glass-tile-hover`: raised controls (default, outline and
-    secondary buttons, the active tab, Kbd, the rank/region/Tracker.gg pills,
+    secondary buttons, the active tab, Kbd, the rank/region/Tracker.gg pills
+    (until they became one recessed chip the same day),
     pressed toggles).
   - `glass-overlay`: whatever floats above the page and blurs what is behind
     it (popover, select list, tooltip, sheet, dialog, the phone top bar and tab
@@ -488,31 +490,54 @@ All hand-built charts follow one system, checked against the dataviz method:
   - Act picker (same day, on request: "redo the act selector in the same
     style just as minimal"): the button is the search bar's glass
     (`GLASS_SURFACE`, shared with `GLASS`), 14px corners, with the act name
-    and a muted chevron, and no raised tile. The calendar icon was dropped (same
-    day, on request); a spinner replaces the chevron while acts load. "Most
-    recent" replaced "Most recent act" briefly and was reverted on request: the
-    176px button has room for it.
+    and a muted chevron, and no raised tile; open, its border brightens. The
+    calendar icon was dropped (same day, on request); a spinner replaces the
+    chevron while acts load. The loaded card's search bar takes the same glass
+    (`GLASS_LOADED`, 40px tall), so the two match. The phone top bar's 32px
+    picker has 10px corners.
+  - Act picker, minimal (same day, on request: "only have the width of the
+    act, dont show matches found etc, very minimal, remove most recent act"):
+    the button is as wide as the act's name (`shrink-0`, no fixed width), and
+    the list is exactly as wide as the button. The list holds only the played
+    acts, one line each, with no match counts and no "Most recent act" row;
+    the current act is the brighter, medium-weight row (`aria-current`), with
+    no check. Before the acts load (or after the name is edited) the default,
+    the most recent act, reads "Act" (`seasonUi`'s idle label in
+    `core.mjs`; screen readers hear "Act: most recent"). The match counts
+    still exist in the engine (`seasonOptionCountText`) but are not shown;
+    the status line reports the scan.
   - Scrollbar clear of the rows (same day, on request: the thumb collided with
     the highlighted act). The thumb sat 3px from the rounded highlight. Now the
-    panel has no right padding (`pr-0`), the list keeps 6px (`pr-1.5`) before
-    its 10px gutter, so the 4px thumb is 9px from the rows and 3px from the
-    panel's edge, and the track is inset 4px top and bottom, clear of the
-    corners. Open, its
-    border brightens. The list is a glass panel with 16px corners and soft
-    rounded rows; the current act has a small muted check. The loaded card's
-    search bar takes the same glass (`GLASS_LOADED`, 40px tall), so the two
-    match. The phone top bar's 32px picker has 10px corners. Checked at
-    desktop width and at 375px with the list open and closed.
+    panel has no right padding (`pr-0`) and the list keeps 6px (`pr-1.5`)
+    before its 10px bar, so the 4px thumb is 9px from the rows and 3px from
+    the panel's edge; the track is inset 4px top and bottom, clear of the
+    corners. With the list as narrow as its button, the bar takes room only
+    once the list scrolls (`scrollbar-gutter: auto`; it was `stable`): the
+    styled bar is a classic one beside the rows, never over them.
+  - Account info in the search bar (same day, on request: the glass pills "look
+    a bit out of place" and could be confused with the Search button). Plain
+    text with hairline dividers was tried first and rejected. Now it is one
+    recessed chip (`ACCOUNT_CHIP`): darker than the bar, with an inner
+    shadow, sunk in where Search is raised. Its parts are split by hairlines:
+    rank icon with the coloured rank and a muted RR, the muted region, and
+    Tracker.gg, the only part that lights up on hover. The chip slides in as
+    one piece.
+  - Act picker tighter (same day, on request: "more width to save"). The
+    button has 10px side padding, a 6px gap and a 14px chevron, about 90px for
+    "V26A6". The list has 4px padding and 8px row padding and is `w-max` with
+    the button's width as its minimum, so a scrolling list's bar never cuts a
+    name short. With 37 acts no name was truncated.
+  - Checked: desktop width and 375px; the act list scrolling with 37 acts
+    (rows and real act names put in the page for the check); the Tracker.gg
+    link shown by a temporary local fixture change that was reverted.
   - Checked: every page at desktop width (800px pane) and at 375px, the act list, a select, a
     tooltip, the More sheet, a match card opened, page switches. No overflow.
 - Act picker list (16 Dec 2026, on request): as wide as its button
-  (`--radix-popover-trigger-width`, at least 176px for the match counts); the
-  button beside the search input is a fixed 176px (`w-44`; 192px until 17 Dec
-  2026, narrowed on request once the icon was gone), full width on
-  phones, and the phone top bar opens the list from its left edge
-  (`align="start"`). The list scrolls on `.scrollbar-list` (`index.css`): a
-  4px thumb in a stable 10px gutter beside the items, so it no longer covers
-  the highlighted act, and no arrow buttons. Chrome on Windows drew arrows for
+  (`--radix-popover-trigger-width`). The button was a fixed 192px, then 176px,
+  and since 17 Dec 2026 fits the act's name (see above). The phone top bar
+  opens the list from its left edge (`align="start"`). The list scrolls on
+  `.scrollbar-list` (`index.css`): a 4px thumb in a 10px bar beside the
+  items, so it never covers the highlighted act, and no arrow buttons. Chrome on Windows drew arrows for
   the standard `scrollbar-width`/`scrollbar-color` properties and ignores
   `::-webkit-scrollbar` while either is set, so the class resets both where
   the pseudo-elements exist; Firefox keeps `scrollbar-width: thin`.

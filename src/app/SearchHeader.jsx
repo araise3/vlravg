@@ -1,8 +1,8 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,Check,ChevronDown,ExternalLink,Search} from 'lucide-react';
+import {ArrowRight,ChevronDown,ExternalLink,Search} from 'lucide-react';
 import {
   requestSeasonDropdown,rColor,rName,
-  seasonOptionCountText,selectSeasonOption,setSearchText,submitSearch,
+  selectSeasonOption,setSearchText,submitSearch,
 } from '@/engine/core.mjs';
 import {useEngine,useIsMobile,useSearchText,useSignal} from '@/app/hooks.js';
 import {RankIcon} from '@/app/shared.jsx';
@@ -44,7 +44,7 @@ const GLASS_LOADED=cn('rounded-xl',GLASS_SURFACE,GLASS_FOCUS);
 // scrollbar sits at the panel's right edge with a 6px gap to the rows (the
 // panel has no right padding, the list has 6px), since the rounded highlight
 // touched the thumb (17 Dec 2026, on request).
-const ACT_TRIGGER=cn('min-w-0 gap-2 rounded-xl border px-3 font-normal text-foreground disabled:cursor-wait',GLASS_SURFACE,
+const ACT_TRIGGER=cn('min-w-0 gap-1.5 rounded-xl border px-2.5 font-normal text-foreground disabled:cursor-wait',GLASS_SURFACE,
   'hover:border-white/20 hover:bg-transparent hover:from-white/[0.12] hover:to-white/[0.04] hover:text-foreground dark:hover:bg-transparent');
 export function ActPicker({className,align='end'}){
   const s=useEngine();
@@ -52,7 +52,10 @@ export function ActPicker({className,align='end'}){
   useSignal(s.seasonOpenSignal,()=>setOpen(true));
   const loading=s.seasonUi.mode==='loading';
   useEffect(()=>{if(loading)setOpen(false);},[loading]);
-  const options=[{value:'',label:'Most recent act',countKind:null},...s.seasonOptions];
+  // Only the played acts (17 Dec 2026, on request: no "Most recent act" row,
+  // no match counts); the button is as wide as the act's name.
+  const options=s.seasonOptions;
+  const label=s.seasonTriggerLabel;
   const shown=open&&!loading&&s.seasonOptions.length>0;
   return (
     <Popover open={shown} onOpenChange={next=>{
@@ -61,28 +64,24 @@ export function ActPicker({className,align='end'}){
       else requestSeasonDropdown();
     }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" disabled={loading} aria-label={`Act: ${s.seasonTriggerLabel}`}
+        <Button type="button" variant="ghost" disabled={loading} aria-label={`Act: ${label==='Act'?'most recent':label}`}
           className={cn(ACT_TRIGGER,shown&&'border-white/25',className)}>
-          <span className="min-w-0 flex-1 truncate text-left" title={s.seasonTriggerLabel}>{s.seasonTriggerLabel}</span>
-          {loading?<Spinner className="text-muted-foreground"/>:<ChevronDown className={cn('text-muted-foreground transition-transform',shown&&'rotate-180')} aria-hidden="true"/>}
+          <span className="min-w-0 truncate" title={label}>{label}</span>
+          {loading?<Spinner className="size-3.5 text-muted-foreground"/>:<ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform',shown&&'rotate-180')} aria-hidden="true"/>}
         </Button>
       </PopoverTrigger>
-      {/* As wide as the button (fixed beside the search input), never
-          narrower than the counts need. */}
-      <PopoverContent align={align} sideOffset={6} className="w-(--radix-popover-trigger-width) min-w-44 max-w-[calc(100vw-24px)] rounded-2xl p-1.5 pr-0">
-        <Command label="Played acts" value={s.seasonValue||'recent'} className="bg-transparent">
-          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list pr-1.5">
+      {/* As wide as the button, which fits the act's name; wider only if a
+          scrolling list's bar would otherwise cut a name short. */}
+      <PopoverContent align={align} sideOffset={6} className="w-max min-w-(--radix-popover-trigger-width) max-w-[calc(100vw-24px)] rounded-xl p-1 pr-0">
+        <Command label="Played acts" value={s.seasonValue||undefined} className="bg-transparent">
+          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list pr-1">
             <CommandGroup className="p-0">
               {options.map(option=>{
-                const countText=seasonOptionCountText(option);
                 const selected=option.value===s.seasonValue;
                 return (
-                  <CommandItem key={option.value||'recent'} value={option.value||'recent'} onSelect={()=>{setOpen(false);selectSeasonOption(option.value);}}
-                    aria-label={countText?`${option.label}, ${countText}`:option.label}
-                    className="relative flex-col items-start gap-0.5 rounded-xl px-2.5 py-2 pr-7">
-                    <span className={cn('max-w-full truncate',selected?'font-medium':'text-foreground/80')}>{option.label}</span>
-                    {countText&&<span className="text-xs text-muted-foreground tabular-nums">{countText}</span>}
-                    {selected&&<Check className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true"/>}
+                  <CommandItem key={option.value} value={option.value} onSelect={()=>{setOpen(false);selectSeasonOption(option.value);}}
+                    aria-current={selected||undefined} className={cn('rounded-lg px-2 py-1.5',selected?'font-medium text-foreground':'text-foreground/70')}>
+                    <span className="truncate">{option.label}</span>
                   </CommandItem>
                 );
               })}
@@ -94,13 +93,18 @@ export function ActPicker({className,align='end'}){
   );
 }
 
-// The loaded account slides into the right end of the search input as three
-// separate pills (current rank, region, Tracker.gg), one after another. Phones
-// lack the width, so there the same pills slide in on their own row below.
+// The loaded account slides into the right end of the search input: current
+// rank, region and Tracker.gg, one after another. Phones lack the width, so
+// there the same chip slides in on its own row below.
 const SLIDE='animate-in fade-in-0 slide-in-from-right-4 duration-300 ease-out fill-mode-backwards motion-reduce:animate-none';
 // 32px tall with 14px text since 16 Dec 2026 (on request: bigger); 24px/12px before.
-// Glass tiles like every raised control since 17 Dec 2026 (on request).
-const PILL='inline-flex h-8 shrink-0 items-center gap-2 rounded-md border glass-tile px-3 text-sm font-medium whitespace-nowrap';
+// One recessed chip since 17 Dec 2026 (on request): three glass-tile pills
+// looked out of place and passed for the Search button, and plain text was
+// rejected. The chip is sunk into the bar (darker, inner shadow) where Search
+// is raised, and its parts are split by hairlines; Tracker.gg is the part
+// that lights up on hover.
+const ACCOUNT_CHIP='inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-white/[0.07] bg-black/25 shadow-[inset_0_1px_3px_rgb(0_0_0/0.45)] divide-x divide-white/[0.07] text-sm font-medium whitespace-nowrap';
+const PILL='inline-flex items-center gap-1.5 px-2.5';
 
 // The Tracker.gg wordmark is 78px wide at 14px tall; compact, only its 14px
 // square logo shows, giving the typed name 64px more room.
@@ -152,19 +156,19 @@ export function AccountBadges({info,compactTracker=false}){
   const rankName=hasRank?(current.tier.id<=2?'Unranked':current.tier.name||rName(current.tier.id)):'';
   const showRR=hasRank&&current.tier.id>=3&&current.rr!=null;
   return (
-    <>
+    <span data-slot="account-chip" className={cn(SLIDE,ACCOUNT_CHIP)}>
       {hasRank&&(
-        <span data-slot="account-pill" className={cn(SLIDE,PILL,'pl-2 text-foreground')} aria-label={`Current rank: ${rankName}${showRR?`, ${current.rr} RR`:''}`}>
+        <span data-slot="account-pill" className={cn(PILL,'text-foreground')} aria-label={`Current rank: ${rankName}${showRR?`, ${current.rr} RR`:''}`}>
           <RankIcon tier={current.tier.id} size={18}/>
           <span style={{color:rColor(current.tier.id)}}>{rankName}</span>
           {showRR&&<span className="font-normal text-muted-foreground tabular-nums">{current.rr} RR</span>}
         </span>
       )}
-      {info.region&&<span data-slot="account-pill" className={cn(SLIDE,PILL,'text-foreground [animation-delay:90ms]')} aria-label={`Region: ${info.region.toUpperCase()}`}>{info.region.toUpperCase()}</span>}
+      {info.region&&<span data-slot="account-pill" className={cn(PILL,'text-muted-foreground')} aria-label={`Region: ${info.region.toUpperCase()}`}>{info.region.toUpperCase()}</span>}
       {info.showTracker&&info.trackerHref&&(
-        // A Button (outline) rendered as the link, sized down to the shared pill.
-        <Button data-slot="account-pill" variant="outline" size="sm" asChild
-          className={cn(SLIDE,PILL,'text-muted-foreground [animation-delay:180ms] has-[>svg]:px-3 hover:text-foreground max-sm:ml-auto')}>
+        // A ghost Button rendered as the link, flush with the chip's edge.
+        <Button data-slot="account-pill" variant="ghost" size="sm" asChild
+          className={cn(PILL,'h-auto rounded-none text-muted-foreground has-[>svg]:px-2.5 hover:bg-white/[0.07] hover:text-foreground dark:hover:bg-white/[0.07]')}>
           <a href={info.trackerHref} target="_blank" rel="noopener noreferrer" aria-label={`Open ${info.riotId} on Tracker.gg`}>
             {/* Compact: the wordmark cropped to its square logo at the left. */}
             <img src="/assets/tracker-gg.svg" alt="" data-compact={compactTracker||undefined}
@@ -173,7 +177,7 @@ export function AccountBadges({info,compactTracker=false}){
           </a>
         </Button>
       )}
-    </>
+    </span>
   );
 }
 
@@ -236,7 +240,7 @@ export function SearchHeader(){
           autoComplete="off" spellCheck={false} className="max-sm:text-base"/>
         <InputGroupAddon align="inline-end">
           {info
-            ?<span key={info.riotId} className="flex items-center gap-1.5 max-sm:hidden" data-slot="account-badges"><AccountBadges info={info} compactTracker={compactTracker}/></span>
+            ?<span key={info.riotId} className="flex items-center max-sm:hidden" data-slot="account-badges"><AccountBadges info={info} compactTracker={compactTracker}/></span>
             :<KbdGroup className="max-sm:hidden" aria-hidden="true">
               <Kbd className={cn(landing&&GLASS_TILE)}>{IS_MAC?'⌘':'Ctrl'}</Kbd><Kbd className={cn(landing&&GLASS_TILE)}>K</Kbd>
             </KbdGroup>}
@@ -248,7 +252,7 @@ export function SearchHeader(){
       </InputGroup>
       {!landing&&(
         <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
-          <ActPicker className={cn(height,'w-44 max-sm:w-auto max-sm:flex-auto')}/>
+          <ActPicker className={cn(height,'shrink-0')}/>
         </div>
       )}
     </form>

@@ -181,7 +181,9 @@
    set (html sets scrollbar-color), so both are reset where the pseudo-elements
    exist. Firefox draws no arrows and keeps the standard thin bar. */
 .scrollbar-list {
-  scrollbar-gutter: stable;
+  /* Room for the bar only once the list scrolls (17 Dec 2026): the act list
+     is as narrow as its button, so a reserved gutter would crowd it. */
+  scrollbar-gutter: auto;
 }
 @supports selector(::-webkit-scrollbar) {
   .scrollbar-list {

@@ -47,7 +47,9 @@ let hasAnalysis=false;
 // Played acts for the act picker, newest first: {value,label,games,countKind}.
 let seasonOptions=[];
 let seasonValue='';
-let seasonUi={mode:'idle',label:'Most recent act'};
+// Before the acts load the next search reads the most recent act, and the
+// picker just says "Act" (17 Dec 2026, on request: minimal).
+let seasonUi={mode:'idle',label:'Act'};
 // Signals are counters the React layer watches for one-off effects.
 let seasonOpenSignal=0,searchShakeSignal=0,searchFocusSignal=0,pageFocusSignal=0,scrollResultsSignal=0;
 
@@ -1116,7 +1118,7 @@ function seasonOptionCountText(option){
 }
 function seasonTriggerLabel(){
   if(seasonUi.mode!=='select')return seasonUi.label;
-  return seasonValue?(seasonOptions.find(o=>o.value===seasonValue)?.label||'Most recent act'):'Most recent act';
+  return seasonValue?(seasonOptions.find(o=>o.value===seasonValue)?.label||'Act'):'Act';
 }
 
 function selectSeasonOption(value){
@@ -1140,7 +1142,7 @@ let _seasonOptionsKey='';
 let _pendingPrefetchKey='';
 
 function showSeasonLoading(){seasonUi={mode:'loading',label:'Loading acts…'};emit();}
-function showSeasonIdle(label='Most recent act'){seasonUi={mode:'idle',label};emit();}
+function showSeasonIdle(label='Act'){seasonUi={mode:'idle',label};emit();}
 function showSeasonSelect(){seasonUi={mode:'select',label:''};emit();}
 // The act picker was opened: show the loaded acts, or load them first.
 async function requestSeasonDropdown(){
@@ -1280,7 +1282,7 @@ function onManualInput(){
   // Return to the compact act picker if the name is invalid, or if it's changed
   // from the acts we already loaded — so the user can load acts for the new name.
   if(!valid || (_seasonOptionsKey && key!==_seasonOptionsKey) || (_pendingPrefetchKey && key!==_pendingPrefetchKey)){
-    if(seasonUi.mode!=='idle'||seasonUi.label!=='Most recent act'||seasonOptions.length||seasonValue){
+    if(seasonUi.mode!=='idle'||seasonUi.label!=='Act'||seasonOptions.length||seasonValue){
       showSeasonIdle();
       changed=true;
     }
