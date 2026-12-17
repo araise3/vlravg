@@ -553,8 +553,10 @@ function DayRecapItem({item,stat}){
 const DayHeader=memo(function DayHeader({ms,stat,first}){
   const matchCount=stat?.matches??0;
   const {result,performance}=dayRecapItems(stat);
+  // px-2: the figures sit a little inside the cards' rounded edges, so the
+  // last value no longer looks past the card border (17 Dec 2026).
   return (
-    <section className={cn('@container border-b pb-2.5',first?'':'mt-5')} aria-label={`${dayHeaderLabel(ms)} recap`} data-slot="day-recap">
+    <section className={cn('@container border-b px-2 pb-2.5',first?'':'mt-5')} aria-label={`${dayHeaderLabel(ms)} recap`} data-slot="day-recap">
       <div className="flex flex-wrap items-end gap-x-5 gap-y-2.5 tabular-nums">
         <div className="mr-auto flex flex-col gap-0.5">
           <span className={DAY_LABEL}>{matchCount} {matchCount===1?'match':'matches'}</span>

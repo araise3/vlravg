@@ -156,7 +156,9 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   still no boxes. Checked at desktop width, 375px and 320px: no overflow, and
   the performance figures fit one line at 320px. The same day (on request)
   the day's K/D turned red below 1.0 and green above (`kdTone`, judged on the
-  two decimals shown, so "1.00" stays plain). The card
+  two decimals shown, so "1.00" stays plain). The recap is inset 8px on both
+  sides, so its last figure no longer looks past the cards' rounded border.
+  The card
   was redesigned on 22 Nov 2026 (on request, with agent icons) and slimmed
   the same day because it was too tall. Closed, it is one 64px row of
   labelled cells (a small uppercase label over each value) spread over
