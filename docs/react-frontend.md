@@ -488,9 +488,16 @@ All hand-built charts follow one system, checked against the dataviz method:
   - Act picker (same day, on request: "redo the act selector in the same
     style just as minimal"): the button is the search bar's glass
     (`GLASS_SURFACE`, shared with `GLASS`), 14px corners, with the act name
-    and a muted chevron, and no raised tile. The calendar icon was dropped and
-    the newest act reads "Most recent" instead of "Most recent act" (same day,
-    on request); a spinner replaces the chevron while acts load. Open, its
+    and a muted chevron, and no raised tile. The calendar icon was dropped (same
+    day, on request); a spinner replaces the chevron while acts load. "Most
+    recent" replaced "Most recent act" briefly and was reverted on request: the
+    176px button has room for it.
+  - Scrollbar clear of the rows (same day, on request: the thumb collided with
+    the highlighted act). The thumb sat 3px from the rounded highlight. Now the
+    panel has no right padding (`pr-0`), the list keeps 6px (`pr-1.5`) before
+    its 10px gutter, so the 4px thumb is 9px from the rows and 3px from the
+    panel's edge, and the track is inset 4px top and bottom, clear of the
+    corners. Open, its
     border brightens. The list is a glass panel with 16px corners and soft
     rounded rows; the current act has a small muted check. The loaded card's
     search bar takes the same glass (`GLASS_LOADED`, 40px tall), so the two

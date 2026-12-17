@@ -107,14 +107,17 @@ test('the act picker is the search bar glass, minimal: muted icons, soft rounded
   assert.ok(source.indexOf('const GLASS_SURFACE=')<source.indexOf('const ACT_TRIGGER='),'defined before use');
   assert.match(source,/const ACT_TRIGGER=cn\('min-w-0 gap-2 rounded-xl border px-3 font-normal text-foreground [^']*',GLASS_SURFACE,/);
   assert.match(source,/<Button type="button" variant="ghost" disabled=\{loading\} aria-label=\{`Act: \$\{s\.seasonTriggerLabel\}`\}\s*className=\{cn\(ACT_TRIGGER,shown&&'border-white\/25',className\)\}>/);
-  // No icon; a spinner takes the chevron's place while acts load. The newest
-  // act is "Most recent", not "Most recent act" (same day, on request).
+  // No icon; a spinner takes the chevron's place while acts load. "Most
+  // recent" was tried and reverted the same day: it is "Most recent act".
   assert.doesNotMatch(source,/CalendarDays/);
   assert.match(source,/\{loading\?<Spinner className="text-muted-foreground"\/>:<ChevronDown className=\{cn\('text-muted-foreground transition-transform'/);
-  assert.match(source,/label:'Most recent',countKind:null/);
-  assert.doesNotMatch(read('src/engine/core.mjs'),/Most recent act/);
-  assert.match(source,/<PopoverContent [^>]*className="[^"]* rounded-2xl p-1\.5">/);
-  assert.match(source,/className="relative flex-col items-start gap-0\.5 rounded-xl px-2\.5 py-2 pr-7">/);
+  assert.match(source,/label:'Most recent act',countKind:null/);
+  assert.match(read('src/engine/core.mjs'),/let seasonUi=\{mode:'idle',label:'Most recent act'\};/);
+  // The scrollbar keeps clear of the rows: no right padding on the panel, a
+  // 6px gap inside the list, then the 10px gutter at the panel's edge.
+  assert.match(source,/<PopoverContent [^>]*className="[^"]* rounded-2xl p-1\.5 pr-0">/);
+  assert.match(source,/<CommandList className="[^"]*scrollbar-list pr-1\.5">/);
+    assert.match(source,/className="relative flex-col items-start gap-0\.5 rounded-xl px-2\.5 py-2 pr-7">/);
   assert.match(source,/<Check className="absolute top-1\/2 right-2\.5 size-3\.5 -translate-y-1\/2 text-muted-foreground"/);
   // The phone top bar's smaller picker keeps smaller corners.
   assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 max-w-56 shrink-0 rounded-lg /);
@@ -143,7 +146,7 @@ test('the act list is as wide as its button and scrolls on a slim bar without ar
   // 160px since 17 Dec 2026 (on request: no icon, shorter label, narrower); 176px still fits "12 matches found" on one line.
   assert.match(source,/<ActPicker className=\{cn\(height,'w-44 /);
   assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 /);
-  assert.match(source,/<CommandList className="[^"]*scrollbar-list">/);
+  assert.match(source,/<CommandList className="[^"]*scrollbar-list[^"]*">/);
   const css=read('src/index.css');
   const rules=css.slice(css.indexOf('.scrollbar-list {'),css.indexOf('@keyframes shake'));
   // Its own gutter, so the bar never covers an item's highlight.

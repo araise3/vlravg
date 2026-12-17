@@ -39,9 +39,11 @@ const GLASS_LOADED=cn('rounded-xl',GLASS_SURFACE,GLASS_FOCUS);
 
 // Act picker: a Button (beside the search input) opening a Command list of
 // played acts with their match counts. Since 17 Dec 2026 (on request) it is
-// the search bar's glass: the act and a muted chevron (no icon, and "Most
-// recent" rather than "Most recent act", since 17 Dec 2026 on request); the list
-// is a rounded glass panel with soft rows and a small muted check.
+// the search bar's glass: the act and a muted chevron, no icon; the list
+// is a rounded glass panel with soft rows and a small muted check. Its
+// scrollbar sits at the panel's right edge with a 6px gap to the rows (the
+// panel has no right padding, the list has 6px), since the rounded highlight
+// touched the thumb (17 Dec 2026, on request).
 const ACT_TRIGGER=cn('min-w-0 gap-2 rounded-xl border px-3 font-normal text-foreground disabled:cursor-wait',GLASS_SURFACE,
   'hover:border-white/20 hover:bg-transparent hover:from-white/[0.12] hover:to-white/[0.04] hover:text-foreground dark:hover:bg-transparent');
 export function ActPicker({className,align='end'}){
@@ -50,7 +52,7 @@ export function ActPicker({className,align='end'}){
   useSignal(s.seasonOpenSignal,()=>setOpen(true));
   const loading=s.seasonUi.mode==='loading';
   useEffect(()=>{if(loading)setOpen(false);},[loading]);
-  const options=[{value:'',label:'Most recent',countKind:null},...s.seasonOptions];
+  const options=[{value:'',label:'Most recent act',countKind:null},...s.seasonOptions];
   const shown=open&&!loading&&s.seasonOptions.length>0;
   return (
     <Popover open={shown} onOpenChange={next=>{
@@ -67,9 +69,9 @@ export function ActPicker({className,align='end'}){
       </PopoverTrigger>
       {/* As wide as the button (fixed beside the search input), never
           narrower than the counts need. */}
-      <PopoverContent align={align} sideOffset={6} className="w-(--radix-popover-trigger-width) min-w-44 max-w-[calc(100vw-24px)] rounded-2xl p-1.5">
+      <PopoverContent align={align} sideOffset={6} className="w-(--radix-popover-trigger-width) min-w-44 max-w-[calc(100vw-24px)] rounded-2xl p-1.5 pr-0">
         <Command label="Played acts" value={s.seasonValue||'recent'} className="bg-transparent">
-          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list">
+          <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list pr-1.5">
             <CommandGroup className="p-0">
               {options.map(option=>{
                 const countText=seasonOptionCountText(option);
