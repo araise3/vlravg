@@ -38,7 +38,7 @@ Search a Riot ID, a pro player or a PUUID and vlravg loads the whole act: how st
 | Page | What it shows |
 | --- | --- |
 | **Overview** | Average lobby rank and its spread, lobby rank by party size, top teammates, act stats (K/D, ACS, Performance Score, ADR, KAST, playtime) |
-| **Match&nbsp;History** | RR by session, a day-by-day match log, expandable match cards with your place by Performance Score, Rank Shield and a `.vrf` replay upload |
+| **Match&nbsp;History** | RR by session, a match log with a recap for each day, expandable match cards with your place by Performance Score, Rank Shield and a `.vrf` replay upload |
 | **RR&nbsp;Breakdown** | Net RR, RR per win and loss, penalties and refunds, the RR trend over all time or the last 50, 30 or 20 games |
 | **Duos** | Teammates and opponents you keep meeting, with shared win rate and RR |
 | **Lobby&nbsp;Rank** | Your stats by lobby rank, your team against the enemy team |
