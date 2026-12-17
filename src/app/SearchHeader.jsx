@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,CalendarDays,Check,ChevronDown,ExternalLink,Search} from 'lucide-react';
+import {ArrowRight,Check,ChevronDown,ExternalLink,Search} from 'lucide-react';
 import {
   requestSeasonDropdown,rColor,rName,
   seasonOptionCountText,selectSeasonOption,setSearchText,submitSearch,
@@ -29,15 +29,28 @@ import {Spinner} from '@/components/ui/spinner';
 // top highlight and a soft drop shadow, its button and shortcut keys lighter
 // glass tiles inside it. The act picker shows only once a profile loads.
 
-// Act picker: an outline Button (beside the search input) opening a Command
-// list of played acts with their match counts.
+// The bar's glass without its corners, shared by the act picker since 17 Dec
+// 2026 (on request: the act selector "in the same style just as minimal").
+const GLASS_SURFACE='border-white/[0.12] bg-transparent dark:bg-transparent bg-linear-to-b from-white/[0.09] to-white/[0.03] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_16px_48px_rgb(0_0_0/0.5)]';
+const GLASS_FOCUS='has-[[data-slot=input-group-control]:focus-visible]:border-white/25 has-[[data-slot=input-group-control]:focus-visible]:ring-white/10';
+const GLASS=cn('rounded-2xl',GLASS_SURFACE,GLASS_FOCUS);
+// The loaded card's bar: the same glass at 40px, so it matches the act picker.
+const GLASS_LOADED=cn('rounded-xl',GLASS_SURFACE,GLASS_FOCUS);
+
+// Act picker: a Button (beside the search input) opening a Command list of
+// played acts with their match counts. Since 17 Dec 2026 (on request) it is
+// the search bar's glass: the act and a muted chevron (no icon, and "Most
+// recent" rather than "Most recent act", since 17 Dec 2026 on request); the list
+// is a rounded glass panel with soft rows and a small muted check.
+const ACT_TRIGGER=cn('min-w-0 gap-2 rounded-xl border px-3 font-normal text-foreground disabled:cursor-wait',GLASS_SURFACE,
+  'hover:border-white/20 hover:bg-transparent hover:from-white/[0.12] hover:to-white/[0.04] hover:text-foreground dark:hover:bg-transparent');
 export function ActPicker({className,align='end'}){
   const s=useEngine();
   const [open,setOpen]=useState(false);
   useSignal(s.seasonOpenSignal,()=>setOpen(true));
   const loading=s.seasonUi.mode==='loading';
   useEffect(()=>{if(loading)setOpen(false);},[loading]);
-  const options=[{value:'',label:'Most recent act',countKind:null},...s.seasonOptions];
+  const options=[{value:'',label:'Most recent',countKind:null},...s.seasonOptions];
   const shown=open&&!loading&&s.seasonOptions.length>0;
   return (
     <Popover open={shown} onOpenChange={next=>{
@@ -46,16 +59,15 @@ export function ActPicker({className,align='end'}){
       else requestSeasonDropdown();
     }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" disabled={loading} aria-label={`Act: ${s.seasonTriggerLabel}`}
-          className={cn('min-w-0 justify-between disabled:cursor-wait',shown&&'bg-accent dark:bg-input/50',className)}>
-          {loading?<Spinner/>:<CalendarDays aria-hidden="true"/>}
-          <span className="truncate" title={s.seasonTriggerLabel}>{s.seasonTriggerLabel}</span>
-          <ChevronDown className={cn('opacity-60 transition-transform',shown&&'rotate-180')} aria-hidden="true"/>
+        <Button type="button" variant="ghost" disabled={loading} aria-label={`Act: ${s.seasonTriggerLabel}`}
+          className={cn(ACT_TRIGGER,shown&&'border-white/25',className)}>
+          <span className="min-w-0 flex-1 truncate text-left" title={s.seasonTriggerLabel}>{s.seasonTriggerLabel}</span>
+          {loading?<Spinner className="text-muted-foreground"/>:<ChevronDown className={cn('text-muted-foreground transition-transform',shown&&'rotate-180')} aria-hidden="true"/>}
         </Button>
       </PopoverTrigger>
       {/* As wide as the button (fixed beside the search input), never
           narrower than the counts need. */}
-      <PopoverContent align={align} sideOffset={6} className="w-(--radix-popover-trigger-width) min-w-48 max-w-[calc(100vw-24px)] p-1">
+      <PopoverContent align={align} sideOffset={6} className="w-(--radix-popover-trigger-width) min-w-44 max-w-[calc(100vw-24px)] rounded-2xl p-1.5">
         <Command label="Played acts" value={s.seasonValue||'recent'} className="bg-transparent">
           <CommandList className="max-h-[min(320px,calc(100dvh-24px))] scrollbar-list">
             <CommandGroup className="p-0">
@@ -65,10 +77,10 @@ export function ActPicker({className,align='end'}){
                 return (
                   <CommandItem key={option.value||'recent'} value={option.value||'recent'} onSelect={()=>{setOpen(false);selectSeasonOption(option.value);}}
                     aria-label={countText?`${option.label}, ${countText}`:option.label}
-                    className="relative flex-col items-start gap-0.5 py-2 pr-8">
-                    <span className={cn('max-w-full truncate',selected&&'font-medium')}>{option.label}</span>
+                    className="relative flex-col items-start gap-0.5 rounded-xl px-2.5 py-2 pr-7">
+                    <span className={cn('max-w-full truncate',selected?'font-medium':'text-foreground/80')}>{option.label}</span>
                     {countText&&<span className="text-xs text-muted-foreground tabular-nums">{countText}</span>}
-                    {selected&&<Check className="absolute top-1/2 right-2 -translate-y-1/2" aria-hidden="true"/>}
+                    {selected&&<Check className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true"/>}
                   </CommandItem>
                 );
               })}
@@ -178,7 +190,6 @@ export function StatusBar({bar=true}){
   );
 }
 
-const GLASS='rounded-2xl border-white/[0.12] bg-transparent dark:bg-transparent bg-linear-to-b from-white/[0.09] to-white/[0.03] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_16px_48px_rgb(0_0_0/0.5)] has-[[data-slot=input-group-control]:focus-visible]:border-white/25 has-[[data-slot=input-group-control]:focus-visible]:ring-white/10';
 const GLASS_TILE='border border-white/[0.14] bg-linear-to-b from-white/[0.16] to-white/[0.07] shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_8px_rgb(0_0_0/0.3)]';
 // A soft blue and violet glow behind the landing bar (17 Dec 2026, on
 // request), so the blur has colour to work on and the glass reads as glass.
@@ -215,7 +226,7 @@ export function SearchHeader(){
   const search=(
     <form role="search" className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap"
       onSubmit={event=>{event.preventDefault();submitSearch();}}>
-      <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',landing&&GLASS,shaking&&'animate-[shake-bar_.4s_ease]')}
+      <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',landing?GLASS:GLASS_LOADED,shaking&&'animate-[shake-bar_.4s_ease]')}
         onAnimationEnd={()=>setShaking(false)}>
         <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
         <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)}
@@ -235,7 +246,7 @@ export function SearchHeader(){
       </InputGroup>
       {!landing&&(
         <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
-          <ActPicker className={cn(height,'w-48 max-sm:w-auto max-sm:flex-auto')}/>
+          <ActPicker className={cn(height,'w-44 max-sm:w-auto max-sm:flex-auto')}/>
         </div>
       )}
     </form>

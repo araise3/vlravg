@@ -485,11 +485,23 @@ All hand-built charts follow one system, checked against the dataviz method:
     glass"): a blurred blue (left) and violet (right) radial glow behind the
     landing bar only (`LANDING_GLOW`), so its backdrop blur shows colour. The
     loaded search card has none.
+  - Act picker (same day, on request: "redo the act selector in the same
+    style just as minimal"): the button is the search bar's glass
+    (`GLASS_SURFACE`, shared with `GLASS`), 14px corners, with the act name
+    and a muted chevron, and no raised tile. The calendar icon was dropped and
+    the newest act reads "Most recent" instead of "Most recent act" (same day,
+    on request); a spinner replaces the chevron while acts load. Open, its
+    border brightens. The list is a glass panel with 16px corners and soft
+    rounded rows; the current act has a small muted check. The loaded card's
+    search bar takes the same glass (`GLASS_LOADED`, 40px tall), so the two
+    match. The phone top bar's 32px picker has 10px corners. Checked at
+    desktop width and at 375px with the list open and closed.
   - Checked: every page at desktop width (800px pane) and at 375px, the act list, a select, a
     tooltip, the More sheet, a match card opened, page switches. No overflow.
 - Act picker list (16 Dec 2026, on request): as wide as its button
-  (`--radix-popover-trigger-width`, at least 192px for the match counts); the
-  button beside the search input is a fixed 192px (`w-48`), full width on
+  (`--radix-popover-trigger-width`, at least 176px for the match counts); the
+  button beside the search input is a fixed 176px (`w-44`; 192px until 17 Dec
+  2026, narrowed on request once the icon was gone), full width on
   phones, and the phone top bar opens the list from its left edge
   (`align="start"`). The list scrolls on `.scrollbar-list` (`index.css`): a
   4px thumb in a stable 10px gutter beside the items, so it no longer covers

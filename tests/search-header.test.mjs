@@ -87,13 +87,37 @@ test('the landing bar is frosted glass and the act picker waits for a profile',a
   const {readFileSync}=await import('node:fs');
   const source=readFileSync(new URL('../src/app/SearchHeader.jsx',import.meta.url),'utf8');
   // 17 Dec 2026, on request: glass after the Windows clipboard panel.
-  assert.match(source,/const GLASS='rounded-2xl [^']*bg-linear-to-b from-white\/\[0\.09\] to-white\/\[0\.03\] backdrop-blur-xl [^']*inset_0_1px_0_[^']*'/);
-  assert.match(source,/<InputGroup className=\{cn\(height,'min-w-0 flex-1 max-sm:basis-full',landing&&GLASS,/);
+  assert.match(source,/const GLASS_SURFACE='[^']*bg-linear-to-b from-white\/\[0\.09\] to-white\/\[0\.03\] backdrop-blur-xl [^']*inset_0_1px_0_[^']*'/);
+  assert.match(source,/const GLASS=cn\('rounded-2xl',GLASS_SURFACE,GLASS_FOCUS\);/);
+  // The loaded bar is the same glass at 40px with smaller corners (17 Dec 2026).
+  assert.match(source,/const GLASS_LOADED=cn\('rounded-xl',GLASS_SURFACE,GLASS_FOCUS\);/);
+  assert.match(source,/<InputGroup className=\{cn\(height,'min-w-0 flex-1 max-sm:basis-full',landing\?GLASS:GLASS_LOADED,/);
   // Button and shortcut keys are lighter glass tiles inside the bar.
   assert.match(source,/<Kbd className=\{cn\(landing&&GLASS_TILE\)\}>/);
   assert.match(source,/variant=\{landing\?'ghost':'default'\}[\s\S]*?className=\{cn\(landing&&\[GLASS_TILE,/);
-  // The loaded card keeps its plain bar, and only it carries the act picker.
+  // Only the loaded card carries the act picker.
   assert.match(source,/\{!landing&&\(\s*<div role="group"[^>]*data-slot="search-options">\s*<ActPicker /);
+});
+
+test('the act picker is the search bar glass, minimal: muted icons, soft rounded rows, a small muted check',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const source=read('src/app/SearchHeader.jsx');
+  // 17 Dec 2026, on request: "redo the act selector in the same style just as minimal".
+  assert.ok(source.indexOf('const GLASS_SURFACE=')<source.indexOf('const ACT_TRIGGER='),'defined before use');
+  assert.match(source,/const ACT_TRIGGER=cn\('min-w-0 gap-2 rounded-xl border px-3 font-normal text-foreground [^']*',GLASS_SURFACE,/);
+  assert.match(source,/<Button type="button" variant="ghost" disabled=\{loading\} aria-label=\{`Act: \$\{s\.seasonTriggerLabel\}`\}\s*className=\{cn\(ACT_TRIGGER,shown&&'border-white\/25',className\)\}>/);
+  // No icon; a spinner takes the chevron's place while acts load. The newest
+  // act is "Most recent", not "Most recent act" (same day, on request).
+  assert.doesNotMatch(source,/CalendarDays/);
+  assert.match(source,/\{loading\?<Spinner className="text-muted-foreground"\/>:<ChevronDown className=\{cn\('text-muted-foreground transition-transform'/);
+  assert.match(source,/label:'Most recent',countKind:null/);
+  assert.doesNotMatch(read('src/engine/core.mjs'),/Most recent act/);
+  assert.match(source,/<PopoverContent [^>]*className="[^"]* rounded-2xl p-1\.5">/);
+  assert.match(source,/className="relative flex-col items-start gap-0\.5 rounded-xl px-2\.5 py-2 pr-7">/);
+  assert.match(source,/<Check className="absolute top-1\/2 right-2\.5 size-3\.5 -translate-y-1\/2 text-muted-foreground"/);
+  // The phone top bar's smaller picker keeps smaller corners.
+  assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 max-w-56 shrink-0 rounded-lg /);
 });
 
 test('the landing bar sits on a blue and violet glow, and the input inside a group draws no glass of its own',async()=>{
@@ -115,8 +139,9 @@ test('the act list is as wide as its button and scrolls on a slim bar without ar
   const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   const source=read('src/app/SearchHeader.jsx');
   // 16 Dec 2026, on request: the list matched neither the button's width nor its edge.
-  assert.match(source,/<PopoverContent align=\{align\} sideOffset=\{6\} className="w-\(--radix-popover-trigger-width\) min-w-48 /);
-  assert.match(source,/<ActPicker className=\{cn\(height,'w-48 /);
+  assert.match(source,/<PopoverContent align=\{align\} sideOffset=\{6\} className="w-\(--radix-popover-trigger-width\) min-w-44 /);
+  // 160px since 17 Dec 2026 (on request: no icon, shorter label, narrower); 176px still fits "12 matches found" on one line.
+  assert.match(source,/<ActPicker className=\{cn\(height,'w-44 /);
   assert.match(read('src/app/MobileShell.jsx'),/<ActPicker align="start" className="h-8 /);
   assert.match(source,/<CommandList className="[^"]*scrollbar-list">/);
   const css=read('src/index.css');

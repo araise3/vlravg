@@ -177,7 +177,7 @@ export function MobileTopBar(){
           </Button>
         </div>
         {s.hasAnalysis&&<div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <ActPicker align="start" className="h-8 max-w-56 shrink-0 px-3 text-xs"/>
+          <ActPicker align="start" className="h-8 max-w-56 shrink-0 rounded-lg px-3 text-xs"/>
           {info?.showTracker&&info.trackerHref&&(
             <Button variant="outline" size="sm" asChild className="shrink-0 gap-1.5 px-3 text-muted-foreground has-[>svg]:px-3 active:glass-tile-hover">
               <a href={info.trackerHref} target="_blank" rel="noopener noreferrer" aria-label={`Open ${info.riotId} on Tracker.gg`}>
