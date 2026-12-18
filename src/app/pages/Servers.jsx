@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {PARTY_LABELS,rrSigned,setServerPartySize,winRateLabel,winRateTone} from '@/engine/core.mjs';
 import {useEngine} from '@/app/hooks.js';
-import {EmptyState,LobbyValue,PageHeading,PartySizeFilter,PlacementToggle,SortableTable,STAT_TABLE_WIDTHS,TableSection,toneClass} from '@/app/shared.jsx';
+import {EmptyState,Hint,LobbyValue,PageHeading,PartySizeFilter,PlacementToggle,SortableTable,STAT_TABLE_WIDTHS,TableSection,toneClass} from '@/app/shared.jsx';
 import {Card} from '@/components/ui/card';
 
 // The EU ping map (assets/ping-map) is a standalone D3 script that binds to the
@@ -48,8 +48,10 @@ function PingMap({active}){
 }
 
 export function ServersTable({rows}){
-  const tableRows=rows.map(row=>({key:row.name,cells:[
-    <span className="block max-w-48 truncate" title={row.name}>{row.name}</span>,
+  const tableRows=rows.map(row=>({key:row.unidentified?'\u0000unidentified':row.name,cells:[
+    row.unidentified
+      ?<span className="text-muted-foreground"><Hint content="HenrikDev returned no server for these matches, so they are not assigned to one">{row.name}</Hint></span>
+      :<span className="block max-w-48 truncate" title={row.name}>{row.name}</span>,
     row.games,
     <LobbyValue sum={row.lobbySum} count={row.lobbyCount}/>,
     row.kd==null?'—':row.kd.toFixed(2),
@@ -76,7 +78,7 @@ export function ServersPage({active}){
   const s=useEngine();
   const ready=s.analysisState==='ready';
   const hasServers=ready&&s.serverData.length>0;
-  const showFilters=ready&&s.statMatches.some(m=>m.serverName);
+  const showFilters=ready&&s.statMatches.length>0;
   const empty=s.analysisState==='loading'?'Loading this player’s matches…':ready
     ?(s.serverPartySize&&s.serverFilteredMatchCount===0
       ?`No ${PARTY_LABELS[s.serverPartySize]||s.serverPartySize+'-Stack'} matches found for these filters.`

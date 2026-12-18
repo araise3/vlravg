@@ -3774,8 +3774,14 @@ function syncPartySizeOptions(name,available,selected){
 }
 
 let serverSummary=null;
+// Matches HenrikDev returned without a server (metadata.cluster null; one
+// such match was reportedly played on Istanbul, unverified) form one
+// "Unidentified" row (18 Dec 2026, on request), so their results stay
+// visible. It is never guessed into a named server, and it is left out of
+// the share, most played, best win rate and servers played figures.
+const UNIDENTIFIED_SERVER='Unidentified';
 function renderServers(matches){
-  const available=new Set(matches.filter(m=>m.serverName).map(m=>m.partySize||1));
+  const available=new Set(matches.map(m=>m.partySize||1));
   serverPartySize=syncPartySizeOptions('servers-party-size',available,serverPartySize);
   const selectedMatches=serverPartySize
     ?matches.filter(m=>(m.partySize||1)===serverPartySize)
@@ -3783,9 +3789,8 @@ function renderServers(matches){
   serverFilteredMatchCount=selectedMatches.length;
   const groups=new Map();
   selectedMatches.forEach(m=>{
-    if(!m.serverName)return;
-    const key=m.serverName.toLocaleLowerCase();
-    if(!groups.has(key))groups.set(key,{name:m.serverName,games:0,wins:0,losses:0,draws:0,kills:0,deaths:0,combatGames:0,score:0,rounds:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,rrTotal:0,rrCount:0});
+    const key=m.serverName?m.serverName.toLocaleLowerCase():'\u0000unidentified';
+    if(!groups.has(key))groups.set(key,{name:m.serverName||UNIDENTIFIED_SERVER,unidentified:!m.serverName,games:0,wins:0,losses:0,draws:0,kills:0,deaths:0,combatGames:0,score:0,rounds:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,rrTotal:0,rrCount:0});
     const row=groups.get(key);
     row.games++;
     if(m.won===true)row.wins++;
@@ -3809,24 +3814,26 @@ function renderServers(matches){
       row.lobbyCount++;
     }
   });
-  const knownMatches=[...groups.values()].reduce((sum,row)=>sum+row.games,0);
-  serverData=[...groups.values()].map(row=>{
+  const knownMatches=[...groups.values()].filter(row=>!row.unidentified).reduce((sum,row)=>sum+row.games,0);
+  const rows=[...groups.values()].map(row=>{
     const decided=row.wins+row.losses;
     return{...row,
-      share:knownMatches?row.games/knownMatches*100:null,
+      share:knownMatches&&!row.unidentified?row.games/knownMatches*100:null,
       winRate:decided?row.wins/decided*100:null,
       kd:row.combatGames?(row.deaths>0?row.kills/row.deaths:row.kills):null,
       acs:row.rounds?row.score/row.rounds:null,
       performanceScore:row.performanceCount?row.performanceSum/row.performanceCount:null,
       avgLobby:row.lobbyCount?row.lobbySum/row.lobbyCount:null,
     };
-  }).sort((a,b)=>b.games-a.games||a.name.localeCompare(b.name));
-  const mostPlayed=serverData[0]||null;
-  const best=[...serverData].filter(row=>row.games>=3&&row.winRate!=null).sort((a,b)=>b.winRate-a.winRate||b.games-a.games)[0]||null;
+  }).sort((a,b)=>a.unidentified-b.unidentified||b.games-a.games||a.name.localeCompare(b.name));
+  serverData=rows;
+  const named=rows.filter(row=>!row.unidentified);
+  const mostPlayed=named[0]||null;
+  const best=named.filter(row=>row.games>=3&&row.winRate!=null).sort((a,b)=>b.winRate-a.winRate||b.games-a.games)[0]||null;
   serverSummary=[
     {label:'Most played',value:mostPlayed?.name||'—',note:mostPlayed?`${mostPlayed.games} matches, ${Math.round(mostPlayed.share)}% share`:''},
     {label:'Best win rate',value:best?.name||'—',note:best?`${winRateLabel(best.winRate)} across ${best.games} matches`:'Requires 3 matches on a server'},
-    {label:'Servers played',value:serverData.length?String(serverData.length):'—',note:'Distinct servers this selection'},
+    {label:'Servers played',value:named.length?String(named.length):'—',note:'Distinct servers this selection'},
     {label:'Server coverage',value:selectedMatches.length?`${knownMatches}/${selectedMatches.length}`:'—',note:selectedMatches.length?`${Math.round(knownMatches/selectedMatches.length*100)}% of matches identified`:''},
   ];
 }
