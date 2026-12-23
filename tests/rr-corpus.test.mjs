@@ -131,7 +131,8 @@ test('a full RR window uses a bounded number of D1 statements and commits atomic
   const counted={...db,prepare(query){prepares++;return db.prepare(query);}};
   const history=Array.from({length:20},(_,i)=>({...entry(`game-${i}`),date:new Date(Date.parse(entry().date)+i*60000).toISOString()}));
   await collectRR(counted,payload(history),{puuid,region:'eu',platform:'pc'});
-  assert.ok(prepares<=8,`${prepares} statements leave headroom for the proxy quota gate`);
+  // Three of them keep rr_games in step (lib/rr-games.mjs), whatever the window's size.
+  assert.ok(prepares<=10,`${prepares} statements leave headroom for the proxy quota gate`);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM rr_history').get().n,20);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM rr_predecessors').get().n,19);
   await collectRR(db,payload(history.slice(1)),{puuid,region:'eu',platform:'pc'});

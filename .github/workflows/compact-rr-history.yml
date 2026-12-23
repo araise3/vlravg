@@ -1,0 +1,39 @@
+name: Compact RR history
+
+# Manual only: copies rr_history into the compact rr_games table, or compares
+# the two (docs/rr-compact-storage.md). Never changes the old rows.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'copy, then compare'
+        type: choice
+        options: [copy, compare]
+        default: copy
+      runtime_minutes:
+        description: 'Run budget in minutes (1-330)'
+        default: '300'
+
+concurrency:
+  group: compact-rr-history
+  cancel-in-progress: false
+permissions:
+  contents: read
+
+jobs:
+  compact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Copy or compare
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          MODE: ${{ inputs.mode }}
+          RUNTIME_MINUTES: ${{ inputs.runtime_minutes }}
+        run: node .github/scripts/compact-rr-history.mjs
