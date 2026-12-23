@@ -276,6 +276,18 @@ CREATE TABLE IF NOT EXISTS rr_gaps (
   PRIMARY KEY (puuid,after_match_id)
 );
 CREATE INDEX IF NOT EXISTS rr_gaps_queue ON rr_gaps(status,next_attempt_at);
+-- One-time RR backfill per searched player (migrations/0021_rr_backfill.sql,
+-- docs/rr-backfill.md).
+CREATE TABLE IF NOT EXISTS rr_backfill (
+  puuid TEXT NOT NULL,
+  region TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  next_page INTEGER NOT NULL DEFAULT 1,
+  complete INTEGER NOT NULL DEFAULT 0,
+  saved INTEGER NOT NULL DEFAULT 0, -- payouts this backfill added
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (puuid,region,platform)
+);
 CREATE TABLE IF NOT EXISTS rr_collector_state (
   name TEXT PRIMARY KEY,
   value TEXT,

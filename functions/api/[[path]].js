@@ -86,12 +86,13 @@ import { observeName, readNameHistory } from "../../lib/name-history.mjs";
 import { backfillState, saveBackfillPage, saveStoredBackfillPage, saveStoredMatchDetail, skipStoredMatchDetail } from "../../lib/name-backfill.mjs";
 import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan } from "../../lib/match-coverage.mjs";
 import { collectRR, mergeRRUpdate, saveFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
+import { rrBackfillState, saveRRBackfillPage, BACKFILL_PAGE_SIZE } from "../../lib/rr-backfill.mjs";
 import { discoverMatchPlayers } from "../../lib/rr-activity.mjs";
 import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
 import { SITE_NAME_LOOKUP_RUN } from "../../lib/workflow-quota-audit.mjs";
 import { maintenance } from "../../lib/site-flags.mjs";
 import { matchKey, hasInlinePayload, readArchivedPayload, mapLimit } from "../../lib/match-store.mjs";
-import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acquireProfilePermit, observePublicQuota, releaseWorkflowLease, releasePublicLease, RESET_GUARD_MS } from "../../lib/upstream-pacing.mjs";
+import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acquireProfilePermit, acquireBackfillPermit, observePublicQuota, releaseWorkflowLease, releasePublicLease, RESET_GUARD_MS } from "../../lib/upstream-pacing.mjs";
 import { maxUnits } from "../../lib/upstream-cost.mjs";
 import { publicQuotaEvent, recordPublicQuotaEvent } from "../../lib/public-quota-audit.mjs";
 import { withD1RetryContext } from "../../lib/d1-retry.mjs";
@@ -802,6 +803,14 @@ const ROUTES = [
     rrHeal: true,
   },
   {
+    // One stored RR page of a searched player per call, until everything
+    // HenrikDev holds is saved (docs/rr-backfill.md). Region, platform and
+    // page come from D1, never from the caller.
+    match: new RegExp(`^/rr-backfill/(${UUID})$`,'i'),
+    upstream: m=>`/valorant/v2/by-puuid/stored-mmr-history/${m.state.region}/${m.state.platform}/${m[1]}`,
+    rrBackfill: true,
+  },
+  {
     match: new RegExp(`^/rr-feature/(eu|na|ap|kr|latam|br)/(${UUID})/(${UUID})$`,'i'),
     upstream: m=>`/valorant/v4/match/${m[1]}/${m[3]}`,
     rrFeature: true,
@@ -918,7 +927,7 @@ async function trackAccountResponse(env,bodyText,route,match){
 // Only fresh upstream windows establish predecessor/collection evidence;
 // the accumulated response may contain gaps and must never be recollected.
 async function mergeRRHistory(env, bodyText, route) {
-  if(!env.APP_DB)return bodyText; // Local development without dashboard bindings.
+  if(!env.APP_DB)return {body:bodyText,backfill:false}; // Local development without dashboard bindings.
   const parsed=JSON.parse(bodyText);
   const puuid=parsed?.data?.account?.puuid?.toLowerCase();
   if(route.puuid&&puuid!==route.puuid)throw new Error('Wrong RR account');
@@ -943,7 +952,22 @@ async function mergeRRHistory(env, bodyText, route) {
     (a, b) => new Date(b.date || 0) - new Date(a.date || 0)
   );
 
-  return JSON.stringify(parsed);
+  // Older payouts HenrikDev stores may still be missing: the client then asks
+  // /api/rr-backfill for them. A failed check only skips that offer.
+  let backfill=false;
+  try{
+    const state=await rrBackfillState(env.APP_DB,puuid);
+    backfill=state.available&&!state.complete;
+  }catch{/* Before migration 0021, or D1 unavailable. */}
+  if(backfill)parsed.data.vlravg_backfill=true;
+
+  return {body:JSON.stringify(parsed),backfill};
+}
+
+function rrBackfillResponse(puuid,{available,complete,saved,added=0}){
+  const res=json({data:{puuid,available,complete,saved,added}},200);
+  res.headers.set('Cache-Control','no-store');
+  return res;
 }
 
 // Parses HenrikDev's real rate-limit headers into {remaining, resetAt}.
@@ -1108,6 +1132,14 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     match.page=page;
     url.search=`?page=${page}&size=${HEAL_PAGE_SIZE}`;
   }
+  if(route.rrBackfill){
+    match[1]=match[1].toLowerCase();
+    if(!env.APP_DB)return storageFailure('RR backfill storage unavailable');
+    try{match.state=await rrBackfillState(env.APP_DB,match[1]);}
+    catch{return storageFailure('RR backfill storage unavailable');}
+    if(!match.state.available||match.state.complete)return rrBackfillResponse(match[1],match.state);
+    url.search=`?page=${match.state.next_page}&size=${BACKFILL_PAGE_SIZE}`;
+  }
   if(route.rrCollect||route.rrFeature){
     match.discover=route.rrFeature&&url.searchParams.get('discover')==='1';
     // A region probe (docs/rr-collector-region-transfer.md): saved only if
@@ -1231,7 +1263,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   // once for the new schema; callers cannot supply a cache-bypass token.
   if (route.matchDetail || route.foldCalibration) cacheUrl.searchParams.set('_payload', 'performance-v1');
   const cacheKey = new Request(cacheUrl.toString());
-  const cached = workflow || route.rrCollect || route.rrFeature || route.rrHeal || route.nameBackfill || (route.nameHistory && !storedNameHistory.history.length)
+  const cached = workflow || route.rrCollect || route.rrFeature || route.rrHeal || route.rrBackfill || route.nameBackfill || (route.nameHistory && !storedNameHistory.history.length)
     ? null : await cache.match(cacheKey);
   if (cached) {
     if(route.trackAccount&&!match.noTrack){
@@ -1281,7 +1313,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   let permit;
   try{
     if(namePool||workflow)permit=await acquireWorkflowPermit(env.APP_DB,{units:cost});
-    else permit=await (profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
+    else permit=await (route.rrBackfill?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
   }catch(error){logGateFailure('admission',requestPath,error);return json({error:'Upstream quota storage unavailable'},503);}
   if(workflow&&!permit.retryAfterMs)admission.pool='workflow';
   const upstreamKey=namePool?env.HENRIK_WORKFLOW_KEY:henrikKey;
@@ -1376,6 +1408,19 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
       return storageFailure('RR gap could not be saved');
     }
   }
+  if(route.rrBackfill&&(upstream.status===200||upstream.status===404)){
+    // 404: HenrikDev stores nothing for this account, so there is nothing to add.
+    let list=[];
+    if(upstream.status===200){
+      try{list=JSON.parse(bodyText)?.data;}catch{list=null;}
+    }
+    try{return rrBackfillResponse(match[1],await saveRRBackfillPage(env.APP_DB,match[1],match.state,list));}
+    catch(e){
+      if(e?.message==='Invalid stored RR history')return json({error:e.message},502);
+      console.error('RR backfill page could not be saved');
+      return storageFailure('RR backfill page could not be saved');
+    }
+  }
   if(route.rrFeature&&upstream.status===404){
     try{
       await env.APP_DB.prepare("INSERT INTO rr_feature_retry(puuid,match_id,next_attempt_at) VALUES(?1,?2,datetime('now','+1 day')) ON CONFLICT(puuid,match_id) DO UPDATE SET attempts=rr_feature_retry.attempts+1,next_attempt_at=datetime('now',CASE WHEN rr_feature_retry.attempts=1 THEN '+3 days' ELSE '+7 days' END)")
@@ -1461,12 +1506,16 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
 
   // Set when a D1 side effect failed but the upstream body is still served:
   // that body must not be edge-cached in place of the merged/tracked one.
+  // Also set while an RR backfill is unfinished.
   let unsaved = false;
   if (upstream.status === 200 && route.persistRRHistory) {
     try{
-      bodyText = await mergeRRHistory(env, bodyText, {
+      const merged = await mergeRRHistory(env, bodyText, {
         region: match[1], platform: match[2],puuid:route.byPuuid?match[3].toLowerCase():null,
       });
+      bodyText = merged.body;
+      // A cached copy would hide the payouts a running backfill adds.
+      if (merged.backfill) unsaved = true;
     }catch(e){
       if(e?.message==='Wrong RR account')return json({error:'RR corpus could not be saved'},503);
       // The quota is already spent: serve the fresh upstream window unmerged

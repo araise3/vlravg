@@ -243,6 +243,18 @@ test('the daily scan queues unwitnessed rank discontinuities once and matches on
   assert.deepEqual([summary.total,summary.byStatus.open,summary.bySource.scan],[1,1,1]);
 });
 
+test('the scan leaves breaks beside stored payouts alone: that history was already read',async t=>{
+  const {db,sql,query}=database(t);
+  const stored=i=>({...game(i),vlravg_source:'stored-mmr-history'});
+  const insert=h=>sql.prepare('INSERT INTO rr_history(puuid,match_id,data,date) VALUES(?,?,?,?)').run(puuid,h.match_id,JSON.stringify(h),h.date);
+  await collectRR(db,payload(newestFirst(20,29)),scope);
+  [stored(0),stored(5),stored(10)].forEach(insert);// games missing between each, and before live game 20
+  assert.equal((await scanGaps({},query,{puuids:[puuid],pauseMs:0,sleep:async()=>{}})).found,0);
+  insert(game(35));// a break between two live payouts is still queued
+  assert.equal((await scanGaps({},query,{puuids:[puuid],pauseMs:0,sleep:async()=>{}})).found,1);
+  assert.equal(sql.prepare('SELECT after_match_id AS a FROM rr_gaps').get().a,id(29));
+});
+
 test('open gaps wait for their next attempt',async t=>{
   const {db,query}=database(t);
   await missedFive(db);

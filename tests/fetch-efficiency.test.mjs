@@ -388,6 +388,72 @@ test('live matches load before the archive and RR finish, then RR is attached',a
   assert.equal(client.context.allMatches.find(row=>row.id==='match-0').myRR,20);
 });
 
+// `pages`: what each /rr-backfill call answers; an Error is thrown.
+function backfillClient(pages){
+  const client=analysisClient({count:30});
+  const {apiGet}=client.context,entry=i=>({match_id:`match-${i}`,last_change:10+i,elo:700,date:`2026-01-0${i+1}`,season:{short:'test'},tier:{id:10}});
+  const states=[],statuses=[];let rrReads=0,done=false;
+  Object.assign(client.context,{_rrDetailsByMatchId:{},_rrDodges:[],parseRRDetails:()=>({}),reportedRRStart:()=>null,rrDodgeEntry:()=>null});
+  client.context.setSeasonMatchCount=(_act,_n,state)=>states.push(state);
+  client.context.setStatus=text=>statuses.push(text);
+  client.context.apiGet=async(url,...rest)=>{
+    if(url.includes('/rr-backfill/')){
+      client.urls.push(url);
+      const page=pages.shift();
+      if(page instanceof Error)throw page;
+      done=page.complete;
+      return{j:{data:{available:true,complete:false,added:0,...page}}};
+    }
+    if(url.includes('/mmr-history/')){
+      rrReads++;client.urls.push(url);
+      return{j:{data:{history:rrReads>1?[entry(1),entry(0)]:[entry(0)],...(done?{}:{vlravg_backfill:true})}}};
+    }
+    return apiGet(url,...rest);
+  };
+  client.context.fetchWithRetry=(...args)=>client.context.apiGet(...args);
+  return{...client,states,statuses,rrReads:()=>rrReads,calls:()=>client.urls.filter(url=>url.includes('/rr-backfill/')).length};
+}
+const rrOf=(client,id)=>client.context.allMatches.find(row=>row.id===id).myRR;
+
+test('missing older RR is backfilled after the search and attached without a loading status',async()=>{
+  const client=backfillClient([{added:100},{added:20,complete:true}]);
+  await client.loadAll();
+  client.statuses.length=0;
+  const firstBackfill=client.urls.findIndex(url=>url.includes('/rr-backfill/'));
+  assert.ok(client.urls.slice(firstBackfill).every(url=>/rr-backfill|mmr-history/.test(url)),'every search request goes first');
+  await settle();
+  assert.equal(client.calls(),2);
+  assert.equal(client.rrReads(),2,'RR is read once more, after the last page');
+  assert.equal(rrOf(client,'match-0'),10);assert.equal(rrOf(client,'match-1'),11);
+  assert.equal(client.states.at(-1),'found');
+  assert.equal(client.statuses.some(text=>/Checking for more/.test(text)),false);
+});
+
+test('RR is not read again when the backfill adds nothing, and what was added survives a failure',async()=>{
+  const nothing=backfillClient([{added:0,complete:true}]);
+  await nothing.loadAll();await settle();
+  assert.deepEqual([nothing.calls(),nothing.rrReads()],[1,1]);
+  const failed=backfillClient([{added:100},new Error('Unavailable')]);
+  await failed.loadAll();await settle();
+  assert.deepEqual([failed.calls(),failed.rrReads()],[2,2]);
+  assert.equal(rrOf(failed,'match-1'),11);
+  const plain=analysisClient({count:30});
+  await plain.loadAll();await settle();
+  assert.equal(plain.urls.some(url=>url.includes('/rr-backfill/')),false,'a finished player costs no request');
+});
+
+test('a new search stops the running backfill',async()=>{
+  const client=backfillClient([{added:100},{added:100},{added:100,complete:true}]);
+  const {apiGet}=client.context;
+  client.context.apiGet=async(url,...rest)=>{
+    const answer=await apiGet(url,...rest);
+    if(url.includes('/rr-backfill/'))client.context._analysisGen++;
+    return answer;
+  };
+  await client.loadAll();await settle();
+  assert.deepEqual([client.calls(),client.rrReads()],[1,1]);
+});
+
 // Counts live history requests in flight; each answer waits a few turns so
 // requests issued together overlap.
 function trackLivePages(client){

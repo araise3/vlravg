@@ -37,7 +37,9 @@ export async function writeState(env,name,value,run=query){
 // upstream never listed the two together. Either games are missing between
 // them or the rank changed without a game (decay); healing tells them apart.
 // Pairs witnessed adjacent in one live window (rr_predecessors) cannot hide a
-// game. Each statement holds all of its players' rows: a PUUID range (?1, ?2)
+// game. Pairs with a payout from stored history are skipped: that history was
+// already read there, so healing would only ask the same source again
+// (docs/rr-backfill.md). Each statement holds all of its players' rows: a PUUID range (?1, ?2)
 // for the weekly full scan, or a list (?1, a JSON array) for the daily scan of
 // changed players.
 const scanSQL=scope=>`WITH s AS (
@@ -46,13 +48,15 @@ const scanSQL=scope=>`WITH s AS (
       json_extract(h.data,'$.tier_before_update.id') AS tb,json_extract(h.data,'$.rr_before_update') AS rb,
       LAG(h.match_id) OVER w AS prev_id,LAG(h.date) OVER w AS prev_date,
       LAG(LOWER(json_extract(h.data,'$.season.id'))) OVER w AS prev_season,
-      LAG(json_extract(h.data,'$.tier.id')) OVER w AS prev_tier,LAG(json_extract(h.data,'$.rr')) OVER w AS prev_rr
+      LAG(json_extract(h.data,'$.tier.id')) OVER w AS prev_tier,LAG(json_extract(h.data,'$.rr')) OVER w AS prev_rr,
+      json_extract(h.data,'$.vlravg_source') AS src,LAG(json_extract(h.data,'$.vlravg_source')) OVER w AS prev_src
     FROM rr_history h WHERE h.date IS NOT NULL AND ${scope}
     WINDOW w AS (PARTITION BY h.puuid ORDER BY h.date,h.match_id)
   ) SELECT s.puuid,s.prev_id AS after_match_id,s.prev_date AS after_date,s.match_id AS before_match_id,s.date AS before_date,
     p.region,p.platform
   FROM s JOIN rr_players p ON p.puuid=s.puuid
   WHERE s.prev_id IS NOT NULL AND COALESCE(s.season,'')<>'' AND s.season=s.prev_season
+    AND s.src IS NULL AND s.prev_src IS NULL
     AND typeof(s.tb)='integer' AND s.tb>=3 AND typeof(s.prev_tier)='integer' AND s.prev_tier>=3
     AND typeof(s.rb) IN ('integer','real') AND typeof(s.prev_rr) IN ('integer','real')
     AND (MIN(s.tb,24)-3)*100+s.rb<>(MIN(s.prev_tier,24)-3)*100+s.prev_rr

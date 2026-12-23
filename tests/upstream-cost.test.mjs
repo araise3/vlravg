@@ -12,6 +12,7 @@ test('maximum cost per call: 1 per request plus 1 per Riot fetch it can make, 3 
   assert.equal(maxUnits({trackAccount:true,accountByPuuid:true},[],u('?force=true'),'/account-by-puuid/x'),3,'measured, above the rule');
   assert.equal(maxUnits({nameHistory:true},[],u(''),'/name-history/x'),3,'the same forced lookup');
   assert.equal(maxUnits({},[],u(''),'/rank/eu/pc/Alpha/EU'),2);
+  assert.equal(maxUnits({rrBackfill:true},[],u(''),'/rr-backfill/x'),1);
   assert.equal(maxUnits({persistRRHistory:true},[],u(''),'/mmr-history-by-puuid/eu/pc/x'),2);
   assert.equal(maxUnits({matchDetail:true},[],u(''),'/match-detail/eu/x'),2);
   for(const route of [{storedMatches:true},{storedMmr:true},{rrHeal:true}])assert.equal(maxUnits(route,[],u('?page=1&size=100'),'/stored'),1,'answered from HenrikDev\'s store');

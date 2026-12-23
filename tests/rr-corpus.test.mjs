@@ -387,6 +387,8 @@ test('public RR lookups atomically collect fresh windows and return all previous
   const {db,sql}=database(t),oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   const earlier={...entry('earlier'),date:'2026-10-01T00:00:00Z'};
   await collectRR(db,payload([earlier]),{puuid,region:'eu',platform:'pc'});
+  // An unfinished RR backfill keeps the response uncached (tests/rr-backfill.test.mjs).
+  sql.prepare("INSERT INTO rr_backfill(puuid,region,platform,complete,updated_at) VALUES(?,'eu','pc',1,'')").run(puuid);
   let fresh=[{...entry(),rr_performance_bonus:5,rr_penalty:.25,tier_before_update:{id:12},rr_before_update:30},
     {...entry('previous'),date:'2026-10-02T00:00:00Z'}];
   let cachedResponse=null,cachePuts=0,upstreamCalls=0;

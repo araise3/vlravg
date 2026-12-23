@@ -3110,6 +3110,22 @@ function rrTransferCandidate(rows,region,windowIds){
   return{region:candidate,ids};
 }
 
+// Asks the proxy to save this player's older stored RR, one page per call,
+// until nothing is left (docs/rr-backfill.md). Resolves with the payouts
+// added. The proxy keeps the cursor, so a closed tab loses nothing.
+const RR_BACKFILL_MAX_PAGES=50;
+async function backfillRRHistory(puuid,generation,opts){
+  let added=0;
+  try{
+    for(let page=0;page<RR_BACKFILL_MAX_PAGES&&generation===_analysisGen;page++){
+      const{j}=await apiGet(`${API_BASE}/rr-backfill/${encodeURIComponent(puuid)}`,{...opts,quiet:true,cache:'no-store'});
+      added+=Number(j.data?.added)||0;
+      if(!j.data?.available||j.data.complete)break;
+    }
+  }catch{/* The next search continues from the saved page. */}
+  return added;
+}
+
 async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
   const myGen=++_analysisGen; // supersede any in-flight analysis
   _analysisController?.abort();
@@ -3119,6 +3135,10 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
   setProgress(null); // the match API supplies no reliable total
   const rawMatches=new Map(),processedMatches=new Map();
   const performanceRefreshNeeded=new Set();
+  // The final match count state once the search is done. RR that arrives
+  // later (backfillRRHistory) then updates the matches without bringing back
+  // the loading status.
+  let settledCount='';
   const publishMatches=(rows,reprocess=false)=>{
     let added=false;
     rows.forEach(raw=>{
@@ -3153,8 +3173,9 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     });
     allMatches=tagActPlacements(tagPostResetPlacements([...processedMatches.values()]
       .sort((a,b)=>(b.startedAtMs||0)-(a.startedAtMs||0))));
-    setSeasonMatchCount(TARGET_SEASON,allMatches.length,'loading');
+    setSeasonMatchCount(TARGET_SEASON,allMatches.length,settledCount||'loading');
     renderAll(true);
+    if(settledCount)return;
     void refreshTeammateNames(lookupTeammateRows(allMatches));
     setStatus(`Showing ${allMatches.length} games. Checking for more matches…`,true);
   };
@@ -3308,7 +3329,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     // A region transfer can move rank and RR to another region than the
     // account lookup reports; rrRegion is where they were read (see
     // rrTransferCandidate). Match history keeps REGION: it answers anywhere.
-    let rrRegion=REGION,rrWindow=null;
+    let rrRegion=REGION,rrWindow=null,rrBackfillDue=false;
     const loadRRHistory=async(region,accept=null)=>{
       try{
         const rrUrl=`${API_BASE}/mmr-history/${region}/${PLATFORM}/${encodeURIComponent(PLAYER)}/${TAG}`;
@@ -3320,6 +3341,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
           _rrChangeByMatchId={};_rrDetailsByMatchId={};_preRRByMatchId={};_preTierByMatchId={};_postRRByMatchId={};_postTierByMatchId={};_refundedRRByMatchId={};_derankProtectedByMatchId={};_rrDodges=[];
         }
         rrRegion=region;rrWindow=windowIds;
+        rrBackfillDue=(rrJ.data||rrJ).vlravg_backfill===true;
         const history=(rrJ.data||rrJ).history||[];
         // Entries arrive oldest→newest per the API, but sort defensively so the
         // previous-entry carry-forward below always walks forward in time.
@@ -3640,7 +3662,8 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     // Refresh placement flags even when the last pages added no new IDs.
     allMatches=tagActPlacements(tagPostResetPlacements(allMatches));
     revealHeader();
-    setSeasonMatchCount(TARGET_SEASON,allMatches.length,scanStoppedEarly?'partial':'found');
+    settledCount=scanStoppedEarly?'partial':'found';
+    setSeasonMatchCount(TARGET_SEASON,allMatches.length,settledCount);
     if(myGen!==_analysisGen)return; // a newer analysis took over
     setProgress(100);
     setTimeout(()=>{if(myGen===_analysisGen)setProgress(0);},600);
@@ -3648,6 +3671,10 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     void refreshTeammateNames(lookupTeammateRows(allMatches));
     if(scanStoppedEarly&&allMatches.length)
       setStatus(`Showing ${allMatches.length} games. The live match scan stopped early; search again later to load more.`);
+    // Older RR HenrikDev stores is fetched last, once per player, so it never
+    // competes with this search's own requests (docs/rr-backfill.md).
+    if(rrBackfillDue&&PUUID)void backfillRRHistory(PUUID,myGen,requestOpts).then(added=>
+      added&&myGen===_analysisGen?loadRRHistory(rrRegion,()=>true):null).catch(()=>{});
     // Certifying coverage only helps the next search, so the finished
     // results are shown first (23 Nov 2026).
     if(recoveryComplete&&!scanStoppedEarly&&!liveHistoryError)
