@@ -179,11 +179,14 @@ export function ChartFrame({className,children,...props}){
 // Key figures in one hairline-divided row: items are [label, value, className?, title?].
 // Where the tooltip sits beside the point at `x`: on `side` ('right' or
 // 'left') when it fits within the chart's `width`, else on the other side.
-// Without a side it goes right and flips left near the right edge.
+// Without a side it goes right and flips left near the right edge. A tooltip
+// placed by side that fits on neither (a wide one on a phone) is centred on
+// the point, kept inside the chart.
 const TOOLTIP_GAP=14;
 export function chartTooltipPlacement({x,width,tipWidth=260,side}){
   const fitsRight=width==null||x+TOOLTIP_GAP+tipWidth<=width;
   const fitsLeft=x-TOOLTIP_GAP-tipWidth>=0;
+  if(side&&!fitsRight&&!fitsLeft)return {left:Math.max(0,Math.min(width-tipWidth,x-tipWidth/2))};
   const left=side==='left'?(fitsLeft||!fitsRight):!fitsRight&&(side==null||fitsLeft);
   return left?{right:Math.max(0,(width??0)-x+TOOLTIP_GAP)}:{left:x+TOOLTIP_GAP};
 }

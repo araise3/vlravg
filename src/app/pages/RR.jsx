@@ -13,6 +13,7 @@ import {Progress} from '@/components/ui/progress';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 import {ToggleGroup,ToggleGroupItem} from '@/components/ui/toggle-group';
 
+const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
 const toneOf=tone=>tone==='rank-positive'?'text-positive':tone==='rank-negative'?'text-negative':'';
 
 /* ── RR trend ─────────────────────────────────────────────── */
@@ -49,14 +50,55 @@ export function rrTrendRankBands(points,min,max){
   return bands;
 }
 
-// Evenly spaced match indices for the date axis, one label per day at most.
-export function rrTrendDateTicks(points,plotWidth,minGap,dateLabel){
+// Stretches of matches with no saved RR between two that have it (25 Dec 2026,
+// on request): HenrikDev never stored those payouts, so the line would jump as
+// if one game did it. `after` indexes the point before the stretch. The RR moved
+// across it is known only when the next match reports its starting rank.
+// Placements carry a payout of 0 and no rank, so they never count.
+export function rrTrendGaps(matches,ordered){
+  const missing=matches.filter(m=>!Number.isFinite(m.myRR)&&Number.isFinite(m.startedAtMs)&&!(m.myTierId<3&&m.myRankKnown!==false))
+    .sort((a,b)=>a.startedAtMs-b.startedAtMs);
+  const gaps=[];
+  for(let i=0,k=0;i<ordered.length-1&&k<missing.length;i++){
+    const from=ordered[i].startedAtMs,to=ordered[i+1].startedAtMs;
+    if(!Number.isFinite(from)||!Number.isFinite(to))continue;
+    while(k<missing.length&&missing[k].startedAtMs<=from)k++;
+    const first=k;
+    while(k<missing.length&&missing[k].startedAtMs<to)k++;
+    if(k===first)continue;
+    const next=ordered[i+1],reported=next.myRRDetails?.beforeTier>=3&&next.myRRDetails.beforeRR!=null&&Number.isFinite(next.myPreRR);
+    gaps.push({after:i,count:k-first,first:missing[first],last:missing[k-1],
+      start:reported?next.myPreRR:null,change:reported?next.myPreRR-ordered[i].myPostRR:null});
+  }
+  return gaps;
+}
+
+// Each point's place on the match axis. A gap takes one slot per missing match,
+// at most a fifth of the points shown, so a long one can't squeeze the line.
+export function rrTrendSlots(count,gaps){
+  const most=Math.max(4,Math.ceil(count/5)),sizes=new Map(gaps.map(gap=>[gap.after,Math.min(gap.count,most)]));
+  const slots=[];
+  for(let i=0,at=0;i<count;i++){slots.push(at);at+=1+(sizes.get(i)||0);}
+  return slots;
+}
+
+// Evenly spaced matches for the date axis, one label per day at most. With
+// gaps, `slots` gives each point's place, and labels that would crowd are left out.
+export function rrTrendDateTicks(points,plotWidth,minGap,dateLabel,slots=points.map((_,i)=>i)){
   if(points.length<2)return[{i:0,label:dateLabel(points[0].match),anchor:'middle'}];
   const count=Math.max(2,Math.min(points.length,Math.floor(plotWidth/minGap)+1));
+  const end=points.length-1,total=slots[end],gapped=total>end;
+  const near=(a,b)=>gapped&&(slots[b]-slots[a])*plotWidth/total<minGap*.75;
   const ticks=[];
-  for(let k=0;k<count;k++){
-    const i=Math.round(k*(points.length-1)/(count-1)),label=dateLabel(points[i].match);
+  for(let k=0,i=0;k<count;k++){
+    const target=k*total/(count-1);
+    while(i<end&&Math.abs(slots[i+1]-target)<=Math.abs(slots[i]-target))i++;
+    const label=dateLabel(points[i].match);
     if(ticks.at(-1)?.label===label)continue;
+    if(ticks.length&&near(ticks.at(-1).i,i)){
+      if(i!==end||ticks.length===1)continue;
+      ticks.pop();
+    }
     ticks.push({i,label});
   }
   return ticks.map((tick,k)=>({...tick,anchor:k===0?'start':tick.i===points.length-1?'end':'middle'}));
@@ -70,18 +112,18 @@ function showDotsFor(spacing){return spacing>=8;}
 // point, then further up or down in 4px steps. The old check tested the bare
 // line only and fell back to "above" when that was blocked, so a label could
 // sit on a nearby peak's dots (22 Nov 2026, on request). `ys` are the points'
-// plotted y values; `x(i)` places point i. Text boxes run from 13px above the
+// plotted y values; `x(i)` places point i, left to right. Text boxes run from 13px above the
 // baseline to 4px below it; the line, the dots and the label's halo add `pad`.
 export function placeEndLabel({ys,x,left,top,bottom,textWidth,dotRadius=0}){
   const last=ys.length-1,ex=x(last),ey=ys[last];
   const clampY=value=>Math.max(top+2,Math.min(bottom-4,value));
   if(last<1)return{x:ex,y:clampY(ey-12)};
-  const spacing=(x(last)-x(0))/last,pad=Math.max(3,dotRadius+3);
+  const xs=ys.map((_,i)=>x(i)),pad=Math.max(3,dotRadius+3);
   const lineYAt=px=>{
     if(px<=x(0))return ys[0];
     if(px>=ex)return ey;
-    const at=(px-x(0))/spacing,i=Math.floor(at);
-    return ys[i]+(ys[i+1]-ys[i])*(at-i);
+    const i=xs.findIndex(value=>value>px)-1;
+    return ys[i]+(ys[i+1]-ys[i])*(px-xs[i])/(xs[i+1]-xs[i]);
   };
   const hits=spot=>{
     const boxTop=spot.y-13-pad,boxBottom=spot.y+4+pad;
@@ -109,6 +151,7 @@ export function placeEndLabel({ys,x,left,top,bottom,textWidth,dotRadius=0}){
 
 export function RRTrendChart({matches,range}){
   const [ref,measured]=useElementWidth();
+  // The hovered or focused point's index, or {gap} for a stretch without RR.
   const [active,setActive]=useState(null);
   // Which way the pointer last moved over the chart; the tooltip sits behind it.
   const [heading,setHeading]=useState(null);
@@ -119,13 +162,14 @@ export function RRTrendChart({matches,range}){
   const scoped=rrScopedMatches(matches,range);
   const ordered=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).sort((a,b)=>(a.startedAtMs||0)-(b.startedAtMs||0));
   if(!ordered.length)return <div ref={ref} className="py-10 text-center text-sm text-muted-foreground">No recorded rank and RR changes for matches in this act.</div>;
+  const gaps=rrTrendGaps(scoped,ordered),gapAfter=new Map(gaps.map(gap=>[gap.after,gap]));
   const duoInfos=ordered.map(m=>showDuos?rrDuoInfo(m):null);
   const duoRuns=[],duoRunAt=[];
   for(let i=0;i<ordered.length;){
     const info=duoInfos[i];
     if(!info){i++;continue;}
     let end=i,net=ordered[i].myRR;
-    while(end+1<ordered.length&&duoInfos[end+1]?.key===info.key){end++;net+=ordered[end].myRR;}
+    while(end+1<ordered.length&&!gapAfter.has(end)&&duoInfos[end+1]?.key===info.key){end++;net+=ordered[end].myRR;}
     if(end>i){
       const run={start:i,end,count:end-i+1,net,name:info.name};
       duoRuns.push(run);
@@ -138,9 +182,10 @@ export function RRTrendChart({matches,range}){
   const running=ordered.reduce((sum,m)=>sum+m.myRR,0);
   const points=ordered.map(m=>({match:m,value:m.myPostRR}));
   const values=points.map(p=>p.value);
-  const low=Math.min(...values),high=Math.max(...values);
+  const high=Math.max(...values);
   // The axis spans the ranks played, padded to the nearest 50 RR.
-  const min=Math.max(0,Math.floor((low-15)/50)*50),max=Math.max(min+50,Math.ceil((high+15)/50)*50);
+  const drawn=[...values,...gaps.filter(gap=>gap.start!=null).map(gap=>gap.start)];
+  const min=Math.max(0,Math.floor((Math.min(...drawn)-15)/50)*50),max=Math.max(min+50,Math.ceil((Math.max(...drawn)+15)/50)*50);
   // Rank bands on the left, an Immortal+ RR scale on the right, dates below.
   const height=compact?240:290,top=22,bottom=height-26;
   const y=value=>bottom-(value-min)/(max-min)*(bottom-top);
@@ -156,25 +201,42 @@ export function RRTrendChart({matches,range}){
   const thresholdMode=max>2100;
   const left=thresholdMode?(compact?8:12):(compact?58:72),right=rrTicks.length?(compact?32:44):(compact?10:16);
   const width=Math.max(left+right+2,measured||872),plotWidth=width-left-right;
-  const x=i=>points.length===1?left+plotWidth/2:left+i*plotWidth/(points.length-1);
-  const spacing=points.length>1?plotWidth/(points.length-1):plotWidth;
+  const slots=rrTrendSlots(points.length,gaps);
+  const spacing=points.length>1?plotWidth/slots.at(-1):plotWidth;
+  const x=i=>points.length===1?left+plotWidth/2:left+slots[i]*spacing;
   const bands=rrTrendRankBands(points,min,max);
   const rankLines=bands.slice(1).map(band=>band.start);
-  const line=points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+  // The solid line breaks at a gap; a dashed one crosses it to the next match's
+  // reported start, or to that match itself when no start was reported.
+  const runs=[[]],gapLines=[];
+  points.forEach((p,i)=>{
+    runs.at(-1).push({x:x(i),y:y(p.value)});
+    const gap=gapAfter.get(i);
+    if(!gap)return;
+    const to=gap.start!=null?{x:x(i+1)-spacing,y:y(gap.start)}:{x:x(i+1),y:y(points[i+1].value)};
+    gapLines.push({gap,from:runs.at(-1).at(-1),to});
+    runs.push(gap.start!=null?[to]:[]);
+  });
+  const runPath=run=>run.map((p,i)=>`${i?'L':'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const line=runs.map(runPath).join(' ');
+  const area=runs.filter(run=>run.length>1).map(run=>`${runPath(run)} L${run.at(-1).x.toFixed(1)},${bottom} L${run[0].x.toFixed(1)},${bottom} Z`).join(' ');
+  const vertices=runs.flat();
   const dateLabel=m=>Number.isFinite(m.startedAtMs)?new Date(m.startedAtMs).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'Date unavailable';
   const matchLabel=m=>[m.mapName??m.map,Number.isInteger(m.myR)&&Number.isInteger(m.opR)?`${m.myR}–${m.opR}`:null].filter(Boolean).join(', ');
-  const dateTicks=rrTrendDateTicks(points,plotWidth,compact?76:104,dateLabel);
+  const dateTicks=rrTrendDateTicks(points,plotWidth,compact?76:104,dateLabel,slots);
   const resultClass=m=>m.won===true?'win':m.won===false?'loss':'draw';
   const last=points.length-1,end=points[last],endRank=rrPositionFromElo(end.value,end.match.myPostTierId);
   const endText=`${avgLabelShort(endRank.tier)}, ${endRank.rr} RR`;
-  const endLabel=placeEndLabel({ys:points.map(p=>y(p.value)),x,left,top,bottom,textWidth:endText.length*6.6,dotRadius:showDotsFor(spacing)?Math.max(3,Math.min(4,spacing/3)):0});
+  const endLabel=placeEndLabel({ys:vertices.map(p=>p.y),x:i=>vertices[i].x,left,top,bottom,textWidth:endText.length*6.6,dotRadius:showDotsFor(spacing)?Math.max(3,Math.min(4,spacing/3)):0});
   // The range's peak gets its own label when it is clearly above the end and
   // far enough left of the end label not to collide with it.
   const peakIndex=values.lastIndexOf(high);
   const peak=peakIndex!==last&&high-end.value>=20&&x(last)-x(peakIndex)>(compact?130:160)
     ?{i:peakIndex,rank:rrPositionFromElo(high,points[peakIndex].match.myPostTierId)}:null;
   const showDots=showDotsFor(spacing);
-  const tip=active!=null?(()=>{
+  const gapDates=gap=>[...new Set([dateLabel(gap.first),dateLabel(gap.last)])].join(' to ');
+  const gapTip=active?.gap!=null?gapLines[active.gap]:null;
+  const tip=points[active]?(()=>{
     const {match,value}=points[active],rank=rrPositionFromElo(value,match.myPostTierId);
     const duo=duoInfos[active],run=duoRunAt[active];
     return{match,rank,duo,run,xx:x(active),yy:y(value)};
@@ -189,12 +251,16 @@ export function RRTrendChart({matches,range}){
     const bounds=event.currentTarget.getBoundingClientRect();
     const plotX=(event.clientX-bounds.left)*width/bounds.width;
     if(plotX<left-spacing/2||plotX>width-right+spacing/2){setActive(null);return;}
-    setActive(points.length===1?0:Math.max(0,Math.min(points.length-1,Math.round((plotX-left)/spacing))));
+    const gap=gapLines.findIndex(({gap,from,to})=>plotX>from.x+spacing/2&&plotX<to.x+(gap.start!=null?spacing/2:-spacing/2));
+    if(gap>=0){setActive(active?.gap===gap?active:{gap});return;}
+    let nearest=0;
+    points.forEach((_,i)=>{if(Math.abs(x(i)-plotX)<Math.abs(x(nearest)-plotX))nearest=i;});
+    setActive(nearest);
   };
   return (
     <div ref={ref} className="relative" role="region" aria-label="RR trend across matches" tabIndex={0}>
       <svg className="chart-svg rr-trend-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
-        aria-label={`Rank and RR trend across ${points.length} matches, net ${rrSigned(running,0)} RR${duoCount?`; ${duoCount} duo games net ${rrSigned(duoNet,0)} RR`:''}`}
+        aria-label={`Rank and RR trend across ${points.length} matches, net ${rrSigned(running,0)} RR${duoCount?`; ${duoCount} duo games net ${rrSigned(duoNet,0)} RR`:''}${gaps.length?`; ${plural(gaps.reduce((sum,gap)=>sum+gap.count,0),'game','games')} without saved RR`:''}`}
         onPointerMove={pointerMove} onPointerDown={pointerMove} onPointerLeave={()=>{setActive(null);lastPointerX.current=null;}} style={{touchAction:'pan-y'}}>
         <defs>
           <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
@@ -233,7 +299,21 @@ export function RRTrendChart({matches,range}){
           if(run.count<3||bandWidth<35)return null;
           return <rect key={run.start} className="duo-band" x={start} y={top} width={bandWidth} height={bottom-top} aria-hidden="true"/>;
         })}
-        {points.length>1&&<path d={`${line} L${x(points.length-1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`} fill={`url(#${fillId})`} aria-hidden="true"/>}
+        {points.length>1&&<path d={area} fill={`url(#${fillId})`} aria-hidden="true"/>}
+        {gapLines.map(({gap,from,to})=>{
+          // The label sits at the bottom like the duo ones, or at the top when
+          // the dashed line runs through there; a narrow gap leaves it to the tooltip.
+          const room=to.x-from.x,count=plural(gap.count,'game','games'),full=`${count} without RR`;
+          const lines=room>=full.length*5.4+8?[full,gap.change!=null&&`${rrSigned(gap.change,0)} RR`].filter(Boolean)
+            :room>=count.length*5.2?['No RR',count]:[];
+          const low=Math.max(from.y,to.y)>bottom-40,base=low?top+10+(lines.length-1)*14:bottom-9;
+          return (
+            <g key={`gap-${gap.after}`} aria-hidden="true">
+              <line className="gap-line" x1={from.x} y1={from.y} x2={to.x} y2={to.y}/>
+              {lines.map((text,i)=><text key={text} className="duo-band-label gap-label" x={(from.x+to.x)/2} y={base-(lines.length-1-i)*14}>{text}</text>)}
+            </g>
+          );
+        })}
         {points.length>1&&<path className="line" d={line}/>}
         {showDots&&points.map(({match,value},i)=>(
           <circle key={i} className={`result-point ${resultClass(match)}`} cx={x(i)} cy={y(value)} r={Math.max(3,Math.min(4,spacing/3))} aria-hidden="true"/>
@@ -268,6 +348,12 @@ export function RRTrendChart({matches,range}){
             <circle className={`cursor-point ${resultClass(tip.match)}`} cx={tip.xx} cy={tip.yy} r={5}/>
           </g>
         )}
+        {gapLines.map(({gap,from,to},i)=>(
+          <g key={`gap-${gap.after}`} tabIndex={0} onFocus={()=>{setHeading(null);setActive({gap:i});}} onBlur={()=>setActive(null)}
+            aria-label={`${plural(gap.count,'game','games')} without saved RR, ${gapDates(gap)}${gap.change!=null?`: ${rrSigned(gap.change,0)} RR in total`:''}`}>
+            <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="transparent" strokeWidth={8}/>
+          </g>
+        ))}
         {points.map(({match,value},i)=>{
           const rank=rrPositionFromElo(value,match.myPostTierId),duo=duoInfos[i],run=duoRunAt[i];
           const result=match.won===true?'Win':match.won===false?'Loss':'Draw';
@@ -287,6 +373,14 @@ export function RRTrendChart({matches,range}){
           <div className="tt-row"><span className={cn('tt-value',toneClass(tip.match.myRR,0))}>{rrSigned(tip.match.myRR,0)}</span>
             {matchLabel(tip.match)&&<span className="tt-muted">{matchLabel(tip.match)}</span>}</div>
           <div className="tt-row"><RankIcon tier={tip.rank.tier} size={14}/>{avgLabelShort(tip.rank.tier)} {tip.rank.rr} RR</div>
+        </ChartTooltip>
+      )}
+      {gapTip&&(
+        // On phones it can be centred over the gap, so it sits above the line.
+        <ChartTooltip x={(gapTip.from.x+gapTip.to.x)/2} y={Math.max(0,compact?Math.min(gapTip.from.y,gapTip.to.y)-52:(gapTip.from.y+gapTip.to.y)/2-30)} width={width} side={heading==='right'?'left':'right'} className="tt-compact">
+          <div className="tt-row">{gapTip.gap.change!=null&&<span className={cn('tt-value',toneClass(gapTip.gap.change,0))}>{rrSigned(gapTip.gap.change,0)}</span>}
+            <span className="tt-muted">{plural(gapTip.gap.count,'game','games')} without saved RR</span></div>
+          <div className="tt-row">{gapDates(gapTip.gap)}</div>
         </ChartTooltip>
       )}
     </div>
@@ -332,7 +426,6 @@ export function RRSessionChart({matches}){
   const timeLabel=t=>new Date(t).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   const labelStep=rrSessionLabelStep(rows.length,slot,compact?52:64);
   const kind=net=>net>0?'win':net<0?'loss':'draw';
-  const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
   const record=r=>`${r.wins}–${r.losses}${r.draws?`–${r.draws}`:''}`;
   const rankAfter=r=>r.postRR==null?null:rrPositionFromElo(r.postRR,r.postTierId);
   const describe=r=>{
@@ -479,7 +572,6 @@ export function RRSummary({matches,net,netCount,dodges=[]}){
   const adjust=rrAdjustmentStats(matches,dodges);
   const {wins,losses,draws}=summary;
   const games=wins+losses+draws;
-  const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
   const penaltyCount=adjust.dodges+adjust.afkMatches;
   const penaltyBreakdown=<RRPenaltyBreakdown adjust={adjust}/>;
   const recordTitle=`${plural(wins,'win','wins')}, ${plural(losses,'loss','losses')}, ${plural(draws,'draw','draws')}`;

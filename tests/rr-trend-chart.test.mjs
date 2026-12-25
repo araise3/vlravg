@@ -98,6 +98,9 @@ test('the RR trend tooltip trails the pointer and falls back to the side that fi
   // Too close to an edge for the chosen side: the other side.
   assert.deepEqual(at(60,'left'),{left:74});
   assert.deepEqual(at(740,'right'),{right:74});
+  // Fits on neither side (a wide one on a phone): centred, inside the chart.
+  const phone=(x,side)=>chartTooltipPlacement({x,width:283,tipWidth:190,side});
+  assert.deepEqual(phone(136,'left'),{left:41});assert.deepEqual(phone(190,'right'),{left:93});
   // Without a side (keyboard focus, other charts): right, flipping left near the right edge as before.
   assert.deepEqual(chartTooltipPlacement({x:400,width:800}),{left:414});
   assert.deepEqual(chartTooltipPlacement({x:600,width:800}),{right:214});
@@ -124,4 +127,59 @@ test('the RR by session tooltip matches the trend: two short lines that trail th
   assert.match(tooltip,/\{avgLabelShort\(tipRank\.tier\)\} \{tipRank\.rr\} RR<\/div>/);
   for(const gone of [/RR after/,/timeLabel/,/dateLabel/])assert.doesNotMatch(tooltip,gone);
   assert.match(chart,/if\(dx\)setHeading\(dx>0\?'right':'left'\)/);
+});
+
+// Two saved games, `count` without a payout, then two more.
+const withGap=(count,reported=true)=>{
+  const at=i=>Date.UTC(2026,11,1)+i*3600000;
+  const game=(i,value,change,extra={})=>({...point(value,21,0,change>0).match,myRR:change,startedAtMs:at(i),...extra});
+  const bare=i=>({startedAtMs:at(i),myRR:null,myPostRR:null,myTierId:21,won:true,mapName:'Bind'});
+  return [game(0,1850,20),game(1,1873,23),...Array.from({length:count},(_,i)=>bare(2+i)),
+    game(2+count,1942,-17,reported?{myPreRR:1959,myRRDetails:{beforeTier:22,beforeRR:59}}:{myPreRR:1873}),game(3+count,1925,-17)];
+};
+
+test('matches without a saved payout between two that have one form a gap',async()=>{
+  const {rrTrendGaps}=await load('/src/app/pages/RR.jsx');
+  const gapsOf=matches=>rrTrendGaps(matches,matches.filter(m=>Number.isFinite(m.myPostRR)));
+  const [gap,...rest]=gapsOf(withGap(16));
+  assert.equal(rest.length,0);
+  assert.deepEqual([gap.after,gap.count,gap.start,gap.change],[1,16,1959,86]);
+  // No reported start: the change across the gap is unknown, not zero.
+  const [unknown]=gapsOf(withGap(3,false));
+  assert.deepEqual([unknown.count,unknown.start,unknown.change],[3,null,null]);
+  assert.deepEqual(gapsOf(withGap(0)),[]);
+  // Before the first or after the last saved payout nothing is bridged, and
+  // placements (payout 0, or unranked) are not missing games.
+  const edge=i=>({startedAtMs:Date.UTC(2026,10,1+i*60),myRR:null,myPostRR:null,myTierId:21});
+  assert.deepEqual(gapsOf([edge(0),...withGap(0),edge(1)]),[]);
+  const base=withGap(1);
+  for(const extra of [{myRR:0},{myTierId:0,myRankKnown:true}])
+    assert.deepEqual(gapsOf(base.map(m=>m.myPostRR==null?{...m,...extra}:m)),[]);
+});
+
+test('a gap takes a slot per missing match, capped so it cannot squeeze the line',async()=>{
+  const {rrTrendSlots,rrTrendDateTicks}=await load('/src/app/pages/RR.jsx');
+  assert.deepEqual(rrTrendSlots(4,[]),[0,1,2,3]);
+  assert.deepEqual(rrTrendSlots(4,[{after:1,count:3}]),[0,1,5,6]);
+  assert.deepEqual(rrTrendSlots(4,[{after:1,count:300}]),[0,1,6,7]);
+  assert.equal(rrTrendSlots(100,[{after:0,count:300}])[1],21);
+  // Date labels keep their distance around a gap, and the ends stay pinned.
+  const points=Array.from({length:40},(_,i)=>point(1800,21,i)),slots=rrTrendSlots(40,[{after:36,count:50}]);
+  const ticks=rrTrendDateTicks(points,800,100,m=>String(m.startedAtMs),slots);
+  assert.equal(ticks[0].i,0);assert.equal(ticks.at(-1).i,39);
+  for(let k=1;k<ticks.length;k++)assert.ok((slots[ticks[k].i]-slots[ticks[k-1].i])*800/slots.at(-1)>=75);
+});
+
+test('the trend crosses a gap with a dashed, labelled line and breaks the solid one',async()=>{
+  const svg=await renderHtml('/src/app/pages/RR.jsx','RRTrendChart',{matches:withGap(16),range:'all'});
+  assert.equal((svg.match(/class="gap-line"/g)||[]).length,1);
+  assert.match(svg,/>16 games without RR</);assert.match(svg,/>\+86 RR</);
+  assert.match(svg,/aria-label="16 games without saved RR, [^"]*: \+86 RR in total"/);
+  assert.match(svg,/aria-label="Rank and RR trend across 4 matches[^"]*; 16 games without saved RR"/);
+  assert.equal(svg.match(/class="line" d="([^"]*)"/)[1].match(/M/g).length,2);
+  const unknown=await renderHtml('/src/app/pages/RR.jsx','RRTrendChart',{matches:withGap(16,false),range:'all'});
+  assert.match(unknown,/class="gap-line"/);assert.doesNotMatch(unknown,/RR in total/);
+  const none=await renderHtml('/src/app/pages/RR.jsx','RRTrendChart',{matches:withGap(0),range:'all'});
+  assert.doesNotMatch(none,/gap-line|without/);
+  assert.equal(none.match(/class="line" d="([^"]*)"/)[1].match(/M/g).length,1);
 });
