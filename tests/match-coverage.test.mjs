@@ -185,6 +185,129 @@ test('stored-index matches need full payloads saved before coverage can be certi
   assert.equal((await f.begin()).coverage.matchIds.length,21);
 });
 
+const missingFixture=t=>{
+  const live=Array.from({length:20},(_,n)=>row(n)),gone=row(20);
+  const f=fixture(t,{live,stored:[...live,gone]});
+  // Listed in the stored index, but its detail is a 404.
+  const upstream=globalThis.fetch;
+  f.gone=true;
+  globalThis.fetch=async address=>f.gone&&address.endsWith(gone.metadata.match_id)
+    ?(f.upstreamCalls.push(address),Response.json({errors:[{code:0,message:'Match not found'}]},{status:404})):upstream(address);
+  f.detail=(scan,region='eu',match=gone)=>f.request(`match-detail/${region}/${match.metadata.match_id}${scan?`?scan=${scan.scanId}`:''}`);
+  f.detailCalls=()=>f.upstreamCalls.filter(url=>url.includes('/v4/match/')).length;
+  return Object.assign(f,{missing:gone});
+};
+
+test('a match HenrikDev no longer has does not keep the act from being certified',async t=>{
+  const f=missingFixture(t),scan=await f.begin();
+  await f.full(scan);
+  assert.deepEqual(await f.finish(scan),{verified:false},'not before the server has seen the 404 itself');
+  assert.equal((await f.detail(scan)).status,404);
+  assert.deepEqual(await f.finish(scan),{verified:true});
+  const next=await f.begin();
+  assert.equal(next.coverage.matchIds.length,20,'the missing match is not claimed as saved');
+
+  // The next search is told without another upstream call and certifies again.
+  await f.full(next);
+  const again=await f.detail(next);
+  assert.equal(again.status,404);assert.equal(again.headers.get('Cache-Control'),'no-store');
+  assert.equal(f.detailCalls(),1);
+  assert.deepEqual(await f.finish(next),{verified:true});
+
+  // After the wait it is asked for once more, then left alone for longer.
+  f.db.prepare("UPDATE match_unavailable SET next_attempt_at='2020-01-01T00:00:00.000Z'").run();
+  const third=await f.begin();await f.full(third);
+  assert.deepEqual(await f.finish(third),{verified:false},'an expired record proves nothing');
+  await f.detail(third);
+  assert.equal(f.detailCalls(),2);
+  const saved=f.db.prepare('SELECT attempts,next_attempt_at FROM match_unavailable').get();
+  assert.equal(saved.attempts,2);
+  const days=(Date.parse(saved.next_attempt_at)-Date.now())/86400000;
+  assert.ok(days>2.9&&days<=3,String(days));
+  assert.deepEqual(await f.finish(third),{verified:true});
+
+  // If it comes back, it is saved and covered like any other match.
+  f.gone=false;
+  f.db.prepare("UPDATE match_unavailable SET next_attempt_at='2020-01-01T00:00:00.000Z'").run();
+  const back=await f.begin();await f.full(back);
+  assert.equal((await f.detail(back)).status,200);
+  assert.deepEqual(await f.finish(back),{verified:true});
+  assert.equal((await f.begin()).coverage.matchIds.length,21);
+});
+
+test('a 404 counts only for the match and region the scan itself was shown',async t=>{
+  const f=missingFixture(t),scan=await f.begin();
+  await f.full(scan);
+  await f.detail(null);                 // no scan
+  await f.detail(scan,'na');            // another region's 404
+  await f.detail(scan,'eu',row(500));   // never listed
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM match_unavailable').get().n,0);
+  assert.deepEqual(await f.finish(scan),{verified:false});
+  // A live-listed match exists, whatever its detail says.
+  f.db.prepare('INSERT INTO match_unavailable VALUES (?,?,1,?)').run(id(5),'eu','2999-01-01T00:00:00.000Z');
+  f.db.prepare('INSERT INTO match_unavailable VALUES (?,?,1,?)').run(id(20),'eu','2999-01-01T00:00:00.000Z');
+  f.db.prepare('DELETE FROM match_archive WHERE match_id=?').run(id(5));
+  assert.deepEqual(await f.finish(scan),{verified:false});
+});
+
+test('before migration 0023 a missing match behaves as it used to',async t=>{
+  const f=missingFixture(t);f.db.exec('DROP TABLE match_unavailable');
+  const scan=await f.begin();await f.full(scan);
+  assert.equal((await f.detail(scan)).status,404);
+  assert.equal((await f.detail(scan)).status,404);
+  assert.equal(f.detailCalls(),2);
+  assert.deepEqual(await f.finish(scan),{verified:false});
+});
+
+test('a match another player already archived is served without an upstream call',async t=>{
+  const mate='55555555-5555-4555-8555-555555555555';
+  const shared=scored=>{const m=row(20);m.players=[{puuid},{puuid:mate}].map(p=>scored?{...p,performance:null}:p);return m;};
+  const live=Array.from({length:20},(_,n)=>row(n));
+  const f=fixture(t,{live:[shared(true)],stored:[...live,shared(true)]});
+  const detail=scan=>f.request(`match-detail/eu/${id(20)}${scan?`?scan=${scan.scanId}`:''}`);
+  await f.request(`history-by-puuid/eu/pc/${mate}?start=0`);
+  assert.equal(f.db.prepare('SELECT puuid FROM match_archive').get().puuid,mate);
+  f.state.live=live;const calls=f.upstreamCalls.length;
+  const scan=await f.begin();await f.full(scan);
+  const before=f.upstreamCalls.length;
+  assert.ok(before>calls);
+  const served=await detail(scan);
+  assert.equal(served.headers.get('X-Proxy-Cache'),'ARCHIVE');
+  assert.equal((await served.json()).data.metadata.match_id,id(20));
+  assert.equal(f.upstreamCalls.length,before);
+  assert.deepEqual(await f.finish(scan),{verified:true},'it is indexed for this player too');
+  assert.equal((await detail()).headers.get('X-Proxy-Cache'),'HIT');
+});
+
+test('an archived copy without Performance Scores is refreshed, and stands in once upstream has none',async t=>{
+  const f=missingFixture(t),scan=await f.begin();
+  await f.full(scan);
+  f.gone=false;await f.detail(scan);    // saves the old-format copy
+  f.cache.clear();
+  await f.detail(scan);
+  assert.equal(f.detailCalls(),2,'the old copy does not stop the refresh');
+  f.gone=true;f.cache.clear();
+  const archive=async()=>(await (await f.request(`match-archive/${puuid}/${season}?size=50`)).json()).data;
+  const flags=async()=>(await archive()).filter(m=>m.metadata.match_id===id(20)).map(m=>m._performanceRefreshNeeded);
+  assert.deepEqual(await flags(),[true]);
+  for(let i=0;i<2;i++){
+    const served=await f.detail(scan);
+    assert.equal(served.status,200);assert.equal(served.headers.get('X-Proxy-Cache'),'ARCHIVE');
+  }
+  assert.equal(f.detailCalls(),3);
+  // row() has no region; HenrikDev's metadata does, and the reader needs it.
+  assert.deepEqual(await flags(),[true]);
+});
+
+test('the archive stops asking for scores once HenrikDev no longer has the match',async t=>{
+  const live=Array.from({length:3},(_,n)=>{const m=row(n);m.metadata.region='eu';return m;});
+  const f=fixture(t,{live}),scan=await f.begin();
+  await f.full(scan);
+  f.db.prepare('INSERT INTO match_unavailable VALUES (?,?,1,?)').run(id(1),'eu','2999-01-01T00:00:00.000Z');
+  const rows=(await (await f.request(`match-archive/${puuid}/${season}?size=50`)).json()).data;
+  assert.deepEqual(rows.map(m=>m._performanceRefreshNeeded),[true,false,true]);
+});
+
 test('unavailable coverage storage fails open for normal match fetching',async()=>{
   const route=`https://example.test/api/match-coverage/eu/pc/${puuid}/${season}`;
   assert.equal((await onRequestGet({request:new Request(route),env:{}})).status,503);

@@ -1,5 +1,5 @@
--- All persistent app state (D1): rate-limit quota, RR history, match archive,
--- and live calibration. Safe to rerun against the existing database when
+-- All persistent app state (D1): rate-limit quota, RR history and match
+-- archive. Safe to rerun against the existing database when
 -- deploying a schema addition:
 --   npx wrangler d1 execute vlravg-calib --remote --file=schema.sql
 -- (drop --remote for local dev only). See functions/api/[[path]].js's header
@@ -126,6 +126,15 @@ CREATE TABLE IF NOT EXISTS match_archive_scan_pages (
   FOREIGN KEY (scan_id) REFERENCES match_archive_scans(scan_id) ON DELETE CASCADE
 );
 
+-- Matches the stored index lists but whose detail is a 404 (migrations/0023).
+CREATE TABLE IF NOT EXISTS match_unavailable (
+  match_id TEXT NOT NULL,
+  region TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 1,
+  next_attempt_at TEXT NOT NULL,
+  PRIMARY KEY (match_id,region)
+);
+
 -- Player identity, so the 24h refresh job (refresh-rr-history.mjs) can list
 -- who to re-ping without scanning rr_history — replaces the KV-metadata
 -- trick the old cheap-listing relied on.
@@ -137,61 +146,6 @@ CREATE TABLE IF NOT EXISTS rr_players (
   tag TEXT,
   updated_at TEXT,
   region_probe_head TEXT -- saved head last offered for a region probe (migrations/0020)
-);
-
-CREATE TABLE IF NOT EXISTS calib_bands (
-  lo INTEGER PRIMARY KEY,
-  hi INTEGER NOT NULL,
-  n_win REAL NOT NULL DEFAULT 0,
-  n_loss REAL NOT NULL DEFAULT 0,
-  Sww REAL NOT NULL DEFAULT 0,
-  Sll REAL NOT NULL DEFAULT 0,
-  Swz REAL NOT NULL DEFAULT 0,
-  Slz REAL NOT NULL DEFAULT 0,
-  Szz REAL NOT NULL DEFAULT 0,
-  Swy REAL NOT NULL DEFAULT 0,
-  Sly REAL NOT NULL DEFAULT 0,
-  Szy REAL NOT NULL DEFAULT 0,
-  updated_at TEXT
-);
-
--- One row per HMM_BANDS/FROZEN_BANDS entry — pre-seeded so runtime code only
--- ever UPDATEs (never needs an upsert/insert path). Immortal+/Radiant is
--- split three ways (24, 25, 26-27) rather than one merged 24-27 row — see
--- the comment above FROZEN_BANDS in functions/api/[[path]].js for why.
-INSERT OR IGNORE INTO calib_bands (lo, hi) VALUES
-  (3, 5), (6, 8), (9, 11), (12, 14), (15, 17), (18, 20), (21, 23), (24, 24), (25, 25), (26, 27);
-
--- Resetting the live calibration. calib_bands holds running SUMS of a
--- regressand built from the frozen constants of the day (y = last_change −
--- s·(1−pen)·S·max(0,rd−K) − U·gap, see foldCalibration). Change S, K or U in
--- FROZEN_BANDS and every sum already in this table refers to a different
--- model — and CALIB_DECAY (0.9999/fold) means the stale part effectively
--- never ages out on its own. So on any deploy that moves those constants,
--- zero the accumulator once — AFTER the new code is live, or the still-running
--- old build just refills it with old-model sums (one line, no continuation:
--- cmd.exe treats a trailing \ as literal, and < > as redirection):
---   npx wrangler d1 execute vlravg-calib --remote --command "UPDATE calib_bands SET n_win=0,n_loss=0,Sww=0,Sll=0,Swz=0,Slz=0,Szz=0,Swy=0,Sly=0,Szy=0,updated_at=NULL;"
--- Zero the sums; do NOT delete the rows — runtime only ever UPDATEs them
--- (they're pre-seeded above, there's no insert path). The card keeps working
--- throughout: an empty accumulator just means /api/calib-model serves the
--- frozen constants until live data rebuilds, and those are the current fit.
--- calib_seen can be left alone — it's per-match dedup, not model state, so
--- keeping it just means the rebuild draws only on newly-seen matches. Once
--- the sums are zero there's nothing to double-count, so clearing it too
--- (DELETE FROM calib_seen;) is safe and refills the fit faster, at the cost
--- of also resetting the CALIB_PER_PLAYER_CAP lifetime counters.
-
--- Per-player dedup so re-looking-up someone doesn't double-fold a match
--- already counted. A relational table, not a KV JSON blob, so there's no
--- single-value size cap to manage — old rows just accumulate; storage is
--- cheap (5 GB free tier) and this table only ever grows a few dozen bytes
--- per real ranked match ever played across all looked-up players.
-CREATE TABLE IF NOT EXISTS calib_seen (
-  puuid TEXT NOT NULL,
-  match_id TEXT NOT NULL,
-  seen_at TEXT NOT NULL,
-  PRIMARY KEY (puuid, match_id)
 );
 
 -- Safe to re-run; records observed dates, never an inferred account-creation date.

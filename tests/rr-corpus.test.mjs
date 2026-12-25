@@ -370,8 +370,9 @@ test('current PUUID identities retire old cache keys and share a five-minute for
       return saved?.clone()||null;
     },
     async put(_key,response){
-      assert.equal(response.headers.get('Cache-Control'),'public, max-age=300');
-      saved=response.clone();
+      const teammate=new URL(_key.url).searchParams.get('_identity')==='teammate-v1';
+      assert.equal(response.headers.get('Cache-Control'),`public, max-age=${teammate?86400:300}`);
+      if(!teammate)saved=response.clone();
     },
   }};
   globalThis.fetch=async url=>{
@@ -711,6 +712,34 @@ test('teammate-name lookups spend the workflow key and pool, never the public qu
   await lookup('account/Alpha/EU',teammate,both);                      // the header only applies to PUUID lookups
   await lookup(`account-by-puuid/${puuid}`,teammate,{HENRIK_KEY:'public'}); // no collector key: local development
   assert.deepEqual(keys,['collector','public','public','public']);
+});
+
+test('a teammate name is cached for a day and renewed by a search of that player',async t=>{
+  const {db,sql}=database(t),oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
+  const cache=new Map();let calls=0,name='First';
+  globalThis.caches={default:{async match(key){return cache.get(key.url)?.clone();},async put(key,response){cache.set(key.url,response.clone());}}};
+  globalThis.fetch=async()=>{calls++;return Response.json({data:{puuid,name,tag:'EU',region:'eu'}},{headers:{'x-ratelimit-remaining':'20'}});};
+  t.after(()=>{globalThis.fetch=oldFetch;globalThis.caches=oldCaches;});
+  const lookup=async headers=>{
+    for(const table of ['rate_quota','workflow_rate_quota'])try{sql.prepare(`UPDATE ${table} SET next_start_at=0`).run();}catch{}
+    const jobs=[];
+    const response=await onRequestGet({request:new Request(`https://test/api/account-by-puuid/${puuid}`,{headers}),
+      env:{APP_DB:db,HENRIK_KEY:'public',HENRIK_WORKFLOW_KEY:'collector'},waitUntil:p=>jobs.push(p)});
+    await Promise.all(jobs);
+    return (await response.json()).data.name;
+  };
+  const teammate={'X-Name-Lookup':'teammate'},maxAge=identity=>
+    cache.get(`https://test/api/account-by-puuid/${puuid}?_identity=${identity}`)?.headers.get('Cache-Control');
+  assert.equal(await lookup(teammate),'First');
+  assert.equal(await lookup(teammate),'First');
+  assert.equal(calls,1);
+  assert.equal(maxAge('teammate-v1'),'public, max-age=86400');
+  assert.equal(maxAge('current-v1'),undefined,'a day-old duo name never answers a profile search');
+  name='Second';
+  assert.equal(await lookup({}),'Second');
+  assert.equal(calls,2);
+  assert.equal(await lookup(teammate),'Second');
+  assert.equal(calls,2);
 });
 
 test('paced reads wait a multiple of the previous read, within bounds, never before the first',async()=>{

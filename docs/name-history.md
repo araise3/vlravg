@@ -12,6 +12,19 @@ Searches check names, with a one-hour edge cache for account checks. The
 timeline itself is re-read from D1 so backfilled names appear immediately.
 Only fresh account responses update the current identity.
 
+A PUUID search starts with a forced account lookup, and the name-history request
+after it used to buy the same lookup again (up to 3 units) once a day per
+player. The first answer now saves the name (`noteCurrentName`,
+`lib/name-history.mjs`), so the second is served from D1. It writes only when the
+saved name is missing, different or a day old. Duo-name lookups and the
+collector's lookups do not go through it.
+
+Act labels come from the built-in act list plus the live season list, so an act
+that starts after a release gets its own label. From V27 on, valorant-api.com
+gives the half-year containers a parent of their own; `loadSeasonDates` skips
+every entry that is itself a parent, otherwise a container could be taken for the
+current act.
+
 Historical scanning is requested through the Name History tab. Full matches and
 the compact stored archive provide historical identity evidence; blank archived
 rows may require match-by-ID lookups. Full-match and stored-archive cursors are

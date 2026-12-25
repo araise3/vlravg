@@ -4,13 +4,14 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {DatabaseSync} from 'node:sqlite';
 import {matchKey,hasInlinePayload,readArchivedPayload,mapLimit} from '../lib/match-store.mjs';
+import {unavailableMatches} from '../lib/match-coverage.mjs';
 import {memoryBucket} from './helpers/r2-memory.mjs';
 
 const source=readFileSync(new URL('../functions/api/[[path]].js',import.meta.url),'utf8');
 const api=runInNewContext(source.slice(source.indexOf('async function gzipMatch('),source.indexOf('async function readMatchArchiveCounts('))+
   '\n({save:saveMatchArchivePage,read:readMatchArchive,migrate:migrateMatchArchive,gzip:gzipMatch,gunzip:gunzipMatch})',{
   Blob,Response,Headers,CompressionStream,DecompressionStream,TextEncoder,Uint8Array,
-  matchKey,hasInlinePayload,readArchivedPayload,mapLimit,
+  matchKey,hasInlinePayload,readArchivedPayload,mapLimit,unavailableMatches,
   MATCH_ARCHIVE_PAGE_SIZE:10,MATCH_ARCHIVE_COMPRESSED_BUDGET:512*1024,MATCH_ARCHIVE_JSON_BUDGET:8*1024*1024,
   MATCH_ARCHIVE_SAVE_PARALLEL:5,MATCH_ARCHIVE_MAX_PAGE_SIZE:50,
   json:(body,status)=>Response.json(body,{status}),

@@ -66,6 +66,16 @@ row and compressed-size cuts, and the client loads every planned page up to
 six at a time. Measurements and the other load-time changes are in
 [cached-load-speed.md](cached-load-speed.md).
 
+`GET /api/match-detail/<region>/<match>` reads the shared object first, whichever
+player it was saved for (25 Dec 2026). A copy with Performance Score data for
+every player is served without a HenrikDev call (`X-Proxy-Cache: ARCHIVE`) and
+indexed for the player whose scan asked. A copy saved before HenrikDev reported
+those scores is still refreshed upstream, and stands in only when upstream
+answers 404. Compared on one live match that day, the archived copy and the
+detail response had the same
+fields. Only Riot IDs (each copy has the names of the day it was fetched) and the
+party IDs in the RR-penalty list differed.
+
 ## Writes
 
 `saveMatchArchivePage` (functions/api/[[path]].js) writes the object first,

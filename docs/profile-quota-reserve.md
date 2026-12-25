@@ -30,7 +30,8 @@ window reset.
   enforces no reserve, so the first call can learn the quota. Spacing is the
   same shared schedule for every caller, and a real upstream 429 still
   stops account lookups too. Edge-cache hits never reach the gate, and name
-  lookups are cached for a day (by Riot ID) or five minutes (by PUUID).
+  lookups are cached for a day (by Riot ID, and duo names since 25 Dec 2026)
+  or five minutes (a searched PUUID).
 
 What it does not do: it adds no quota. Searches that need upstream data
 (rank, new matches) still wait for the next window, and a flood of account

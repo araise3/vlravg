@@ -75,7 +75,7 @@ test('public cache hits and D1-only routes bypass exhausted quota without advanc
   globalThis.caches.default.match=async()=>Response.json({data:{cached:true}});
   const cached=await f.request();
   assert.equal(cached.status,200);assert.equal(cached.headers.get('X-Proxy-Cache'),'HIT');
-  assert.equal((await f.request(undefined,origin+'/api/calib-model')).status,200);
+  assert.equal((await f.request(undefined,origin+'/api/calib-model')).status,200,'the readiness probe reads no storage');
   assert.deepEqual(f.sql.prepare('SELECT * FROM rate_quota').get(),before);
   assert.equal(f.upstream.length,0);
 });

@@ -3019,11 +3019,13 @@ async function recoverStoredSeasonMatches(collected,alreadySaved,myGen,onRateLim
       collected.push(match);
       failures=0;
     }catch(e){
-      complete=false;
-      // A missing old detail is specific to that ID. Other repeated failures
+      // A missing old detail is specific to that ID, and nothing more can be
+      // loaded for it: the proxy keeps its own record of the 404 and decides
+      // whether the act still counts as complete. Other repeated failures
       // suggest the endpoint is unavailable, so stop instead of issuing
       // hundreds of requests that cannot succeed.
       if(/^API 404\b/.test(e?.message||''))continue;
+      complete=false;
       if(++failures>=3)break;
     }
   }
@@ -4223,8 +4225,7 @@ function buildKdRankBuckets(bucketFn,{includeLobby,matches=statMatches}={}){
 // It worked, but everything it printed was a fitted estimate carrying a
 // confidence range. This reports measured values only — which is why the
 // calibrated band constants, the c→elo level conversion, the double-promotion
-// evidence block and the live /api/calib-model fetch are all gone from the
-// client. The server still folds calibration on /history; nothing reads it.)
+// evidence block and the live calibration are all gone, client and server.)
 //
 // Match eligibility — the matches Riot pays by the ordinary RR rules:
 //   - myRR (last_change) present; an uncovered match carries no RR data at all

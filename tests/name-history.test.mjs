@@ -509,6 +509,34 @@ test('proxy backfill uses the saved cursor, omits roster data, and cached name h
   assert.equal((await fresh.json()).data.history.at(-1).name,'Old');assert.equal(calls,2);
 });
 
+test('a PUUID search buys one account lookup and still notices a rename the same day',async t=>{
+  const {db,sql}=database(t);const urls=[];let name='Alpha';
+  const cache=new Map();const oldCaches=globalThis.caches,oldFetch=globalThis.fetch;
+  globalThis.caches={default:{async match(req){return cache.get(req.url)?.clone();},async put(req,res){cache.set(req.url,res.clone());}}};
+  globalThis.fetch=async url=>{urls.push(url);return Response.json({data:account(name)},{headers:{'x-ratelimit-remaining':'50','x-ratelimit-reset':'60'}});};
+  t.after(()=>{globalThis.fetch=oldFetch;globalThis.caches=oldCaches;});
+  const request=async(path,headers={})=>{sql.prepare('UPDATE rate_quota SET next_start_at=0').run();
+    const jobs=[];const res=await onRequestGet({request:new Request('https://example.test/api/'+path,{headers}),env:{APP_DB:db,HENRIK_KEY:'test'},waitUntil:p=>jobs.push(p)});
+    await Promise.all(jobs);assert.equal(res.status,200);return res.json();};
+  await request('account-by-puuid/'+puuid);
+  const first=(await request('name-history/'+puuid+'?platform=pc')).data;
+  assert.equal(urls.length,1);
+  assert.equal(first.history[0].name,'Alpha');assert.equal(first.region,'eu');assert.equal(first.backfill.available,true);
+
+  const seen=()=>sql.prepare('SELECT name,last_seen,ended_at FROM player_name_history ORDER BY id').all().map(row=>({...row}));
+  const before=seen();
+  cache.clear();await request('account-by-puuid/'+puuid);
+  assert.deepEqual(seen(),before,'an unchanged name seen today is not written again');
+  cache.clear();name='Beta';await request('account-by-puuid/'+puuid);
+  const renamed=(await request('name-history/'+puuid)).data.history;
+  assert.deepEqual(renamed.map(row=>row.name),['Beta','Alpha']);
+  assert.equal(urls.length,3);
+
+  // Duo names are not observations of a searched player.
+  cache.clear();name='Gamma';await request('account-by-puuid/'+puuid,{'X-Name-Lookup':'teammate'});
+  assert.equal(seen().at(-1).name,'Beta');
+});
+
 test('proxy supplements a completed full scan from stored matches',async t=>{
   const {db}=await trackedDatabase(t);
   await saveBackfillPage(db,puuid,await backfillState(db,puuid),[]);

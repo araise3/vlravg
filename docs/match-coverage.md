@@ -16,6 +16,27 @@ and completeness assertions cannot establish coverage. Concurrent valid scans
 merge their verified IDs instead of overwriting one another. Missing archived
 IDs invalidate coverage; failed or incomplete scans cannot create it.
 
+## Matches HenrikDev lists but no longer has (25 Dec 2026)
+
+The stored index can name a match whose full detail is a 404. Such a match can
+never be archived, so the act could never be verified, and every search repeated
+the whole live scan and the 404 itself.
+
+The proxy now records that 404 in `match_unavailable`, keyed by match and
+region, when the scan's own stored page listed that match in that region. A
+request without a scan, for another region or for an unlisted match records
+nothing. While the record is current:
+
+- finishing a scan leaves the match out of the required set, but only if the
+  live list and earlier coverage do not contain it. It is never counted as saved.
+- `match-detail` answers 404 (or serves an old archived copy) without calling
+  HenrikDev.
+- the archive no longer marks that match as needing a Performance Score refresh,
+  which also forced a full scan every time.
+
+The record expires after 1 day, then 3, then 7, because a 404 can be temporary.
+The next search after that asks HenrikDev once more.
+
 The earlier tab cache and its five-minute lifetime have been removed. Only
 abandoned scan ledgers are cleaned up after a day; this never expires verified
 coverage or triggers a full rescan.
@@ -28,6 +49,14 @@ deploying the frontend and Pages Function together:
 ```powershell
 npx wrangler d1 execute vlravg-calib --remote --file=schema.sql
 ```
+
+`match_unavailable` came later; for an existing database:
+
+```powershell
+npx wrangler d1 execute vlravg-calib --remote --file=migrations/0023_match_unavailable.sql
+```
+
+The code runs without that table: a 404 then behaves as it used to.
 
 If the binding or migration is unavailable, ordinary fetching and archive
 display still work; durable incremental refresh stays disabled.

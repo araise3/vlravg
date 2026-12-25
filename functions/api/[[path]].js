@@ -14,8 +14,8 @@
  *   APP_DB     (D1 database)  create a D1 database, run schema.sql against
  *                             it, bind it to APP_DB. Holds every piece of
  *                             persistent state this Function keeps: rate-
- *                             limit quota, RR-history persistence, match
- *                             archive, and live calibration — see schema.sql.
+ *                             limit quota, RR-history persistence and the
+ *                             match archive index — see schema.sql.
  *                             Nothing here uses KV; there is no KV binding.
  *
  * Because the page and this function share one origin, no CORS or Origin
@@ -44,21 +44,9 @@
  * before a successful response can be cached. The activity-based corpus job
  * continues capturing these players and enriching their match evidence.
  *
- * HIDDEN-MMR LIVE CALIBRATION: the /history route (flagged foldCalibration)
- * derives per-match payout-model rows from HenrikDev's own trusted response
- * and folds them into a running per-rank-band accumulator in APP_DB (table
- * calib_bands — see schema.sql) — see foldCalibration/handleCalibModel and
- * the big comment above FROZEN_BANDS. GET /api/calib-model serves the
- * current fit, blended with the frozen research constants until each band
- * has enough live data. No Cron Trigger (Pages Functions don't support
- * them) — recalibration happens inline on every real lookup via
- * context.waitUntil, same zero-added-latency pattern as RR-history above.
- *
  * WHY D1 AND NOT KV: this Function used to keep all of the above in a KV
- * namespace. KV's Free-plan write cap (1,000/day) got hit fast once live
- * calibration started folding on every /history page, and separately once
- * the 24h refresh job's rrhist writes grew past a few hundred tracked
- * players. D1's Free-plan cap is 100,000 rows written/day, and its UPDATEs
+ * namespace. KV's Free-plan write cap (1,000/day) got hit fast once the 24h
+ * refresh job's rrhist writes grew past a few hundred tracked players. D1's Free-plan cap is 100,000 rows written/day, and its UPDATEs
  * are atomic, allowing concurrent requests to reserve distinct upstream slots.
  *
  * RATE LIMITING — fully server-side, nothing exposed to the browser:
@@ -66,9 +54,11 @@
  * Public quota and scheduling live in rate_quota; workflows use the independent
  * workflow_rate_quota pool. Cache hits and database-only routes bypass both.
  * Workflow admissions retain a 2.1-second minimum for the 30/minute key.
- * Public admissions use that key's remaining/reset headers to spread capacity
- * with 5% timing headroom, a 150ms floor, and a conservative 2.1s fallback when
- * its budget is unknown. No public key tier or allowance is assumed.
+ * Public admissions are spaced 150ms once the window's count is known from
+ * that key's remaining/reset headers, and 2.1s before that. Quota is counted
+ * in HenrikDev units, and a call is admitted only while the count minus every
+ * call in flight leaves a margin (lib/upstream-pacing.mjs,
+ * docs/profile-quota-reserve.md).
  *
  * Reservations subtract in-flight requests. Late responses cannot replenish
  * newer reservations; even a late upstream 429 pauses its key's pool. An
@@ -82,9 +72,9 @@
  * keys and network timing between admission and arrival can still cause 429s.
  */
 
-import { observeName, readNameHistory } from "../../lib/name-history.mjs";
+import { noteCurrentName, observeName, readNameHistory } from "../../lib/name-history.mjs";
 import { backfillState, saveBackfillPage, saveStoredBackfillPage, saveStoredMatchDetail, skipStoredMatchDetail } from "../../lib/name-backfill.mjs";
-import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan } from "../../lib/match-coverage.mjs";
+import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan, noteMissingMatch, unavailableMatches } from "../../lib/match-coverage.mjs";
 import { collectRR, mergeRRUpdate, saveMatchFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
 import { rrBackfillState, saveRRBackfillPage, BACKFILL_PAGE_SIZE } from "../../lib/rr-backfill.mjs";
 import { discoverMatchPlayers } from "../../lib/rr-activity.mjs";
@@ -288,6 +278,13 @@ async function readMatchArchive(env, puuid, seasonId, start, size, bounded = fal
       jsonBytes += bytes;
       consumed++;
     }
+    // A detail HenrikDev no longer has cannot supply the scores: asking again
+    // would repeat the whole scan on every search.
+    const outdated = matches.filter(match => match._performanceRefreshNeeded);
+    if (outdated.length) {
+      const gone = await unavailableMatches(env.APP_DB, outdated.map(match => ({ id: match.metadata?.match_id, region: match.metadata?.region })));
+      for (const match of outdated) if (gone.has(match.metadata?.match_id)) match._performanceRefreshNeeded = false;
+    }
     const nextStart = consumed < (rows[0]?.total || 0) ? start + consumed : null;
     const res = json({ data: matches, nextStart }, 200);
     res.headers.set('Cache-Control', 'no-store');
@@ -295,6 +292,21 @@ async function readMatchArchive(env, puuid, seasonId, start, size, bounded = fal
   } catch {
     return json({ error: 'Match archive unavailable' }, 503);
   }
+}
+
+// One match from the shared archive, whichever player it was saved for.
+// `current` is false for a copy saved before HenrikDev reported Performance
+// Scores: such a copy is only a stand-in when upstream has no newer one.
+async function archivedMatchDetail(env, matchId) {
+  if (!env.APP_DB) return null;
+  const id = matchId.toLowerCase();
+  const row = await env.APP_DB.prepare(
+    'SELECT match_id,payload FROM match_archive WHERE match_id=?1 ORDER BY length(payload) DESC LIMIT 1').bind(id).first();
+  const payload = await readArchivedPayload(env, row);
+  if (!payload) return null;
+  const match = await gunzipMatch(payload);
+  if (match?.metadata?.match_id?.toLowerCase() !== id || !match.players?.length) return null;
+  return { match, current: match.players.every(p => Object.hasOwn(p, 'performance')) };
 }
 
 // The page plan for one player's act (23 Nov 2026): where each bounded
@@ -353,440 +365,6 @@ async function readMatchArchiveCounts(env, puuid) {
 // manage the way the old KV blob needed — storage is cheap (D1's 5 GB free
 // tier) and unbounded per-player growth here is a non-issue at this scale.
 
-// ── HIDDEN-MMR LIVE CALIBRATION ──────────────────────────────────────────
-// The Hidden MMR card (index.html) predicts each match's RR payout from
-// per-rank-band constants {Bw,Bl,S,K,P} — see index.html's HMM_BANDS comment
-// for the model. Those were fit OFFLINE from a one-time 355-player research
-// corpus (hidden-mmr-research/). This block lets Bw/Bl/P (NOT the round-margin
-// shape S/K — see below) keep improving from real traffic: every real
-// /history cache-miss folds that match into a running per-band accumulator
-// (foldCalibration, below), and /api/calib-model serves the current fit
-// blended with the frozen constants. No Cron Trigger involved (Pages
-// Functions don't support them) — this recalibrates inline, on every lookup,
-// via context.waitUntil so it never adds latency to the response.
-//
-// KEEP FROZEN_BANDS' lo/hi/S/K/U IN SYNC WITH index.html's HMM_BANDS — Bw/Bl/P
-// here are just the same starting point; S/K (the round-margin blowout
-// shape) and U (the underdog slope) are NEVER refit online (identifying a
-// hinge location isn't a simple linear update, and doesn't need to be — only
-// the level constants should drift as the game's RR economy potentially
-// changes over time; U is a slope like S, not a level).
-// Refit again with an UNDERDOG term added for Iron-Ascendant — Riot lists it
-// as an RR factor outright ("whether or not you're the underdog in a match")
-// in the Iron-through-Ascendant article, and the model had everything else on
-// their list. It is 0 from tier 24 up, because the Immortal/Radiant article's
-// own "What affects my RR?" section names only wins, losses and round
-// differential; see UNDERDOG_FREE_MIN_TIER below and index.html's HMM_BANDS
-// comment for the full evidence. U is frozen here and folded into the
-// regressand below, so the accumulator's shape is unchanged.
-// NOTE FOR ANY FUTURE CONSTANT CHANGE: calib_bands holds running sums built
-// from the OLD S/K/U, so those sums are stale the moment this table moves.
-// Reset them on deploy — see the "Resetting the live calibration" note at
-// the bottom of schema.sql.
-// Refit for ALL bands (hidden-mmr-research/refit_immortal_split.py, 10,985
-// combined rows) after finding a band-attribution bug: a match was being
-// filed under the tier it RESULTED in rather than the tier it was actually
-// played at, so any match that promoted/demoted got credited to the wrong
-// band's Bw/Bl. Confirmed on real data — 176/575 same-season tier
-// transitions show the account's underlying elo moving further than
-// last_change reports, by 3-10 RR, matching Riot's documented "minimum 10 RR
-// buffer" floor on promotion (hidden-mmr-research/riot-docs/...). last_change
-// itself was never wrong (it's the clean performance payout, unaffected by
-// that floor) — only which band's fit a transition match counted toward
-// was. Also split Immortal+/Radiant (was one 24-27 band) into three: a
-// live-traffic top-up showed a real, well-powered step-change Imm1->Imm2->
-// Imm3 that the merged band was averaging away, but Imm3 and Radiant turned
-// out statistically indistinguishable even at the larger sample, so 26-27
-// stays merged.
-const FROZEN_BANDS = [
-  { lo: 3, hi: 5, Bw: 18.12, Bl: 16.49, S: 0.58, K: 3, P: 6.07, U: 2.75 }, // Iron
-  { lo: 6, hi: 8, Bw: 18.68, Bl: 17.15, S: 0.45, K: 3, P: 6.09, U: 2.77 }, // Bronze
-  { lo: 9, hi: 11, Bw: 18.30, Bl: 16.45, S: 0.55, K: 4, P: 4.29, U: 2.06 }, // Silver
-  { lo: 12, hi: 14, Bw: 18.88, Bl: 16.53, S: 0.60, K: 5, P: 2.87, U: 1.30 }, // Gold
-  { lo: 15, hi: 17, Bw: 18.18, Bl: 17.19, S: 0.47, K: 4, P: 2.02, U: 0.96 }, // Platinum
-  { lo: 18, hi: 20, Bw: 17.90, Bl: 16.70, S: 0.50, K: 4, P: 1.16, U: 0.79 }, // Diamond
-  { lo: 21, hi: 23, Bw: 17.70, Bl: 17.94, S: 0.35, K: 4, P: 0.29, U: 0.48 }, // Ascendant
-  { lo: 24, hi: 24, Bw: 17.29, Bl: 18.19, S: 0.54, K: 5, P: 0, U: 0 }, // Immortal 1
-  { lo: 25, hi: 25, Bw: 18.40, Bl: 17.46, S: 0.54, K: 5, P: 0, U: 0 }, // Immortal 2
-  { lo: 26, hi: 27, Bw: 19.96, Bl: 16.05, S: 0.54, K: 5, P: 0, U: 0 }, // Immortal 3+/Radiant
-];
-// From this tier up the performance term P is pinned to 0 and never refit,
-// exactly like S/K. Riot: "Immortal and Radiant players' RR is completely
-// reliant on the outcome of the match" (riot-docs/...immortal-and-radiant-
-// ranks). The small P those bands used to carry (0.15/0.12/0.08) was within
-// noise for the corpus behind it, and leaving it free let the online fit
-// keep re-deriving a phantom carry bonus that eats into the convergence
-// signal the card actually reports. KEEP IN SYNC with index.html's
-// HMM_PERF_FREE_MIN_TIER.
-const PERF_FREE_MIN_TIER = 24;
-const isPerfFree = (b) => b.lo >= PERF_FREE_MIN_TIER;
-// The underdog term is pinned to 0 from the same tier up — the docs place it
-// only in Iron-Ascendant ("whether or not you're the underdog in a match",
-// riot-docs/...iron-through-ascendant), while the Immortal/Radiant article's
-// matching "What affects my RR?" section lists only wins, losses and round
-// differential, and the canonical four-factor breakdown never mentions it at
-// all. FROZEN_BANDS already carries U:0 for those bands; this is the belt-and-
-// braces enforcement of it in foldCalibration, so a future edit to that table
-// can't quietly reintroduce an Immortal underdog term into the live fit.
-// KEEP IN SYNC with index.html's HMM_UNDERDOG_FREE_MIN_TIER.
-const UNDERDOG_FREE_MIN_TIER = 24;
-const underdogFor = (b, tierId) => (tierId >= UNDERDOG_FREE_MIN_TIER ? 0 : b.U || 0);
-const CALIB_MIN_N = 400;          // per-band n before the live fit fully replaces the frozen one
-const CALIB_PER_PLAYER_CAP = 500; // lifetime matches one puuid can contribute per band-set
-const CALIB_DECAY = 0.9999;       // per-fold decay on existing sums — lets the model move with
-                                   // a future RR-economy patch instead of accumulating forever
-
-function calibBandFor(tierId) {
-  return FROZEN_BANDS.find((b) => tierId >= b.lo && tierId <= b.hi) || FROZEN_BANDS[FROZEN_BANDS.length - 1];
-}
-
-function emptyBandAccum(b) {
-  return { lo: b.lo, hi: b.hi, n_win: 0, n_loss: 0, Sww: 0, Sll: 0, Swz: 0, Slz: 0, Szz: 0, Swy: 0, Sly: 0, Szy: 0 };
-}
-
-// Solves the 3x3 normal-equations system for one band's {Bw,Bl,P} via
-// Cramer's rule (fine at this scale — 3 unknowns). The Bw/Bl cross-term is
-// always exactly 0 (a row is never both a win and a loss), so this is exact,
-// not approximate, whenever both n_win>0 and n_loss>0.
-function solveBand(a, noP) {
-  const out = {};
-  const haveW = a.n_win > 0 && a.Sww > 1e-9;
-  const haveL = a.n_loss > 0 && a.Sll > 1e-9;
-  if (noP) {
-    // P pinned to 0 (see PERF_FREE_MIN_TIER): fit Bw/Bl alone. Their normal
-    // equations are already orthogonal to each other, so each is just its
-    // own ratio — solving the 3x3 and discarding P instead would leave
-    // Bw/Bl conditioned on a coefficient the model doesn't use.
-    if (haveW) out.Bw = a.Swy / a.Sww;
-    if (haveL) out.Bl = a.Sly / a.Sll;
-    return out;
-  }
-  if (haveW && haveL) {
-    // [[Sww,0,Swz],[0,Sll,Slz],[Swz,Slz,Szz]] . [Bw,Bl,P] = [Swy,Sly,Szy]
-    const { Sww, Sll, Swz, Slz, Szz, Swy, Sly, Szy } = a;
-    const M = [
-      [Sww, 0, Swz],
-      [0, Sll, Slz],
-      [Swz, Slz, Szz],
-    ];
-    const sol = solve3x3(M, [Swy, Sly, Szy]);
-    if (sol) { out.Bw = sol[0]; out.Bl = sol[1]; out.P = sol[2]; }
-  } else if (haveW) {
-    // No loss rows yet for this band — solve the reduced 2x2 (Bw,P) system.
-    const sol = solve2x2(a.Sww, a.Swz, a.Swz, a.Szz, a.Swy, a.Szy);
-    if (sol) { out.Bw = sol[0]; out.P = sol[1]; }
-  } else if (haveL) {
-    const sol = solve2x2(a.Sll, a.Slz, a.Slz, a.Szz, a.Sly, a.Szy);
-    if (sol) { out.Bl = sol[0]; out.P = sol[1]; }
-  }
-  return out;
-}
-
-function solve2x2(a11, a12, a21, a22, y1, y2) {
-  const det = a11 * a22 - a12 * a21;
-  if (Math.abs(det) < 1e-9) return null;
-  return [(y1 * a22 - a12 * y2) / det, (a11 * y2 - y1 * a21) / det];
-}
-
-function solve3x3(M, y) {
-  const det3 = (m) =>
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
-    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-  const D = det3(M);
-  if (Math.abs(D) < 1e-9) return null;
-  const withCol = (col) => M.map((row, i) => row.map((v, j) => (j === col ? y[i] : v)));
-  return [det3(withCol(0)) / D, det3(withCol(1)) / D, det3(withCol(2)) / D];
-}
-
-// Calibration storage lives in APP_DB's calib_bands table — see schema.sql.
-async function getCalibModel(env) {
-  try {
-    const { results } = await env.APP_DB.prepare("SELECT * FROM calib_bands").all();
-    if (results?.length) {
-      const updatedAt = results.reduce((a, r) => (r.updated_at && (!a || r.updated_at > a) ? r.updated_at : a), null);
-      return { bands: results, updatedAt };
-    }
-  } catch (e) {
-    // D1 unbound/unreachable — fall back to frozen-only rather than failing.
-  }
-  return { bands: FROZEN_BANDS.map(emptyBandAccum), updatedAt: null };
-}
-
-// GET /api/calib-model — blends each band's live fit with the frozen research
-// constants, weighted by how much live data that band has (see CALIB_MIN_N).
-// S/K/U are always the frozen values; only Bw/Bl/P ever move. U is echoed
-// back rather than omitted so the client doesn't have to reconcile a live
-// band against its own frozen table (hmmBand still guards for it, since a
-// response cached from before U existed won't carry one).
-async function handleCalibModel(env) {
-  const model = await getCalibModel(env);
-  const bands = FROZEN_BANDS.map((frozen) => {
-    const acc = model.bands.find((x) => x.lo === frozen.lo && x.hi === frozen.hi) || emptyBandAccum(frozen);
-    const noP = isPerfFree(frozen);
-    const live = solveBand(acc, noP);
-    const wBw = Math.min(1, acc.n_win / CALIB_MIN_N);
-    const wBl = Math.min(1, acc.n_loss / CALIB_MIN_N);
-    const wP = Math.min(1, (acc.n_win + acc.n_loss) / CALIB_MIN_N);
-    const blend = (frozenVal, liveVal, w) => (liveVal == null ? frozenVal : frozenVal * (1 - w) + liveVal * w);
-    return {
-      lo: frozen.lo, hi: frozen.hi,
-      Bw: blend(frozen.Bw, live.Bw, wBw),
-      Bl: blend(frozen.Bl, live.Bl, wBl),
-      S: frozen.S, K: frozen.K, U: underdogFor(frozen, frozen.lo),
-      P: noP ? 0 : blend(frozen.P, live.P, wP),
-      live: wP >= 1,
-      n: acc.n_win + acc.n_loss,
-    };
-  });
-  return new Response(JSON.stringify({ bands, updatedAt: model.updatedAt }), {
-    status: 200,
-    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
-  });
-}
-
-// A single HenrikDev v4 match object (full kill-feed + round-by-round economy)
-// runs ~350-400KB; a real /history page (size=10) is 3.5MB+. JSON.parse-ing
-// the whole body here once blew this project's 10ms Workers CPU budget and
-// 503'd the ENTIRE request — confirmed empirically against production:
-// 2 matches (~780KB) parses fine, 3+ (~1.3MB+) reliably exceeds the limit,
-// and context.waitUntil's CPU counts against the same request budget, so it
-// takes the client-facing response down with it, not just this fold. So we
-// never JSON.parse the full body — only cheaply scan (plain char comparisons,
-// no object allocation) for the first MAX_FOLD_MATCHES top-level array
-// elements and parse just that tiny slice. bodyText itself is never touched,
-// so the client still gets every match in the real response regardless —
-// this only limits how many matches calibration gets to learn from per call,
-// same "nice to have, not load-bearing" tradeoff already made elsewhere here.
-const MAX_FOLD_MATCHES = 1;
-// Bounding by match COUNT alone turned out not to be enough: real match
-// payloads vary a lot in size (longer/overtime games carry much bigger
-// kill-feed and round-economy blocks), so "1 match" can still be large
-// enough, on top of an already-multi-MB total response, to tip a request
-// over the CPU budget for some accounts even though it never does for
-// others — confirmed empirically (same request, same code, fails for one
-// real player's matches and not another's). So this is a second, blunter
-// gate on the RAW body size before doing any scanning/parsing at all —
-// skip folding entirely once the response is already large, regardless of
-// what's inside it. This trades away calibration folding on most real
-// (multi-match) page loads in exchange for guaranteeing /history itself
-// never regresses again, which matters more than the fold running.
-const MAX_FOLD_BODY_BYTES = 900_000;
-function extractLeadingMatchesRaw(bodyText, maxN) {
-  if (bodyText.length > MAX_FOLD_BODY_BYTES) return null;
-  const keyIdx = bodyText.search(/"data"\s*:\s*\[/);
-  if (keyIdx === -1) return null;
-  const start = bodyText.indexOf("[", keyIdx);
-  if (start === -1) return null;
-  const slices = [];
-  let depth = 0, inStr = false, esc = false, elemStart = -1;
-  for (let i = start + 1; i < bodyText.length; i++) {
-    const c = bodyText[i];
-    if (inStr) {
-      if (esc) esc = false;
-      else if (c === "\\") esc = true;
-      else if (c === '"') inStr = false;
-      continue;
-    }
-    if (c === '"') { inStr = true; continue; }
-    if (c === "{" || c === "[") {
-      if (depth === 0) elemStart = i;
-      depth++;
-    } else if (c === "}" || c === "]") {
-      depth--;
-      if (depth === 0 && elemStart !== -1) {
-        slices.push(bodyText.slice(elemStart, i + 1));
-        elemStart = -1;
-        if (slices.length >= maxN) return slices;
-      } else if (depth < 0) {
-        return slices; // hit the data array's own closing bracket
-      }
-    }
-  }
-  return slices;
-}
-
-// Folds one /history response's matches into the live calibration model.
-// Mirrors index.html's hmmMatchRow() row-by-row — KEEP IN SYNC WITH IT.
-// Derives everything server-side from HenrikDev's own trusted response
-// (never from client-submitted numbers), so a real account can only ever
-// contribute its own real matches.
-async function foldCalibration(env, bodyText, routeInfo) {
-  let matches;
-  try {
-    const raw = extractLeadingMatchesRaw(bodyText, MAX_FOLD_MATCHES);
-    if (!raw || !raw.length) return;
-    matches = raw.map((s) => JSON.parse(s));
-  } catch (e) {
-    return;
-  }
-  if (!matches.length) return;
-
-  // Identify "me" the same way processMatch() does: puuid isn't known to
-  // this route (only name/tag/region/platform are), so match on name+tag —
-  // fine here since we only need approximate identity for finding rrhist,
-  // not exact cross-rename continuity like the client's PUUID-first lookup.
-  const wantName = (routeInfo.name || "").toLowerCase().trim();
-  const wantTag = (routeInfo.tag || "").toLowerCase().trim();
-
-  let puuid = null;
-  for (const m of matches) {
-    const me = (m.players || []).find(
-      (p) => p.name?.toLowerCase().trim() === wantName && p.tag?.toLowerCase().trim() === wantTag
-    );
-    if (me?.puuid) { puuid = me.puuid; break; }
-  }
-  if (!puuid) return; // can't find this player in their own match list — bail quietly
-
-  const candidateIds = [...new Set(
-    matches.map((m) => (m.metadata || {}).match_id ?? m.match_id ?? null).filter(Boolean)
-  )];
-  if (!candidateIds.length) return;
-
-  let seenSet = new Set(), seenCount = 0;
-  try {
-    const placeholders = candidateIds.map((_, i) => `?${i + 2}`).join(",");
-    const [seenRows, countRow] = await Promise.all([
-      env.APP_DB.prepare(`SELECT match_id FROM calib_seen WHERE puuid=?1 AND match_id IN (${placeholders})`)
-        .bind(puuid, ...candidateIds).all(),
-      env.APP_DB.prepare("SELECT COUNT(*) AS c FROM calib_seen WHERE puuid=?1").bind(puuid).first(),
-    ]);
-    seenSet = new Set((seenRows.results || []).map((r) => r.match_id));
-    seenCount = countRow?.c ?? 0;
-  } catch (e) {
-    // D1 unbound/unreachable — nothing to fold against, bail quietly.
-    return;
-  }
-  if (seenCount >= CALIB_PER_PLAYER_CAP) return; // lifetime cap reached — stop contributing, card still works fine
-
-  let rrHist = new Map();
-  try {
-    const placeholders = candidateIds.map((_, i) => `?${i + 2}`).join(",");
-    const { results } = await env.APP_DB
-      .prepare(`SELECT match_id, data FROM rr_history WHERE puuid=?1 AND match_id IN (${placeholders})`)
-      .bind(puuid, ...candidateIds).all();
-    for (const r of results || []) {
-      try { rrHist.set(r.match_id, JSON.parse(r.data)); } catch (e) {}
-    }
-  } catch (e) {
-    // D1 unbound/unreachable — proceed with no RR data (every row below skips).
-  }
-
-  const bandDeltas = new Map(); // key "lo:hi" -> partial accumulator delta
-  const newSeenIds = [];
-
-  for (const m of matches) {
-    const meta = m.metadata || {};
-    const matchId = meta.match_id ?? m.match_id ?? null;
-    if (!matchId || seenSet.has(matchId)) continue;
-    const players = m.players || [];
-    const me = players.find((p) => p.puuid === puuid);
-    if (!me) continue;
-
-    const myTierId = me.tier?.id ?? me.currenttier ?? 0;
-    if (!myTierId || myTierId < 3) continue; // placements excluded, same as hmmMatchRow
-
-    const histEntry = rrHist.get(matchId);
-    const actualRR = histEntry?.last_change;
-    if (actualRR == null || Math.abs(actualRR) > 200) continue; // no RR data yet, or implausible — sanity bound, not abuse guard
-
-    const myTeamId = me.team_id?.toLowerCase();
-    let myR, opR;
-    const teamsRaw = m.teams;
-    if (Array.isArray(teamsRaw)) {
-      const myT = teamsRaw.find((t) => t.team_id?.toLowerCase() === myTeamId);
-      const opT = teamsRaw.find((t) => t.team_id?.toLowerCase() !== myTeamId);
-      myR = myT?.rounds?.won ?? myT?.rounds_won;
-      opR = opT?.rounds?.won ?? opT?.rounds_won;
-    } else if (teamsRaw && typeof teamsRaw === "object") {
-      const myT = myTeamId ? teamsRaw[myTeamId] : null;
-      const opTeamId = myTeamId === "red" ? "blue" : "red";
-      const opT = teamsRaw[opTeamId] || null;
-      if (typeof myT === "number") { myR = myT; opR = typeof opT === "number" ? opT : null; }
-      else if (myT && typeof myT === "object") { myR = myT.rounds_won ?? myT.rounds?.won; opR = opT?.rounds_won ?? opT?.rounds?.won; }
-    }
-    if (myR == null || opR == null || myR === opR) continue; // no round data, or a genuine draw — excluded same as hmmMatchRow
-    const won = myR > opR;
-    const rd = Math.abs(myR - opR);
-    if (rd > 13) continue; // sanity bound
-
-    const myPartyId = me.party_id ?? null;
-    const pen = (meta.party_rr_penaltys || []).find((p) => p.party_id === myPartyId)?.penalty ?? 0;
-
-    const acss = players
-      .map((p) => { const s = p.stats || p; const score = s.score ?? s.combat_score ?? 0; const rp = s.rounds_played ?? s.roundsPlayed ?? (myR + opR); return rp > 0 ? score / rp : null; })
-      .filter((a) => a != null && a > 0);
-    if (acss.length < 5) continue;
-    const mean = acss.reduce((x, y) => x + y, 0) / acss.length;
-    const sd = Math.sqrt(acss.reduce((s, a) => s + (a - mean) ** 2, 0) / acss.length);
-    if (sd <= 0) continue;
-    const meStats = me.stats || me;
-    const myScore = meStats.score ?? meStats.combat_score ?? 0;
-    const myRp = meStats.rounds_played ?? meStats.roundsPlayed ?? (myR + opR);
-    const myAcs = myRp > 0 ? myScore / myRp : null;
-    if (myAcs == null) continue;
-    const z = (myAcs - mean) / sd;
-    if (Math.abs(z) > 6) continue; // sanity bound
-
-    // Underdog gap, same definition as index.html's lobbyAvgTier: mean tier
-    // over the rated players in the lobby (unrated excluded, me included),
-    // minus my own tier. Skip the match if nobody in it is rated — U can't be
-    // applied, and folding the row without it would let the online fit push
-    // Bw/Bl back toward absorbing the underdog effect. (Immortal+ rows have
-    // U=0 and so are unaffected either way; the client skips them too, which
-    // is what keeps the two row sets identical.)
-    const lobbyTiers = players.map((p) => p.tier?.id ?? p.currenttier ?? 0).filter((n) => n >= 3);
-    if (!lobbyTiers.length) continue;
-    const gap = lobbyTiers.reduce((x, y2) => x + y2, 0) / lobbyTiers.length - myTierId;
-    if (Math.abs(gap) > 10) continue; // sanity bound
-
-    const b = calibBandFor(myTierId);
-    const bandKey = `${b.lo}:${b.hi}`;
-    const base0 = b.S * Math.max(0, rd - b.K);
-    // U is frozen, so its contribution is a known constant — subtract it from
-    // the regressand rather than adding a fourth unknown, exactly as S/K are
-    // already handled. Keeps the calib_bands accumulator's shape unchanged.
-    const y = actualRR - (won ? 1 : -1) * (1 - pen) * base0 - underdogFor(b, myTierId) * gap;
-
-    let d = bandDeltas.get(bandKey);
-    if (!d) { d = { lo: b.lo, hi: b.hi, n_win: 0, n_loss: 0, Sww: 0, Sll: 0, Swz: 0, Slz: 0, Szz: 0, Swy: 0, Sly: 0, Szy: 0 }; bandDeltas.set(bandKey, d); }
-    d.Szz += z * z;
-    d.Szy += z * y;
-    if (won) { d.n_win++; d.Sww += (1 - pen) ** 2; d.Swz += (1 - pen) * z; d.Swy += (1 - pen) * y; }
-    else { d.n_loss++; d.Sll += (1 - pen) ** 2; d.Slz += -(1 - pen) * z; d.Sly += -(1 - pen) * y; }
-
-    newSeenIds.push(matchId);
-  }
-
-  if (!newSeenIds.length) return; // nothing new — don't touch D1
-
-  const nowIso = new Date().toISOString();
-  // One atomic UPDATE per touched band: decay + add in a single statement
-  // (D1/SQLite numbered params let ?1 — the decay factor — repeat across all
-  // ten sums), so there's no get-then-put race the way KV had.
-  const bandStmts = [...bandDeltas.values()].map((d) =>
-    env.APP_DB.prepare(
-      `UPDATE calib_bands SET
-         n_win=n_win*?1+?2, n_loss=n_loss*?1+?3,
-         Sww=Sww*?1+?4, Sll=Sll*?1+?5, Swz=Swz*?1+?6, Slz=Slz*?1+?7,
-         Szz=Szz*?1+?8, Swy=Swy*?1+?9, Sly=Sly*?1+?10, Szy=Szy*?1+?11,
-         updated_at=?12
-       WHERE lo=?13`
-    ).bind(CALIB_DECAY, d.n_win, d.n_loss, d.Sww, d.Sll, d.Swz, d.Slz, d.Szz, d.Swy, d.Sly, d.Szy, nowIso, d.lo)
-  );
-  const seenStmts = newSeenIds.map((matchId) =>
-    env.APP_DB.prepare("INSERT OR IGNORE INTO calib_seen (puuid, match_id, seen_at) VALUES (?1,?2,?3)")
-      .bind(puuid, matchId, nowIso)
-  );
-
-  try {
-    await env.APP_DB.batch([...bandStmts, ...seenStmts]);
-  } catch (e) {
-    // Non-fatal — worst case this fold's contribution is lost, same
-    // best-effort tradeoff already accepted for the rate limiter's own KV use.
-  }
-}
-
 // Public route -> real upstream HenrikDev path + this route's cache TTL.
 const ROUTES = [
   {
@@ -820,7 +398,7 @@ const ROUTES = [
     upstream: m=>`/valorant/v4/by-puuid/matches/${m[1]}/${m[2]}/${m[3]}`,
     cacheTtl:150,
     historyByPuuid:true,
-    foldCalibration:true,
+    matchList:true,
   },
   {
     match: /^\/name-backfill\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
@@ -857,7 +435,8 @@ const ROUTES = [
     // /api/account-by-puuid/{puuid}
     match: /^\/account-by-puuid\/([^/]+)$/,
     upstream: (m) => `/valorant/v1/by-puuid/account/${m[1]}?force=true`,
-    cacheTtl: 300, // Current Riot IDs for profiles and duos: refresh every five minutes.
+    cacheTtl: 300, // A searched profile's current Riot ID: refresh every five minutes.
+    teammateTtl: 86400, // Duo names: Riot allows a rename every 90 days, so a day is recent enough.
     trackAccount: true,
     accountByPuuid: true,
   },
@@ -886,7 +465,7 @@ const ROUTES = [
     upstream: (m) => `/valorant/v4/matches/${m[1]}/${m[2]}/${m[3]}/${m[4]}`,
     historyByName: true,
     cacheTtl: 150, // individual matches are immutable, but the list grows as new ones finish
-    foldCalibration: true,
+    matchList: true,
   },
   {
     // Compact stored records provide IDs and season IDs for games missing
@@ -1086,11 +665,15 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
       res.headers.set('Cache-Control','no-store');return res;
     }catch{return json({error:'Coverage storage unavailable'},503);}
   }
-  // No HenrikDev counterpart — a pure local D1 read, so it's handled before
-  // the upstream ROUTES matching below rather than shoehorned into it. No
-  // hard-fail on a missing CALIB_DB binding: getCalibModel() already falls
-  // back to the frozen constants, which is a perfectly good response.
-  if (requestPath === "/calib-model") return handleCalibModel(env);
+  // The collector's readiness probe (.github/scripts/request-scheduler.mjs)
+  // checks the X-Workflow-Pacing header here before it sends traffic. The path
+  // is left from the removed hidden-MMR card; a run lasts hours, so renaming it
+  // would break runs that are already going.
+  if (requestPath === "/calib-model") {
+    const res = json({ data: { ready: true } }, 200);
+    res.headers.set('Cache-Control', 'no-store');
+    return res;
+  }
 
   const archiveCountsMatch = requestPath.match(MATCH_ARCHIVE_COUNTS_ROUTE);
   if (archiveCountsMatch) return readMatchArchiveCounts(env, archiveCountsMatch[1].toLowerCase());
@@ -1189,10 +772,10 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   // sent to HenrikDev and never lets a caller supply match contents.
   const scanId=new RegExp(`^${UUID}$`,'i').test(url.searchParams.get('scan')||'')?url.searchParams.get('scan'):null;
   url.searchParams.delete('scan');
-  const archivePuuid = route.historyByPuuid?match[3].toLowerCase():route.foldCalibration && url.searchParams.get('mode') === 'competitive'
+  const archivePuuid = route.historyByPuuid?match[3].toLowerCase():route.matchList && url.searchParams.get('mode') === 'competitive'
     && new RegExp(`^${UUID}$`, 'i').test(url.searchParams.get('puuid') || '')
     ? url.searchParams.get('puuid').toLowerCase() : null;
-  if (route.foldCalibration) url.searchParams.delete('puuid');
+  if (route.matchList) url.searchParams.delete('puuid');
   if(route.historyByPuuid){
     const startText=url.searchParams.get('start')||'0';
     const start=Number(startText);
@@ -1221,7 +804,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   } else if (route.accountByPuuid) {
     match[1] = match[1].toLowerCase();
     url.pathname = PREFIX + '/account-by-puuid/' + match[1];
-    url.search = ''; // Share the five-minute cache; callers cannot override force.
+    url.search = ''; // One cache key per account; callers cannot override force.
   } else if (route.matchDetail || route.noQuery) {
     url.search = '';
   } else if (route.trackAccount) {
@@ -1274,14 +857,17 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   // Never put workflow credentials in an edge-cache key or cached request.
   const cacheUrl = new URL(url);
   cacheUrl.pathname = cachePath;
-  // Retire the old day-long account cache after introducing current duo names.
-  if (route.accountByPuuid) cacheUrl.searchParams.set('_identity', 'current-v1');
+  // Teammate-name refreshes are optional display data: they accept a day-old
+  // answer, while a searched profile is refreshed every five minutes.
+  const teammateLookup=!!route.accountByPuuid&&request.headers.get('X-Name-Lookup')==='teammate';
+  const identityKey=identity=>{const key=new URL(cacheUrl);key.searchParams.set('_identity',identity);return new Request(key.toString());};
+  if (route.accountByPuuid) cacheUrl.searchParams.set('_identity', teammateLookup ? 'teammate-v1' : 'current-v1');
   // Old details were cached for a day and lists for 150s. Change the namespace
   // once for the new schema; callers cannot supply a cache-bypass token.
-  if (route.matchDetail || route.foldCalibration) cacheUrl.searchParams.set('_payload', 'performance-v1');
+  if (route.matchDetail || route.matchList) cacheUrl.searchParams.set('_payload', 'performance-v1');
   const cacheKey = new Request(cacheUrl.toString());
   const cached = workflow || route.rrCollect || route.rrFeature || route.rrHeal || route.rrBackfill || route.nameBackfill || (route.nameHistory && !storedNameHistory.history.length)
-    ? null : await cache.match(cacheKey);
+    ? null : await cache.match(cacheKey) || (teammateLookup ? await cache.match(identityKey('current-v1')) : null);
   if (cached) {
     if(route.trackAccount&&!match.noTrack){
       // Corpus enrolment is a side effect; a failed write must not block a search.
@@ -1303,7 +889,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
         const res = json(body,200); res.headers.set('X-Proxy-Cache','HIT');res.headers.set('Cache-Control','no-store');return res;
       } catch { return json({error:'Name history storage unavailable'},503); }
     }
-    if (route.foldCalibration && archivePuuid && !scanId) {
+    if (route.matchList && archivePuuid && !scanId) {
       context.waitUntil(cached.clone().text().then(body => saveMatchArchivePage(env, body, archivePuuid)).catch(() => {}));
     }
     const res = new Response(cached.body, cached);
@@ -1311,16 +897,39 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     return res;
   }
 
+  // The archive is shared: a match another search already saved costs nothing.
+  // A detail HenrikDev recently said it does not have is not bought again.
+  let archived=null;
+  const archivedResponse=async()=>{
+    const body=JSON.stringify({status:200,data:archived.match});
+    if(scanId){
+      try{await observeCoverageResponse(env,scanId,route,match,url,body);}
+      catch{/* Never certify a page whose archive/evidence write failed. */}
+    }
+    const headers={'Content-Type':'application/json'};
+    if(archived.current&&!workflow)context.waitUntil(cache.put(cacheKey,
+      new Response(body,{headers:{...headers,'Cache-Control':`public, max-age=${route.cacheTtl}`}})));
+    return new Response(body,{headers:{...headers,'X-Proxy-Cache':'ARCHIVE'}});
+  };
+  if(route.matchDetail&&env.APP_DB){
+    try{archived=await archivedMatchDetail(env,match[2]);}catch{/* Upstream still has it. */}
+    if(archived?.current)return archivedResponse();
+    if((await unavailableMatches(env.APP_DB,[{id:match[2],region:match[1]}])).size){
+      if(archived)return archivedResponse();
+      const res=json({errors:[{code:0,message:'Match not found'}]},404);
+      res.headers.set('Cache-Control','no-store');return res;
+    }
+  }
+
   // Cache and D1-only responses have already returned. Reserve a distinct slot
   // atomically for the selected key immediately before a real upstream call.
   // A collector call waits on its own pool only. It used to borrow site-key
   // units while 30 stayed free, which left every visitor window at about 32:
   // too few for a search to reach its first history page (live test, 25 Nov
-  // 2026, docs/profile-quota-reserve.md). Teammate-name refreshes are optional display data: they spend the
+  // 2026, docs/profile-quota-reserve.md). Teammate-name refreshes spend the
   // collector's workflow key, never the visitors' public quota. Without that
   // key configured (local development) they stay on the public key.
-  const teammateLookup=request.headers.get('X-Name-Lookup')==='teammate';
-  const namePool=!workflow&&!!route.accountByPuuid&&!!env.HENRIK_WORKFLOW_KEY&&teammateLookup;
+  const namePool=!workflow&&!!env.HENRIK_WORKFLOW_KEY&&teammateLookup;
   // A search's account lookup may use the public reserve
   // (lib/upstream-pacing.mjs PUBLIC_PROFILE_RESERVE); teammate names may not.
   const profileLookup=!workflow&&!!route.trackAccount&&!teammateLookup;
@@ -1455,6 +1064,12 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     catch{return storageFailure('RR retry could not be saved');}
   }
 
+  if(route.matchDetail&&upstream.status===404&&scanId){
+    try{await noteMissingMatch(env.APP_DB,scanId,match[2],match[1]);}
+    catch{/* Before migration 0023, or D1 unavailable: asked again next time. */}
+  }
+  if(route.matchDetail&&upstream.status===404&&archived)return archivedResponse();
+
   if (route.nameHistory && upstream.status >= 500 && storedNameHistory.history.length) {
     return savedNameHistoryResponse(storedNameHistory, 'SAVED-REFRESH-DEFERRED', true);
   }
@@ -1510,15 +1125,8 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     }
   }
 
-  if (upstream.status === 200 && route.foldCalibration) {
-    if (archivePuuid && !scanId) context.waitUntil(saveMatchArchivePage(env, bodyText, archivePuuid).catch(() => {}));
-    // Fire-and-forget: never touches bodyText/the response, so this adds
-    // zero latency to the user-facing request either way.
-    context.waitUntil(
-      foldCalibration(env, bodyText, {
-        region: match[1], platform: match[2], name: route.historyByPuuid?null:decodeURIComponent(match[3]), tag: route.historyByPuuid?null:match[4],
-      }).catch(() => {})
-    );
+  if (upstream.status === 200 && route.matchList && archivePuuid && !scanId) {
+    context.waitUntil(saveMatchArchivePage(env, bodyText, archivePuuid).catch(() => {}));
   }
 
   if(upstream.status===200&&scanId){
@@ -1554,6 +1162,12 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
       console.error('RR account enrolment failed');
       unsaved = true;
     }
+    // A PUUID search asks for the name history next. This answer is the same
+    // forced lookup that route would buy, so save the name it reports.
+    if(route.accountByPuuid&&!workflow&&!teammateLookup&&env.APP_DB){
+      try{await noteCurrentName(env.APP_DB,{...JSON.parse(bodyText).data,puuid:match[1]},observedAt,NAME_HISTORY_REFRESH_MS);}
+      catch{console.error('Current name could not be saved');}
+    }
   }
 
   if(upstream.status===200&&(route.rrCollect||route.rrFeature)){
@@ -1585,14 +1199,16 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   // 429 with retryAfterMs in the body.
 
   if (upstream.status === 200 && !workflow && !unsaved && !route.nameBackfill && !route.rrCollect && !route.rrFeature && !route.rrHeal) {
-    const cacheRes = new Response(bodyText, {
+    const cacheCopy = ttl => new Response(bodyText, {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": `public, max-age=${route.cacheTtl}`,
+        "Cache-Control": `public, max-age=${ttl}`,
       },
     });
-    context.waitUntil(cache.put(cacheKey, cacheRes));
+    context.waitUntil(cache.put(cacheKey, cacheCopy(teammateLookup ? route.teammateTtl : route.cacheTtl)));
+    // A profile search also renews the name shown to this player's duos.
+    if (route.accountByPuuid && !teammateLookup) context.waitUntil(cache.put(identityKey('teammate-v1'), cacheCopy(route.teammateTtl)));
   }
 
   return res;

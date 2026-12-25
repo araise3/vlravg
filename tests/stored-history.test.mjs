@@ -92,9 +92,15 @@ test('unavailable old match details do not prevent later archived games from loa
   };
   const recover=runInNewContext(html.slice(start,end)+'\nrecoverStoredSeasonMatches',context);
   const matches=[];
-  await recover(matches,new Set(),1);
+  // The proxy decides whether a 404 still lets the act count as complete.
+  assert.equal(await recover(matches,new Set(),1),true);
   assert.equal(matches.length,1);
   assert.equal(matches[0].metadata.match_id,'available');
+  context.apiGet=async url=>{
+    if(url.includes('/stored-matches/'))return{j:{data:ids.map(id=>({meta:{id,season:{id:season}},stats:{puuid}})),results:{after:0}}};
+    throw new Error('API 500');
+  };
+  assert.equal(await recover([],new Set(),1),false,'any other failure leaves the act incomplete');
 });
 
 test('archive recovery fetches transferred matches from their recorded region',async()=>{
