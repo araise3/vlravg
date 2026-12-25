@@ -816,7 +816,11 @@ function watchReplay(id){
 // to the match. States: loading, old (parsed before round facts existed),
 // mismatch, error, aligned {clutches, agrees with the kill-feed detection}.
 async function loadReplayClutches(id){
-  if(replayImport.clutches.has(id)||replayImport.status.get(id)?.status!=='parsed')return;
+  // A failed load is tried again when the card is next opened.
+  const known=replayImport.clutches.get(id);
+  if((known&&known.state!=='error')||replayImport.status.get(id)?.status!=='parsed')return;
+  // The verdict is the searched player's, so it dies with their search.
+  const generation=_analysisGen;
   replayImport.clutches.set(id,{state:'loading'});
   let verdict;
   try{
@@ -837,6 +841,7 @@ async function loadReplayClutches(id){
       }
     }
   }catch{verdict={state:'error'};}
+  if(generation!==_analysisGen)return;
   replayImport.clutches.set(id,verdict);
   emit();
 }
@@ -1412,7 +1417,7 @@ function runAnalysis(searchOverride,{fromUrl=false,initialAct=null}={}){
   headerInfo=null;trackerHref='';
   CURRENT_TIER_ID=null;
   CURRENT_RR=null;
-  allMatches=[];statMatches=[];mhVisible=PER_PAGE;mhData=[];mhDayStats={};replayImport.status.clear();replayImport.notes.clear();
+  allMatches=[];statMatches=[];mhVisible=PER_PAGE;mhData=[];mhDayStats={};replayImport.status.clear();replayImport.notes.clear();replayImport.clutches.clear();
   _rrChangeByMatchId={};_rrDetailsByMatchId={};_preRRByMatchId={};_preTierByMatchId={};_postRRByMatchId={};_postTierByMatchId={};_refundedRRByMatchId={};_derankProtectedByMatchId={};_rrDodges=[];
   allTeammates=[];allEncounters=[];serverData=[];serverPartySize=0;serverFilteredMatchCount=0;lobbyRankPartySize=0;lobbyRankFilteredMatchCount=0;rrMovementZoomTier=null;
   lobbyRankData=[];partySizeData=[];overviewStats=null;
@@ -2756,6 +2761,13 @@ function getActInfoByUuid(uuid){
   const id=uuid.toLowerCase();
   return (_actMeta&&_actMeta[id])||HARDCODED_ACT_META[id]||null;
 }
+// When the act after the one starting at `start` begins (its own end), or
+// Infinity while no later act is known.
+function actStartAfter(start){
+  const actMeta=_actMeta&&Object.keys(_actMeta).length?_actMeta:HARDCODED_ACT_META;
+  return Math.min(...Object.values(actMeta).map(info=>info?.start)
+    .filter(value=>Number.isFinite(value)&&value>start));
+}
 
 // Twice a year Valorant does a "total" rank reset — everyone recalibrates through
 // five placement games, so ranks (and the avg-lobby-rank figure) run low for about
@@ -3535,9 +3547,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     }else storedTimeline.close();
     const targetActStart=getActInfoByUuid(TARGET_SEASON)?.start??null;
     if(TARGET_SEASON&&TARGET_SEASON.toLowerCase()!==liveCurrentActId&&targetActStart!=null){
-      const actMeta=_actMeta&&Object.keys(_actMeta).length?_actMeta:HARDCODED_ACT_META;
-      const nextActStart=Math.min(...Object.values(actMeta).map(info=>info?.start)
-        .filter(value=>Number.isFinite(value)&&value>targetActStart));
+      const nextActStart=actStartAfter(targetActStart);
       // The MMR games of every later act guess the act's start offset.
       let estimate=null;
       if(mmrSeasonStats)estimate=Object.entries(mmrSeasonStats).reduce((sum,[id,stats])=>{
@@ -4130,19 +4140,22 @@ function computePlaytime(){
   const withDur=allMatches.filter(m=>m.startedAtMs!=null&&m.durationMs!=null&&m.durationMs>0);
   if(!withDur.length)return{value:'—',title:''};
   const totalMs=withDur.reduce((s,m)=>s+m.durationMs,0);
-  const totalH=Math.floor(totalMs/3600000);
-  const totalM=Math.round((totalMs%3600000)/60000);
-  // Average hours per day since the targeted act started, only when that
-  // start date is known (live data or the hardcoded snapshot).
+  const totalMin=Math.round(totalMs/60000);
+  const totalH=Math.floor(totalMin/60),totalM=totalMin%60;
+  // Average hours per day of the targeted act so far (a finished act counts
+  // up to the next one's start), only when its start date is known (live data
+  // or the hardcoded snapshot).
   const seasonStartMs=getActInfoByUuid(TARGET_SEASON)?.start??null;
+  const nextStartMs=seasonStartMs!=null?actStartAfter(seasonStartMs):Infinity;
+  const actOver=nextStartMs<=Date.now();
   const avgHoursPerDay=seasonStartMs!=null
-    ?(totalMs/3600000/Math.max(1,Math.ceil((Date.now()-seasonStartMs)/86400000))).toFixed(1)
+    ?(totalMs/3600000/Math.max(1,Math.ceil((Math.min(Date.now(),nextStartMs)-seasonStartMs)/86400000))).toFixed(1)
     :null;
   // Hours only past a day's worth, otherwise Xh Ym.
   return{
     value:totalH>=24?`${totalH}h`:`${totalH}h ${totalM}m`,
     title:avgHoursPerDay!=null
-      ?`${totalH}h ${totalM}m across ${withDur.length} match${withDur.length===1?'':'es'} — ${avgHoursPerDay}h per day since season start`
+      ?`${totalH}h ${totalM}m across ${withDur.length} match${withDur.length===1?'':'es'} — ${avgHoursPerDay}h per day ${actOver?'over the act':'since season start'}`
       :`${totalH}h ${totalM}m across ${withDur.length} match${withDur.length===1?'':'es'}`,
   };
 }

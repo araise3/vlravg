@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInContext, runInNewContext } from 'node:vm';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { onRequestGet } from '../functions/api/[[path]].js';
@@ -846,6 +846,7 @@ test('an older-act search seeds from MMR and starts its scan on a newer-act over
   const rows=[...make(37,NEWER,ACT_BOUNDARY+40*HOUR),...make(25,season,ACT_BOUNDARY),...make(30,OLDER,targetStart)];
   const meta={[NEWER]:{start:ACT_BOUNDARY},[season]:{start:targetStart},[OLDER]:{start:targetStart-60*24*HOUR}};
   Object.assign(client.context,{_actMeta:meta,currentActId:()=>NEWER,getActInfoByUuid:id=>meta[id.toLowerCase()]||null});
+  runInContext(extract('function actStartAfter(','\n\n// Twice a year'),client.context);
   const original=client.context.apiGet;
   client.context.apiGet=async(url,...rest)=>{
     if(url.includes('/rank/')){client.urls.push(url);return{j:{data:{current:null,seasonal:[
