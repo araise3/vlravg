@@ -396,6 +396,10 @@ All hand-built charts follow one system, checked against the dataviz method:
   (`chartTooltipPlacement`, measured on the tooltip's own width). The
   Overview's RR line (`RecentRRCard`) got the same tooltip and placement the
   same day; its rank line shows only when the match recorded the rank after.
+  Since 25 Dec 2026 (on request, after Spell UI's chart) that card's
+  crosshair, dot and tooltip glide between matches in 200 ms (`.chart-glide`,
+  `ChartTooltip`'s `glide`) instead of jumping; they appear in place on
+  entering the chart and jump as before under reduced motion.
   So did RR by session (`RRSessionChart`): the net with games and record
   ("+30  5 games, 4–1"), then the rank after; the date and times stay in the
   bar's aria-label.

@@ -218,3 +218,22 @@ test('the overview RR line uses the RR page tooltip: two short lines that trail 
   for(const gone of [/so far/,/tt-key/,/RESULT_LABEL/,/match \{active\} of/])assert.doesNotMatch(tooltip,gone);
   assert.match(card,/if\(dx\)setHeading\(dx>0\?'right':'left'\)/);
 });
+
+test('the overview RR crosshair, dot and tooltip glide by transform, and not under reduced motion',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=file=>readFileSync(new URL(`../src/${file}`,import.meta.url),'utf8');
+  const source=read('app/pages/Overview.jsx');
+  const card=source.slice(source.indexOf('export function RecentRRCard'),source.indexOf('function useRowsThatFit'));
+  assert.match(card,/className="hover-line chart-glide" x1=\{0\}/);
+  assert.match(card,/cursor-point chart-glide \$\{resultOf\(tip\.match\)\}/);
+  assert.match(card,/<ChartTooltip [^\n]* glide>/);
+  const css=read('index.css');
+  assert.match(css,/\.chart-glide \{ transition: transform/);
+  assert.match(css,/prefers-reduced-motion: reduce\) \{ \.chart-glide \{ transition: none; \} \}/);
+  const tip=props=>renderHtml('/src/app/shared.jsx','ChartTooltip',{y:20,width:800,children:'x',...props});
+  // Right of the point, and left of it by its own width; no transition before it is measured.
+  assert.match(await tip({x:100,glide:true}),/class="chart-tooltip"[^>]*transform:translate\(114px, 20px\)/);
+  assert.match(await tip({x:700,glide:true}),/transform:translate\(calc\(686px - 100%\), 20px\)/);
+  // Other charts keep plain left/right placement.
+  assert.doesNotMatch(await tip({x:100}),/transform/);
+});

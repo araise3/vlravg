@@ -294,15 +294,19 @@ export function RecentRRCard({matches}){
               </defs>
               <path d={`${line} L${x(points.length-1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`} fill="url(#recent-rr-fill)"/>
               <path className="line" d={line}/>
-              {tip&&<line className="hover-line" x1={x(active)} y1={top} x2={x(active)} y2={bottom}/>}
+              {/* The crosshair, dot and tooltip glide from match to match (25 Dec 2026,
+                  on request, after Spell UI's chart). x1/cx cannot transition, so
+                  both are drawn at 0 and moved by transform. */}
+              {tip&&<line className="hover-line chart-glide" x1={0} y1={top} x2={0} y2={bottom} style={{transform:`translate(${x(active)}px, 0px)`}}/>}
               {points.map(({match,value},i)=>match&&(
-                <circle key={match.matchId??i} className={`result-point ${resultOf(match)}`} cx={x(i)} cy={y(value)} r={i===active?5:Math.max(3,Math.min(4,spacing/3))}/>
+                <circle key={match.matchId??i} className={`result-point ${resultOf(match)}`} cx={x(i)} cy={y(value)} r={Math.max(3,Math.min(4,spacing/3))}/>
               ))}
+              {tip&&<circle className={`cursor-point chart-glide ${resultOf(tip.match)}`} cx={0} cy={0} r={5} style={{transform:`translate(${x(active)}px, ${y(tip.value)}px)`}}/>}
             </svg>
             {tip&&(
               // The RR page's minimal tooltip (24 Nov 2026, on request): the
               // change with map and score, then the rank after when recorded.
-              <ChartTooltip x={x(active)} y={Math.max(0,y(tip.value)-30)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact">
+              <ChartTooltip x={x(active)} y={Math.max(0,y(tip.value)-30)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact" glide>
                 <div className="tt-row"><span className={cn('tt-value',toneClass(tip.match.myRR,0))}>{rrSigned(tip.match.myRR,0)}</span>
                   {tipScore&&<span className="tt-muted">{tipScore}</span>}</div>
                 {tipRank&&<div className="tt-row"><RankIcon tier={tipRank.tier} size={14}/>{avgLabelShort(tipRank.tier)} {tipRank.rr} RR</div>}

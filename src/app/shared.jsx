@@ -195,14 +195,25 @@ export function chartTooltipPlacement({x,width,tipWidth=260,side}){
 // the chart's `relative` container. `side` picks a side (see
 // chartTooltipPlacement); the tooltip's own width decides whether it fits.
 // Decorative: every value it shows is also in the mark's aria-label or a table.
-export function ChartTooltip({x,y,width,side,className,children}){
+// `glide` moves it between points instead of jumping. It is placed by transform
+// then, and the transition starts only once the tooltip sits at its measured
+// place, so it never slides in from the guessed one.
+export function ChartTooltip({x,y,width,side,className,glide=false,children}){
   const ref=useRef(null);
   const [tipWidth,setTipWidth]=useState(null);
-  useLayoutEffect(()=>{if(ref.current)setTipWidth(ref.current.offsetWidth);});
+  const [placed,setPlaced]=useState(false);
+  useLayoutEffect(()=>{
+    if(!ref.current)return;
+    const measured=ref.current.offsetWidth;
+    if(measured!==tipWidth)setTipWidth(measured);
+    else if(glide&&!placed)setPlaced(true);
+  });
   if(x==null||y==null)return null;
+  const top=Math.max(0,y),place=chartTooltipPlacement({x,width,tipWidth:side&&tipWidth?tipWidth:260,side});
+  const tx=place.right==null?`${place.left}px`:`calc(${(width??0)-place.right}px - 100%)`;
   return (
-    <div ref={ref} className={cn('chart-tooltip',className)} aria-hidden="true"
-      style={{top:Math.max(0,y),...chartTooltipPlacement({x,width,tipWidth:side&&tipWidth?tipWidth:260,side})}}>
+    <div ref={ref} className={cn('chart-tooltip',glide&&placed&&'chart-glide',className)} aria-hidden="true"
+      style={glide?{top:0,left:0,transform:`translate(${tx}, ${top}px)`}:{top,...place}}>
       {children}
     </div>
   );
