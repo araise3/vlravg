@@ -71,6 +71,11 @@ remake, so a remake cannot be told apart from a surrender or a normal loss.
 positions. Immortal and higher use cumulative RR, rooted at 2100 for charts.
 Reported placement status takes priority over the old act-opening heuristic.
 
+Unranked games (tier 0-2, the placements before a rank) are stored with `elo` 0.
+Since 25 Dec 2026 they have no RR position, where the RR trend used to draw them
+as Iron 1 with 0 RR. The placement that reveals the rank has an RR after the game
+but none before it. A real Iron 1 with 0 RR also has `elo` 0 and is kept.
+
 The payout remains `last_change`. Bonus, penalty and forgiveness fields are not
 added to it again. The schema does not document penalty units or whether these
 fields overlap, so penalties are displayed verbatim instead of inventing a

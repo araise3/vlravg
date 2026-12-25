@@ -90,6 +90,18 @@ test('stable API unknown movement sentinel is not displayed as a rank event',asy
   assert.equal(await details(m),'');
 });
 
+function ingest(history){
+  const start=html.indexOf('        const history=(rrJ.data||rrJ).history||[];');
+  const end=html.indexOf('\n        });',start)+'\n        });'.length;
+  assert.ok(start>0&&end>start);
+  const names=['_rrChangeByMatchId','_rrDetailsByMatchId','_preRRByMatchId','_preTierByMatchId',
+    '_postRRByMatchId','_postTierByMatchId','_refundedRRByMatchId','_derankProtectedByMatchId'];
+  const context=Object.fromEntries(names.map(name=>[name,{}]));
+  Object.assign(context,{_rrDodges:[],rrJ:{data:{history:[...history].reverse()}},parseRRDetails:api.parseRRDetails,reportedRRStart:api.reportedRRStart,rrDodgeEntry:api.rrDodgeEntry});
+  runInNewContext(html.slice(start,end),context);
+  return context;
+}
+
 test('history ingestion prefers exact starts across gaps, promotions and act transitions',()=>{
   const history=[
     {match_id:'first',date:'2026-10-01',season:{short:'old'},tier:{id:17},rr:95,elo:1495,last_change:20},
@@ -103,14 +115,7 @@ test('history ingestion prefers exact starts across gaps, promotions and act tra
     {match_id:'shield',date:'2026-10-06',season:{short:'new'},tier:{id:18},rr:0,last_change:-20,
       tier_before_update:{id:18},rr_before_update:0,was_derank_protected:true},
   ];
-  const start=html.indexOf('        const history=(rrJ.data||rrJ).history||[];');
-  const end=html.indexOf('\n        });',start)+'\n        });'.length;
-  assert.ok(start>0&&end>start);
-  const names=['_rrChangeByMatchId','_rrDetailsByMatchId','_preRRByMatchId','_preTierByMatchId',
-    '_postRRByMatchId','_postTierByMatchId','_refundedRRByMatchId','_derankProtectedByMatchId'];
-  const context=Object.fromEntries(names.map(name=>[name,{}]));
-  Object.assign(context,{_rrDodges:[],rrJ:{data:{history:history.reverse()}},parseRRDetails:api.parseRRDetails,reportedRRStart:api.reportedRRStart,rrDodgeEntry:api.rrDodgeEntry});
-  runInNewContext(html.slice(start,end),context);
+  const context=ingest(history);
   assert.equal(context._preRRByMatchId.promotion,1488);
   assert.equal(context._preTierByMatchId.promotion,17);
   assert.equal(context._preRRByMatchId.immortal,2430);
@@ -124,4 +129,27 @@ test('history ingestion prefers exact starts across gaps, promotions and act tra
   assert.equal(context._derankProtectedByMatchId.shield,true);
   // The dodge is kept apart (it has no match), and only the dodge.
   assert.deepEqual(context._rrDodges.map(d=>[d.matchId,d.change,d.seasonId]),[['dodge',-6,'act']]);
+});
+
+test('unranked placements stored with elo 0 have no RR position, and the last one no start',()=>{
+  const act={short:'e11a6'},unrated={tier:{id:0,name:'Unrated'},rr:0,elo:0,last_change:0};
+  const context=ingest([
+    {match_id:'p1',date:'2026-10-25T13:21:36Z',season:act,...unrated},
+    {match_id:'p2',date:'2026-10-25T14:05:32Z',season:act,...unrated},
+    {match_id:'reveal',date:'2026-10-25T16:15:03Z',season:act,tier:{id:21},rr:50,elo:1850,last_change:0},
+    {match_id:'ranked',date:'2026-10-25T17:10:48Z',season:act,tier:{id:21},rr:35,elo:1835,last_change:-15},
+    {match_id:'reported',date:'2026-12-01T10:00:00Z',season:{short:'e12a1'},tier:{id:21},rr:50,elo:1850,last_change:0,
+      tier_before_update:{id:0},rr_before_update:0},
+    {match_id:'iron',date:'2026-12-02T10:00:00Z',season:{short:'e12a2'},tier:{id:3},rr:0,elo:0,last_change:-12},
+  ]);
+  for(const id of ['p1','p2']){
+    assert.ok(!(id in context._postRRByMatchId));assert.ok(!(id in context._preRRByMatchId));
+  }
+  for(const id of ['reveal','reported']){
+    assert.equal(context._postRRByMatchId[id],1850);
+    assert.ok(!(id in context._preRRByMatchId));assert.ok(!(id in context._preTierByMatchId));
+  }
+  assert.equal(context._preRRByMatchId.ranked,1850);
+  // A real Iron 1 with 0 RR is still a position.
+  assert.equal(context._postRRByMatchId.iron,0);
 });

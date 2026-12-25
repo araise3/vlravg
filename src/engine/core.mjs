@@ -3368,7 +3368,11 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
           // cumulative while the tier changes at a regional threshold, so use a
           // continuous coordinate rooted at the Immortal 1 floor. Otherwise a
           // promotion would introduce a fake 100-point jump into this chart.
+          // Unranked games (tier 0-2, placements) are stored with elo 0. That
+          // is no position, not Iron 1 with 0 RR.
+          const unranked=tier=>Number.isInteger(tier)&&tier<3;
           const historyTotal=entry=>{
+            if(unranked(entry?.tier?.id))return null;
             const tier=entry?.tier?.id??0;
             if(tier>=24&&Number.isFinite(entry?.rr))return 2100+entry.rr;
             return Number.isFinite(entry?.elo)?entry.elo:
@@ -3382,6 +3386,8 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
           if(reportedStart!=null){
             _preRRByMatchId[h.match_id]=reportedStart;
             _preTierByMatchId[h.match_id]=details.beforeTier;
+          }else if(unranked(details.beforeTier??(sameSeason?prev.tier?.id:null))){
+            // Started unranked, such as the last placement: no RR before it.
           }else if(sameSeason&&previousTotal!=null){
             _preRRByMatchId[h.match_id]=previousTotal;
             if((prev?.tier?.id??0)>=3)_preTierByMatchId[h.match_id]=prev.tier.id;
