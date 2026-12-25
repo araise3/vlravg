@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {onRequestGet} from '../functions/api/[[path]].js';
-import {PUBLIC_PROFILE_RESERVE,RESET_GUARD_MS} from '../lib/upstream-pacing.mjs';
+import {PUBLIC_PROFILE_RESERVE,RESET_GUARD_MS,NO_HEADER_429_WAIT_MS} from '../lib/upstream-pacing.mjs';
 import {createRequestScheduler} from '../.github/scripts/request-scheduler.mjs';
 import {main as refresh,requestJSON,createStorageBreaker} from '../.github/scripts/refresh-rr-history.mjs';
 import {assertD1Headroom} from '../.github/scripts/d1-query.mjs';
@@ -457,6 +457,41 @@ test('gate storage failures log what D1 said, without player identity',async t=>
   assert.deepEqual(await response.json(),{error:'Upstream quota storage unavailable'});
   assert.deepEqual(logged,['Quota gate admission failed on account: D1_ERROR: Too many requests queued. retry later']);
   assert.ok(!logged[0].includes('Alpha'));
+});
+
+test('a paid answer is still served when the quota count cannot be saved',async t=>{
+  const f=fixture(t),db=f.env.APP_DB,prepare=db.prepare;
+  t.mock.method(console,'error',()=>{});
+  f.env.APP_DB={...db,prepare(query){if(/SELECT json_group_array[\s\S]*applied/.test(query))throw new Error('D1 down');return prepare(query);}};
+  f.respond=()=>Response.json({data:{current:{tier:{id:12}}}},{headers:{'x-ratelimit-remaining':'40','x-ratelimit-reset':'60'}});
+  const response=await f.request();
+  assert.equal(response.status,200);assert.equal((await response.json()).data.current.tier.id,12);
+  assert.equal(f.upstream.length,1);
+  assert.equal(JSON.parse(f.sql.prepare('SELECT leases FROM rate_quota').get().leases).length,1,'its units stay held until the lease expires');
+  f.sql.prepare("UPDATE rate_quota SET next_start_at=0,leases='[]'").run();
+  f.respond=()=>Response.json({},{status:429});
+  const limited=await f.request();
+  assert.equal(limited.status,429);assert.equal((await limited.json()).retryAfterMs,NO_HEADER_429_WAIT_MS);
+});
+
+test('every spelling of a request shares one cached answer, and junk queries never reach HenrikDev',async t=>{
+  const f=fixture(t),puuid='11111111-1111-4111-8111-111111111111';
+  f.respond=()=>Response.json({data:{puuid,name:'Al',tag:'EU',region:'eu',account:{puuid,name:'Al',tag:'EU'},history:[]}},{headers:{'x-ratelimit-remaining':'58','x-ratelimit-reset':'60'}});
+  const same=async(paths,search)=>{
+    const from=f.cacheReads.length,sent=f.upstream.length;
+    for(const path of paths){f.sql.prepare('UPDATE rate_quota SET next_start_at=0').run();assert.equal((await f.request(undefined,origin+'/api'+path)).status,200,path);}
+    assert.equal(new Set(f.cacheReads.slice(from).map(key=>key.url)).size,1,paths[0]);
+    for(const call of f.upstream.slice(sent))assert.equal(new URL(call.target).search,search,paths[0]);
+  };
+  await same(['/rank/eu/pc/%C3%84l%20X/EU','/rank/EU/pc/%C3%A4L%20x/eu?x=1'],'');
+  await same(['/account/Al/EU','/account/al/eu?force=true','/account/AL/EU?track=0&y=2'],'');
+  await same(['/mmr-history/eu/pc/Al/EU','/mmr-history/eu/pc/al/eu?size=9'],'');
+  await same([`/mmr-history-by-puuid/eu/pc/${puuid}`,`/mmr-history-by-puuid/eu/pc/${puuid}?z=1`],'');
+  await same(['/history/eu/pc/Al/EU?mode=competitive&size=10&start=0','/history/eu/pc/al/EU?start=0&junk=1','/history/eu/pc/al/EU?size=50'],'?mode=competitive&size=10&start=0');
+  const calls=f.upstream.length;
+  for(const path of ['/history/eu/pc/Al/%E0%A4','/history/eu/pc/Al/EU?start=-1','/history/eu/pc/Al/EU?size=0'])
+    assert.equal((await f.request(undefined,origin+'/api'+path)).status,400,path);
+  assert.equal(f.upstream.length,calls,'refused before spending a call');
 });
 
 test('a forced account lookup by PUUID holds its measured three units',async t=>{

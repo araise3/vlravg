@@ -697,3 +697,49 @@ read about every 3 s. One run, no before/after pair for this player.
   search of uncached pages would still be bound by units (11 per page plus
   the 14-unit floor), not by the in-flight cap.
 - No `public_quota_audit` rows after 16:20 UTC.
+
+## Lowest count of the window, 25 Dec 2026
+
+`lib/upstream-pacing.mjs` `observeQuota`. Within one window (parsed resets at
+most `SAME_WINDOW_MS`, 3 s, apart) the gate now keeps the lowest count any
+response reported. A header from another window still counts only on the
+newest admitted call, which also alone moves the reset.
+
+Why: only the newest call's header used to set the count. An older, slower
+call (a history page with up to 10 Riot fetches) released its lease when it
+answered, and its own lower count was ignored, so its cost was lost until the
+next call answered. `public_quota_audit` for the week to 25 Dec 2026:
+
+| event | rows | gate's count | HenrikDev's count |
+| --- | --- | --- | --- |
+| `upstream-429`, `history-by-puuid` | 2 | 15 | 0 |
+| `low-window`, `history-by-puuid` | 36 | 18.7 average | 5.6 average |
+
+The rows show the gap, not its cause; that overlapping calls cause it is
+shown by simulation. The real gate ran on a fake clock against a 60-unit
+upstream, 6 overlapping searches, 15 seeds, averages per run:
+
+| charge model | 429s | calls ending inside the reserve | time to finish |
+| --- | --- | --- | --- |
+| at arrival, before | 1.1 | 10.7 | 326 s |
+| at arrival, after | 0.3 | 2.1 | 355 s |
+| as fetches run, before | 0.9 | 9.8 | 313 s |
+| as fetches run, after | 0.1 | 1.5 | 358 s |
+
+Trade-off: heavy overlapping load finishes 9-14 % later, because the gate no
+longer admits calls into the reserve. Not verified live: compare the same two
+audit rows a week after the deploy.
+
+A failed quota update after a paid response (one such 503 is recorded in
+[rr-collector-d1-load.md](rr-collector-d1-load.md)) no longer discards the
+response. The browser retried that 503 and bought the answer again. The lease
+stays held until it expires; an unrecorded 429 tells its caller to wait 5 s
+or `Retry-After`.
+
+Cache keys: every spelling of a Riot ID, region or ID shares one cached
+answer, and `rank`, `mmr-history`, `mmr-history-by-puuid` and `account` send
+no query upstream. `history` sends only `mode=competitive`, `size` (1-10) and
+`start`. Before, `?x=1` or another letter case each cost a new call. A path
+that does not decode is refused with 400 before it can cost one.
+
+Tests: `tests/upstream-pacing.test.mjs`, `tests/workflow-api-key.test.mjs`.

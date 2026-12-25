@@ -92,8 +92,8 @@ import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
 import { SITE_NAME_LOOKUP_RUN } from "../../lib/workflow-quota-audit.mjs";
 import { maintenance } from "../../lib/site-flags.mjs";
 import { matchKey, hasInlinePayload, readArchivedPayload, mapLimit } from "../../lib/match-store.mjs";
-import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acquireProfilePermit, acquireBackfillPermit, observePublicQuota, releaseWorkflowLease, releasePublicLease, RESET_GUARD_MS } from "../../lib/upstream-pacing.mjs";
-import { maxUnits } from "../../lib/upstream-cost.mjs";
+import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acquireProfilePermit, acquireBackfillPermit, observePublicQuota, releaseWorkflowLease, releasePublicLease, RESET_GUARD_MS, NO_HEADER_429_WAIT_MS } from "../../lib/upstream-pacing.mjs";
+import { maxUnits, MATCH_LIST_MAX_SIZE } from "../../lib/upstream-cost.mjs";
 import { publicQuotaEvent, recordPublicQuotaEvent } from "../../lib/public-quota-audit.mjs";
 import { withD1RetryContext } from "../../lib/d1-retry.mjs";
 
@@ -841,6 +841,7 @@ const ROUTES = [
   {
     match: /^\/mmr-history-by-puuid\/([^/]+)\/([^/]+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
     upstream: (m) => `/valorant/v2/by-puuid/mmr-history/${m[1]}/${m[2]}/${m[3]}`,
+    noQuery: true,
     cacheTtl: 150,
     persistRRHistory: true,
     byPuuid: true,
@@ -864,6 +865,7 @@ const ROUTES = [
     // /api/rank/{region}/{platform}/{name}/{tag}
     match: /^\/rank\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/,
     upstream: (m) => `/valorant/v3/mmr/${m[1]}/${m[2]}/${m[3]}/${m[4]}`,
+    noQuery: true,
     cacheTtl: 90, // current rank/RR: changes the moment a match finishes
   },
   {
@@ -874,13 +876,15 @@ const ROUTES = [
     // what lets the client see further back than that.
     match: /^\/mmr-history\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/,
     upstream: (m) => `/valorant/v2/mmr-history/${m[1]}/${m[2]}/${m[3]}/${m[4]}`,
+    noQuery: true,
     cacheTtl: 150, // matches /history's TTL: the "latest 20" window shifts as new games finish
     persistRRHistory: true,
   },
   {
-    // /api/history/{region}/{platform}/{name}/{tag} (query string passed through as-is)
+    // /api/history/{region}/{platform}/{name}/{tag}?size=&start= (competitive only)
     match: /^\/history\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/,
     upstream: (m) => `/valorant/v4/matches/${m[1]}/${m[2]}/${m[3]}/${m[4]}`,
+    historyByName: true,
     cacheTtl: 150, // individual matches are immutable, but the list grows as new ones finish
     foldCalibration: true,
   },
@@ -1045,7 +1049,7 @@ export async function onRequestGet(rawContext) {
   }
   // Maintenance (lib/site-flags.mjs): visitors get a 503; the ML pilot job (X-Sim-Pilot = the
   // switch's token) has the public key to itself; collectors keep their own pool.
-  const maint=await maintenance(env.APP_DB);
+  const maint=await maintenance(env.APP_DB,{binding:rawContext.env.APP_DB});
   if(maint&&!workflow&&request.headers.get('X-Sim-Pilot')!==maint.token){
     const res=json({error:'vlravg is offline for maintenance. Please try again later.',maintenance:true,until:maint.until},503);
     res.headers.set('Cache-Control','no-store');res.headers.set('Retry-After','3600');
@@ -1116,6 +1120,11 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     if (m) { route = r; match = m; break; }
   }
   if (!route) return json({ error: "Unknown route" }, 404);
+  // Riot IDs, regions and IDs ignore case, so every spelling shares one cached
+  // answer. A path that does not decode is refused before it can cost a call.
+  let cachePath;
+  try { cachePath = PREFIX + requestPath.split('/').map(part => encodeURIComponent(decodeURIComponent(part).toLowerCase())).join('/'); }
+  catch { return json({ error: 'Invalid request path' }, 400); }
   if(route.rrHeal){
     if(!workflow)return json({error:'Unknown route'},404);
     match[1]=match[1].toLowerCase();match[2]=match[2].toLowerCase();
@@ -1188,6 +1197,12 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     const start=Number(startText);
     if(!/^\d+$/.test(startText)||!Number.isSafeInteger(start)||start>5000)return json({error:'Invalid history offset'},400);
     url.search=`?mode=competitive&size=10&start=${start}`;
+  }else if(route.historyByName){
+    const startText=url.searchParams.get('start')||'0',sizeText=url.searchParams.get('size')||String(MATCH_LIST_MAX_SIZE);
+    const start=Number(startText),size=Number(sizeText);
+    if(!/^\d+$/.test(startText)||!Number.isSafeInteger(start))return json({error:'Invalid history offset'},400);
+    if(!/^\d+$/.test(sizeText)||size<1)return json({error:'Invalid history page size'},400);
+    url.search=`?mode=competitive&size=${Math.min(size,MATCH_LIST_MAX_SIZE)}&start=${start}`;
   }else if (route.storedMatches) {
     const pageText = url.searchParams.get('page') || '1';
     const page = Number(pageText);
@@ -1206,13 +1221,13 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     match[1] = match[1].toLowerCase();
     url.pathname = PREFIX + '/account-by-puuid/' + match[1];
     url.search = ''; // Share the five-minute cache; callers cannot override force.
-  } else if (route.matchDetail) {
+  } else if (route.matchDetail || route.noQuery) {
     url.search = '';
   } else if (route.trackAccount) {
     // track=0: resolve the Riot ID without enrolling the account into rr_players (the RR corpus).
-    // Used by Ascend Companion's dodge list. Stripped so it never reaches HenrikDev or the cache key.
+    // Used by Ascend Companion's dodge list. No query reaches HenrikDev or the cache key.
     match.noTrack = url.searchParams.get('track') === '0';
-    url.searchParams.delete('track');
+    url.search = '';
   }
   // One cache key per PUUID: arbitrary query strings must not bypass the
   // hourly refresh or supply their own force/name/timestamp parameters.
@@ -1257,6 +1272,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   const cache = caches.default;
   // Never put workflow credentials in an edge-cache key or cached request.
   const cacheUrl = new URL(url);
+  cacheUrl.pathname = cachePath;
   // Retire the old day-long account cache after introducing current duo names.
   if (route.accountByPuuid) cacheUrl.searchParams.set('_identity', 'current-v1');
   // Old details were cached for a day and lists for 150s. Change the namespace
@@ -1367,7 +1383,12 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     {startedAt:permit.startedAt,status:upstream.status,retryAfterMs,
       expectedRemaining:permit.quota.remaining,expectedResetAt:permit.quota.resetAt,
       runId:namePool?SITE_NAME_LOOKUP_RUN:ownPool?request.headers.get('X-Workflow-Run'):null});}
-  catch(error){logGateFailure('update',requestPath,error);return json({error:'Upstream quota update failed'},503);}
+  catch(error){
+    // The call is already paid for: a 503 here would throw its answer away and
+    // have the browser buy it again. The lease stays held until it expires.
+    logGateFailure('update',requestPath,error);
+    upstreamRetryMs=Math.max(NO_HEADER_429_WAIT_MS,retryAfterMs);
+  }
   if(!ownPool){
     const event=publicQuotaEvent(parsed,upstream.status);
     if(event)auditPublic({event,gateRemaining:permit.quota.remaining,headerRemaining:parsed.remaining,

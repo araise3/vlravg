@@ -6,7 +6,7 @@ import {acquireWorkflowPermit,observeWorkflowQuota,WORKFLOW_SPACING_MS,
   acquirePublicPermit,observePublicQuota,PUBLIC_UNKNOWN_SPACING_MS,
   acquireProfilePermit,PUBLIC_PROFILE_RESERVE,
   PRIORITY_CLAIM_MARGIN_MS,QUOTA_MARGIN,PUBLIC_IN_FLIGHT,PUBLIC_IN_FLIGHT_KNOWN,LEASE_MS,NO_HEADER_429_WAIT_MS,
-  RESET_GUARD_MS,QUOTA_WINDOW_MS,BOUNDARY_429_WAIT_MS,
+  RESET_GUARD_MS,QUOTA_WINDOW_MS,SAME_WINDOW_MS,BOUNDARY_429_WAIT_MS,
   releasePublicLease} from '../lib/upstream-pacing.mjs';
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -135,12 +135,35 @@ test('calls in flight hold their maximum cost until HenrikDev\'s count arrives',
   assert.equal(lookup.quota.remaining,17);
   // HenrikDev had the page cached: it cost 1.
   await observePublicQuota(db,{remaining:29,resetAt:160000},{startedAt:page.startedAt,now:()=>clock,status:200});
-  assert.equal(sql.prepare('SELECT remaining FROM rate_quota').get().remaining,30,'an older call\'s header never sets the count');
+  assert.equal(sql.prepare('SELECT remaining FROM rate_quota').get().remaining,29,'an older call\'s lower count from the same window holds');
   await observePublicQuota(db,{remaining:27,resetAt:160000},{startedAt:lookup.startedAt,now:()=>clock,status:200});
   assert.equal(sql.prepare('SELECT remaining FROM rate_quota').get().remaining,27);
   assert.deepEqual(leases(sql),[]);
   clock=nextStart(sql);
   assert.equal((await acquirePublicPermit(db,{now:()=>clock,units:11})).quota.remaining,16);
+});
+
+test('within a window the lowest reported count holds, whichever call reports it',async t=>{
+  const {db,sql}=database(t);let clock=100000;
+  const count=()=>sql.prepare('SELECT remaining FROM rate_quota').get().remaining;
+  const answer=(permit,remaining,resetAt,status=200)=>observePublicQuota(db,{remaining,resetAt},{startedAt:permit.startedAt,now:()=>clock,status});
+  sql.prepare('UPDATE rate_quota SET remaining=58,reset_at=160000').run();
+  const page=await acquirePublicPermit(db,{now:()=>clock,units:11});
+  clock=nextStart(sql);
+  const rank=await acquirePublicPermit(db,{now:()=>clock,units:2});
+  // The newer rank call answers first; the page's Riot fetches are charged after it.
+  await answer(rank,54,160000);assert.equal(count(),54);
+  await answer(page,44,160000+SAME_WINDOW_MS);
+  assert.equal(count(),44,'the slow page\'s cost is not lost');
+  assert.equal(sql.prepare('SELECT reset_at FROM rate_quota').get().reset_at,160000,'only the newest call moves the reset');
+  // A newest answer sent before an older one\'s charge cannot raise the count again.
+  clock=nextStart(sql);const late=await acquirePublicPermit(db,{now:()=>clock,units:2});
+  await answer(late,47,160000);assert.equal(count(),44);
+  // Another window: an older call's header says nothing, the newest one sets it.
+  clock=nextStart(sql);const old=await acquirePublicPermit(db,{now:()=>clock,units:2});
+  clock=nextStart(sql);const newest=await acquirePublicPermit(db,{now:()=>clock,units:2});
+  await answer(old,10,100000);assert.equal(count(),44);
+  await answer(newest,57,220000);assert.equal(count(),57);
 });
 
 test('account lookups keep a reserve that other public calls cannot spend, down to the margin',async t=>{

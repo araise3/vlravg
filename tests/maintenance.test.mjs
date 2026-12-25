@@ -55,5 +55,17 @@ test('maintenance is off without the table, without the row, or after until',asy
     const f=fixture(t,flag);
     assert.equal((await f.request({})).status,200);
   }
-  assert.equal(await maintenance({prepare(){throw new Error('D1 down');}}),null,'storage errors count as off');
+  let reads=0;const down={prepare(){reads++;throw new Error('D1 down');}};
+  assert.equal(await maintenance(down),null,'storage errors count as off');
+  await maintenance(down);assert.equal(reads,2,'and are not remembered');
+});
+
+test('the switch is read once per 15 s, although every request wraps the database anew',async t=>{
+  const f=fixture(t,null);let reads=0;
+  const prepare=f.env.APP_DB.prepare;
+  f.env.APP_DB.prepare=query=>{if(query.includes('site_flags'))reads++;return prepare(query);};
+  for(let i=0;i<4;i++)assert.equal((await f.request({})).status,200);
+  assert.equal(reads,1);
+  const later=Date.now()+15001;
+  await maintenance(f.env.APP_DB,{now:later});assert.equal(reads,2,'read again after 15 s');
 });

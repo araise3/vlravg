@@ -112,6 +112,7 @@ maintenance", collector workflows keep their own key pool (they never use the pu
 only requests with `X-Sim-Pilot: <token>` use the public key. Each pilot run reads the token
 from D1 at start and then paces itself to 60 a minute with 4 workers. The proxy rereads the
 switch every 15 s per isolate; a missing table or a storage error counts as off.
+Until 25 Dec 2026 the 15 s cache never hit, because every request wrapped the database anew.
 
 ## Data removed from D1 (23 Nov 2026)
 
