@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {getSearchText,getSnapshot,subscribe,subscribeSearch} from '@/engine/core.mjs';
+import {METADATA_RETRY_MS,getSearchText,getSnapshot,subscribe,subscribeSearch} from '@/engine/core.mjs';
 
 // The engine's current state; re-renders on every engine change. The server
 // snapshot is the same state, so components also render in tests.
@@ -11,6 +11,24 @@ export function useEngine(){
 // components that read it.
 export function useSearchText(){
   return useSyncExternalStore(subscribeSearch,getSearchText,getSearchText);
+}
+
+// Optional artwork from a core.mjs metadata loader: null while loading, an
+// empty map after a failure. While the page stays open a failure is asked for
+// again; the loader itself decides when a new request is due.
+export function useMetadata(load){
+  const [data,setData]=useState(null);
+  useEffect(()=>{
+    let timer=null,live=true;
+    const run=()=>load().then(result=>{
+      if(!live)return;
+      setData(result);
+      if(!result.size)timer=setTimeout(run,METADATA_RETRY_MS);
+    });
+    run();
+    return()=>{live=false;clearTimeout(timer);};
+  },[load]);
+  return data;
 }
 
 // Runs `effect` whenever a counter signal increases (not on mount).

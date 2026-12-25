@@ -1,14 +1,12 @@
-import {useEffect,useState} from 'react';
 import {loadAgentMetadata} from '@/engine/core.mjs';
+import {useMetadata} from '@/app/hooks.js';
 import {cn} from '@/lib/utils';
 
 // Agent icons and colours from valorant-api.com (loadAgentMetadata), loaded
 // once per page. Optional: until they arrive, or when the API is unreachable,
 // the tile shows the agent's initial on a neutral background.
 export function useAgentArt(){
-  const [agents,setAgents]=useState(null);
-  useEffect(()=>{let live=true;loadAgentMetadata().then(result=>{if(live)setAgents(result);});return()=>{live=false;};},[]);
-  return agents;
+  return useMetadata(loadAgentMetadata);
 }
 
 // The agent's colour lifted for text and bars on the dark theme (the raw

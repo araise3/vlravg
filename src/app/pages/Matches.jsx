@@ -4,7 +4,7 @@ import {
   avgLabel,avgLabelShort,dayHeaderLabel,loadMatchMapMetadata,loadMoreMatches,matchAward,placeText,
   lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,replayClutchView,rrSigned,tierRR,
 } from '@/engine/core.mjs';
-import {useEngine,useIsMobile} from '@/app/hooks.js';
+import {useEngine,useIsMobile,useMetadata} from '@/app/hooks.js';
 import {EmptyState,Hint,PageHeading,PlacementToggle,RankIcon} from '@/app/shared.jsx';
 import {RRSessionCard} from '@/app/pages/RR.jsx';
 import {AgentIcon,agentTint,useAgentArt} from '@/app/agent-icon.jsx';
@@ -20,9 +20,7 @@ const RANK_TEXT={'r-unr':'text-zinc-500','r-iron':'text-zinc-400','r-bronze':'te
 
 // Map artwork is optional: match data renders immediately, even offline.
 export function useMapArt(){
-  const [maps,setMaps]=useState(null);
-  useEffect(()=>{let live=true;loadMatchMapMetadata().then(result=>{if(live)setMaps(result);});return()=>{live=false;};},[]);
-  return maps;
+  return useMetadata(loadMatchMapMetadata);
 }
 
 // The performance bonus and refunded RR after the RR change, "+16+4" (23 Nov

@@ -524,7 +524,9 @@ async function loadOlderNames(){
 function nameHistoryActAt(stamp){
   const time=Date.parse(stamp);
   if(!Number.isFinite(time))return null;
-  const starts=Object.values(HARDCODED_ACT_META).map(info=>info?.start)
+  // The live season list extends the built-in snapshot, so an act Riot adds
+  // later gets its own label instead of the last known act's.
+  const starts=Object.values({...HARDCODED_ACT_META,..._actMeta}).map(info=>info?.start)
     .filter(Number.isFinite).sort((a,b)=>a-b);
   let ordinal=-1;
   for(let i=0;i<starts.length;i++){
@@ -2712,6 +2714,13 @@ const HARDCODED_ACT_META={
   '4f0864e2-40af-28a4-de2c-0e9e64e75f23':{start:1782259200000,resetAct:true}, // V26 Act IV
   '8102cd81-43a0-d0d7-bd59-47b8fe9bed1b':{start:1787097600000,resetAct:false}, // V26 Act V
   'd816f426-48ea-f052-117f-9697a155b319':{start:1791936000000,resetAct:false}, // V26 Act VI
+  // Announced dates from the season list of 25 Dec 2026; the live list wins if Riot moves one.
+  '94ba7507-4dc9-ecd0-c20f-4584271b6b00':{start:1799193600000,resetAct:true}, // V27 Act I
+  '3e2a2204-42b3-88aa-239a-d8abf3bf895b':{start:1805241600000,resetAct:false}, // V27 Act II
+  'cd767359-4da0-4904-837b-01a7f45e9faf':{start:1808870400000,resetAct:false}, // V27 Act III
+  'f4c74863-4a2c-3af2-8032-07a2043280c7':{start:1813708800000,resetAct:true}, // V27 Act IV
+  '21716848-4d71-7c2a-048e-7bb1a0c65b42':{start:1818547200000,resetAct:false}, // V27 Act V
+  '2d099191-4e48-453e-ec6a-0b809a8ddc70':{start:1823385600000,resetAct:false}, // V27 Act VI
 };
 
 // Act metadata from valorant-api.com (keyless, CORS-open, so the browser can call
@@ -2719,14 +2728,30 @@ const HARDCODED_ACT_META={
 // where resetAct means it's the first act of its episode/season container — i.e.
 // the full placement reset (which happens twice a year). Best-effort: stays null
 // on failure, and getActInfo() then falls back to HARDCODED_ACT_META.
-let _actMeta=null,_seasonDatesPromise=null;
-function loadSeasonDates(){
-  if(_seasonDatesPromise)return _seasonDatesPromise;
-  _seasonDatesPromise=fetch('https://valorant-api.com/v1/seasons',{signal:AbortSignal.timeout(10000)})
+let _actMeta=null;
+// One shared request for optional public metadata. A failure is remembered for
+// a minute, so callers that ask several times per search do not each wait for
+// a timeout, and then retried: it used to last until the page was reloaded.
+const METADATA_RETRY_MS=60000;
+function retryableLoad(load,fallback){
+  let promise=null,retryAt=Infinity;
+  return()=>{
+    if(!promise||Date.now()>=retryAt){
+      retryAt=Infinity;
+      promise=load().catch(()=>{retryAt=Date.now()+METADATA_RETRY_MS;return fallback();});
+    }
+    return promise;
+  };
+}
+const loadSeasonDates=retryableLoad(()=>fetch('https://valorant-api.com/v1/seasons',{signal:AbortSignal.timeout(10000)})
     .then(r=>r.ok?r.json():Promise.reject(r.status))
     .then(j=>{
-      // Acts carry a parentUuid (their episode/season); episodes/seasons don't.
-      const acts=(j.data||[]).filter(s=>s.uuid&&s.startTime&&s.parentUuid)
+      // Acts carry a parentUuid (their half-year or episode). From V27 on the
+      // half-years carry one too (their year), so anything that is itself a
+      // parent is a container, not an act.
+      const seasons=Array.isArray(j.data)?j.data:[];
+      const containers=new Set(seasons.map(s=>s.parentUuid?.toLowerCase()).filter(Boolean));
+      const acts=seasons.filter(s=>s.uuid&&s.startTime&&s.parentUuid&&!containers.has(s.uuid.toLowerCase()))
         .map(s=>({uuid:s.uuid.toLowerCase(),parent:s.parentUuid,t:Date.parse(s.startTime)}))
         .filter(s=>!isNaN(s.t));
       // The earliest-starting act under each parent is that season's reset act.
@@ -2738,12 +2763,11 @@ function loadSeasonDates(){
       const resetUuids=new Set(Object.values(firstByParent).map(s=>s.uuid));
       const meta={};
       acts.forEach(s=>{meta[s.uuid]={start:s.t,resetAct:resetUuids.has(s.uuid)};});
+      if(!acts.length)throw new Error('No acts in the season list');
       _actMeta=meta;
+      emit(); // act labels already on screen
       return meta;
-    })
-    .catch(()=>{_actMeta=null;return null;});
-  return _seasonDatesPromise;
-}
+    }),()=>_actMeta);
 
 // Looks up a match's act start info by whichever source is available, in
 // order of trust: live valorant-api data (by UUID) → hardcoded snapshot (also
@@ -4777,10 +4801,7 @@ function toggleIncludeReset(checked){
 /* ── MATCH LIST ──────────────────────────────────────────── */
 // Public map metadata is optional: match data renders immediately, even offline.
 // One request per page, shared by the initial list and subsequent pagination.
-let matchMapMetadataPromise=null,matchDetailsId=0;
-function loadMatchMapMetadata(){
-  if(!matchMapMetadataPromise){
-    matchMapMetadataPromise=fetch('https://valorant-api.com/v1/maps',{signal:AbortSignal.timeout(10000)})
+const loadMatchMapMetadata=retryableLoad(()=>fetch('https://valorant-api.com/v1/maps',{signal:AbortSignal.timeout(10000)})
       .then(r=>{if(!r.ok)throw new Error('Map metadata unavailable');return r.json();})
       .then(j=>{
         const maps=new Map();
@@ -4796,10 +4817,7 @@ function loadMatchMapMetadata(){
           }
         }
         return maps;
-      }).catch(()=>new Map());
-  }
-  return matchMapMetadataPromise;
-}
+      }),()=>new Map());
 // Agent icons and colours, optional like the map art (22 Nov 2026, for the
 // Clutches page). Keyed by lower-case name and UUID. The colour is the first
 // of valorant-api's backgroundGradientColors (RRGGBBAA): the dark tint the
@@ -4822,13 +4840,9 @@ function parseAgentMetadata(j){
   }
   return agents;
 }
-let agentMetadataPromise=null;
-function loadAgentMetadata(){
-  agentMetadataPromise??=fetch('https://valorant-api.com/v1/agents?isPlayableCharacter=true',{signal:AbortSignal.timeout(10000)})
+const loadAgentMetadata=retryableLoad(()=>fetch('https://valorant-api.com/v1/agents?isPlayableCharacter=true',{signal:AbortSignal.timeout(10000)})
     .then(r=>{if(!r.ok)throw new Error('Agent metadata unavailable');return r.json();})
-    .then(parseAgentMetadata).catch(()=>new Map());
-  return agentMetadataPromise;
-}
+    .then(parseAgentMetadata),()=>new Map());
 // Match MVP is the highest score in the match, Team MVP the highest on each
 // team. Since Patch 13.06 (22 Sep 2026) Riot picks the MVP by Performance
 // Score, which replaced ACS (support.riotgames.com/valorant/gameplay/
@@ -5043,6 +5057,6 @@ export {
   winRateLabel,winRateTone,rrSigned,computeRRStats,isRREligible,rrPositionFromElo,
   rrMovementRows,rrMovementXAxis,rrPayoutEstimates,rrMarginAdjusted,RR_MARGIN_REFERENCE,rrPayoutEvenPoint,rrPayoutSegments,rrScopedMatches,RR_RANGES,RR_SESSION_RANGES,
   rrDuoInfo,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,lobbyTeamsChartRows,
-  lobbyTeamsGapLabel,loadMatchMapMetadata,loadAgentMetadata,parseAgentMetadata,matchAward,pickMvps,placeText,matchCardPlayerRank,dayHeaderLabel,
+  lobbyTeamsGapLabel,METADATA_RETRY_MS,loadMatchMapMetadata,loadAgentMetadata,parseAgentMetadata,matchAward,pickMvps,placeText,matchCardPlayerRank,dayHeaderLabel,
   scoreMarginDistribution,dayPerformance,clusterRegion,rrTransferCandidate,rrWindowIds,
 };

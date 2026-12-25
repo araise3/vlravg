@@ -13,11 +13,23 @@ assert.ok(start>0&&end>start);
 test('act labels map observation dates onto the act timeline, spanning several acts',()=>{
   const {nameHistoryActRange}=runInNewContext(html.slice(start,end)+'\n({nameHistoryActRange})',{
     HARDCODED_ACT_META:{a:{start:Date.parse('2021-01-01')},b:{start:Date.parse('2021-03-01')},c:{start:Date.parse('2021-05-01')},d:{start:Date.parse('2021-07-01')}},
+    _actMeta:null,
   });
   assert.equal(nameHistoryActRange('2021-07-10','2021-07-10').label,'E2A1');
   assert.equal(nameHistoryActRange('2021-01-10','2021-03-10').label,'E1A1 — A2');
   assert.equal(nameHistoryActRange('2020-01-01','2021-03-10').label,'—');
   assert.equal(nameHistoryActRange(null,'2021-03-10').title,'Episode and act unavailable');
+});
+
+test('acts known only from the live season list get their own label',()=>{
+  const acts=Array.from({length:39},(_,i)=>[`act${i}`,{start:Date.UTC(2020,i,1)}]);
+  const {nameHistoryActRange}=runInNewContext(html.slice(start,end)+'\n({nameHistoryActRange})',{
+    HARDCODED_ACT_META:Object.fromEntries(acts),
+    // The live list repeats the known acts (one moved by a day) and adds the next.
+    _actMeta:{...Object.fromEntries(acts),act38:{start:Date.UTC(2020,38,2)},next:{start:Date.UTC(2020,39,1)}},
+  });
+  assert.equal(nameHistoryActRange('2023-03-10','2023-03-10').label,'V26A6');
+  assert.equal(nameHistoryActRange('2023-03-10','2023-04-10').label,'V26A6 — V27A1');
 });
 
 test('name history table shows dates and acts, marks the current identity, and sorts newest first',async()=>{
