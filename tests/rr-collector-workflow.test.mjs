@@ -53,6 +53,15 @@ test('due polls go most overdue first, heals interleave, spare calls fill featur
   assert.equal(report.cohorts.heavy,12);
 });
 
+test('a match with several tracked players is fetched once; rows it did not fill are asked for again',async()=>{
+  const row=(n,match_id)=>({puuid:uuid(n),match_id,region:'eu'});
+  const h=harness({players:[heavy(9,1)],features:[row(1,'m1'),row(2,'m1'),row(3,'m2'),row(4,'m1')],
+    respond:{'rr-feature':path=>Response.json({data:{puuid:path[2],match_id:path[3],saved:true,also:path[2]===uuid(1)?[uuid(2)]:[]}})}});
+  const report=await h.run({concurrency:3});
+  assert.deepEqual(h.calls.filter(c=>c.startsWith('rr-feature')).sort(),['rr-feature:m1','rr-feature:m1','rr-feature:m2']);
+  assert.deepEqual([report.features.saved,report.features.shared,report.backlog.featuresQueued],[3,1,0]);
+});
+
 test('a window that misses the saved head is healed in the same run',async()=>{
   const players=[heavy(1,13),heavy(2,13)];
   const h=harness({players,respond:{'rr-collect':path=>path[3]===uuid(1)?Response.json({data:{puuid:uuid(1),checked_at:ago(0),new_games:20,

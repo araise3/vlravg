@@ -297,6 +297,26 @@ test('feature route reuses trusted archive; unknown RR IDs never call upstream',
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM rr_match_features').get().n,1);
 });
 
+test('one fetched match fills every tracked player in it, and any archived copy serves them',async t=>{
+  const {db,sql}=database(t),mate='44444444-4444-4444-8444-444444444444',untracked='55555555-5555-4555-8555-555555555555';
+  for(const id of [puuid,mate])await collectRR(db,{data:{account:{puuid:id,name:'A',tag:'EU'},history:[entry()]}},{puuid:id,region:'eu',platform:'pc'});
+  const full=match();full.players.push({puuid:mate.toUpperCase(),team_id:'Red',tier:{id:14},stats:{score:1000}},{puuid:untracked,team_id:'Red',tier:{id:14},stats:{score:900}});
+  const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;let calls=0;
+  globalThis.caches={default:{}};globalThis.fetch=async()=>{calls++;return Response.json({data:full});};
+  t.after(()=>{globalThis.fetch=oldFetch;globalThis.caches=oldCaches;});
+  const request=async id=>{const jobs=[];const r=await onRequestGet({request:new Request(`https://test/api/rr-feature/eu/${id}/${mid}`),
+    env:{APP_DB:db,HENRIK_KEY:'test'},waitUntil:p=>jobs.push(p)});await Promise.all(jobs);return (await r.json()).data;};
+  assert.deepEqual(await request(puuid),{puuid,match_id:mid,saved:true,also:[mate]});
+  assert.equal((await request(mate)).saved,true);assert.equal(calls,1,'the second player costs nothing');
+  const rows=sql.prepare('SELECT puuid,data FROM rr_match_features ORDER BY puuid').all();
+  assert.deepEqual(rows.map(r=>[r.puuid,JSON.parse(r.data).my_tier]),[[puuid,12],[mate,14]],'each from their own side, nobody untracked');
+  // The same through an archive row that belongs to neither of them.
+  sql.exec('DELETE FROM rr_match_features');
+  const bytes=await new Response(new Blob([JSON.stringify(full)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  sql.prepare('INSERT INTO match_archive(puuid,match_id,season_id,payload) VALUES(?,?,?,?)').run(untracked,mid,season,new Uint8Array(bytes));
+  assert.deepEqual((await request(mate)).also,[puuid]);assert.equal(calls,1);
+});
+
 test('collector bypasses edge cache, commits before receipt, and hides upstream quota',async t=>{
   const {db,sql}=database(t),oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   globalThis.caches={default:{async match(){throw new Error('must not serve stale collection receipts');},async put(){throw new Error('must not cache receipt');}}};

@@ -164,9 +164,9 @@ export async function healGap(gap,{origin,fetchImpl,deadline=Infinity,now=Date.n
 async function collectFeature(row,{origin,fetchImpl,deadline,now,discover}){
   const result=await requestJSON(`${origin}/api/rr-feature/${row.region}/${row.puuid}/${row.match_id}${discover?'?discover=1':''}`,fetchImpl,undefined,{deadline,now});
   const valid=result.ok&&result.data?.match_id===row.match_id&&result.data?.puuid===row.puuid;
-  if(valid&&result.data.saved===true)return 'saved';
-  if(valid&&result.data.deferred===true&&result.data.reason==='upstream_match_not_found'&&result.data.retry_at)return 'deferred';
-  return 'failed';
+  if(valid&&result.data.saved===true)return {outcome:'saved',also:Array.isArray(result.data.also)?result.data.also:[]};
+  if(valid&&result.data.deferred===true&&result.data.reason==='upstream_match_not_found'&&result.data.retry_at)return {outcome:'deferred',also:[]};
+  return {outcome:'failed',also:[]};
 }
 
 // The scheduler. All D1 reads are injected so tests can run it offline.
@@ -177,7 +177,7 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
   const stats={
     polls:{done:0,failed:0,unavailable:0,newGames:0,gapsFound:0},
     heals:{done:0,failed:0,recovered:0,healed:0,connected:0,incomplete:0,unresolved:0,gone:0},
-    features:{saved:0,deferred:0,failed:0},
+    features:{saved:0,shared:0,deferred:0,failed:0},
     discovery:{probed:0,enrolled:0,failed:0},
     reloads:0,failures:[],
   };
@@ -243,7 +243,13 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
       featuresLoadedAt=t;
       try{features=await loadFeatures(featureLimit);}catch(error){features=[];log(`::warning::Feature queue unavailable: ${error.message}`);}
     }
-    if(features.length)return {type:'feature',row:features.shift()};
+    if(features.length){
+      // One fetch fills every tracked player of its match, so the match's
+      // other rows wait for it instead of going to other workers.
+      const row=features.shift(),others=features.filter(f=>f.match_id===row.match_id);
+      if(others.length)features=features.filter(f=>f.match_id!==row.match_id);
+      return {type:'feature',row,others};
+    }
     if(probes?.length)return {type:'probe',player:probes.shift()};
     return null;
   }
@@ -292,9 +298,12 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
       }
     }finally{healing.delete(key);}
   }
-  async function feature(row){
-    const outcome=await collectFeature(row,{origin,fetchImpl,deadline,now,discover:stats.features.saved+stats.features.deferred<50});
+  async function feature(row,others=[]){
+    const {outcome,also}=await collectFeature(row,{origin,fetchImpl,deadline,now,discover:stats.features.saved+stats.features.deferred<50});
     stats.features[outcome]++;
+    const filled=new Set(also),left=others.filter(f=>!filled.has(f.puuid));
+    stats.features.shared+=others.length-left.length;
+    features.unshift(...left);
     if(outcome==='failed')keep({type:'feature',puuid:row.puuid,match:row.match_id});
   }
   async function probe(player){
@@ -314,7 +323,7 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
       try{
         if(task.type==='poll')await poll(task.player);
         else if(task.type==='heal')await heal(task.gap);
-        else if(task.type==='feature')await feature(task.row);
+        else if(task.type==='feature')await feature(task.row,task.others);
         else await probe(task.player);
       }catch(error){
         if(budget(error)){if(task.type==='heal')gaps.push(task.gap);break;}
@@ -520,7 +529,7 @@ export function stepSummary(r){
     `${p.gapsFound??0} windows did not reach the saved history.\n\n`+
     `Gap heals: ${h.done??0} finished (${h.healed??0} healed, ${h.connected??0} had no missing games, ${h.incomplete??0} retry later, ${h.unresolved??0} unresolved), `+
     `${h.recovered??0} payouts recovered from stored history, ${h.failed??0} failed and retried.\n\n`+
-    `Match features: ${f.saved??0} saved, ${f.deferred??0} deferred by upstream, ${f.failed??0} errors. Discovery: ${r.discovery?.enrolled??0} of ${r.discovery?.probed??0} probes enrolled.\n\n`+
+    `Match features: ${f.saved??0} saved, ${f.shared??0} more from the same matches, ${f.deferred??0} deferred by upstream, ${f.failed??0} errors. Discovery: ${r.discovery?.enrolled??0} of ${r.discovery?.probed??0} probes enrolled.\n\n`+
     `Next run starts with ${b.due??'?'} polls due (${b.overdue2x??'?'} over twice their interval) and ${b.gapsQueued??'?'} gaps queued, of ${r.tracked??'?'} tracked accounts.\n\n`+
     `All gaps: ${g.total??'?'} (${JSON.stringify(g.byStatus||{})}); ${g.recovered??'?'} payouts recovered in total.\n\n`+
     `Upstream calls: ${r.upstreamPools?.workflow??0} on the workflow key, ${r.upstreamPools?.public??0} on the site key. Quota check: ${r.quotaCheck?.status}.\n`+

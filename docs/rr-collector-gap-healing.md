@@ -159,7 +159,10 @@ Four workers always take the most important task:
 1. due polls, most overdue first relative to their own interval;
 2. gap heals: while polls are due, every fifth task; otherwise all spare calls;
 3. match features for payouts of the last 3 days without features, newest
-   first (a 15 ms query, against 7.4 s for the old inventory);
+   first (a 15 ms query, against 7.4 s for the old inventory). Since 25 Dec
+   2026 one fetch fills every tracked player of its match
+   (`saveMatchFeatures`), and the match's other rows wait for it: of the
+   newest 1,000 payouts, 934 had no features but covered only 742 matches;
 4. up to 40 discovery probes per run.
 
 Players are re-read from D1 every 30 minutes, so new enrolments and visitors'

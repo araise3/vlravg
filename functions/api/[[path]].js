@@ -85,7 +85,7 @@
 import { observeName, readNameHistory } from "../../lib/name-history.mjs";
 import { backfillState, saveBackfillPage, saveStoredBackfillPage, saveStoredMatchDetail, skipStoredMatchDetail } from "../../lib/name-backfill.mjs";
 import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan } from "../../lib/match-coverage.mjs";
-import { collectRR, mergeRRUpdate, saveFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
+import { collectRR, mergeRRUpdate, saveMatchFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
 import { rrBackfillState, saveRRBackfillPage, BACKFILL_PAGE_SIZE } from "../../lib/rr-backfill.mjs";
 import { discoverMatchPlayers } from "../../lib/rr-activity.mjs";
 import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
@@ -1166,13 +1166,14 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
         match.discoveryScope={puuid:match[2],region:known.region,platform:known.platform};
         const saved=await env.APP_DB.prepare('SELECT match_id FROM rr_match_features WHERE puuid=?1 AND match_id=?2').bind(match[2],match[3]).first();
         if(saved&&!match.discover)return json({data:{puuid:match[2],match_id:match[3],saved:true}},200);
-        const archivedRow=await env.APP_DB.prepare('SELECT match_id,payload FROM match_archive WHERE puuid=?1 AND match_id=?2').bind(match[2],match[3]).first();
+        // Any player's archived copy holds the whole match.
+        const archivedRow=await env.APP_DB.prepare('SELECT match_id,payload FROM match_archive WHERE match_id=?1 ORDER BY length(payload) DESC LIMIT 1').bind(match[3]).first();
         const archived=await readArchivedPayload(env,archivedRow);
         if(archived){
           const record=await gunzipMatch(archived);
-          await saveFeatures(env.APP_DB,record,match[2]);
+          const also=await saveMatchFeatures(env.APP_DB,record,match[2]);
           if(match.discover)await discoverMatchPlayers(env.APP_DB,record,match.discoveryScope);
-          return json({data:{puuid:match[2],match_id:match[3],saved:true}},200);
+          return json({data:{puuid:match[2],match_id:match[3],saved:true,also}},200);
         }
         const deferred=await env.APP_DB.prepare("SELECT next_attempt_at FROM rr_feature_retry WHERE puuid=?1 AND match_id=?2 AND julianday(next_attempt_at)>julianday('now')")
           .bind(match[2],match[3]).first();
@@ -1562,9 +1563,9 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
       if(route.rrCollect)data=await collectRR(env.APP_DB,payload,{region:match[1],platform:match[2],puuid:match[3],probe:match.probe});
       else{
         if(payload.data?.metadata?.match_id?.toLowerCase()!==match[3])throw new Error('Wrong match');
-        await saveFeatures(env.APP_DB,payload.data,match[2]);
+        const also=await saveMatchFeatures(env.APP_DB,payload.data,match[2]);
         if(match.discover)await discoverMatchPlayers(env.APP_DB,payload.data,match.discoveryScope);
-        data={puuid:match[2],match_id:match[3],saved:true};
+        data={puuid:match[2],match_id:match[3],saved:true,also};
       }
       const res=json({data},200);res.headers.set('Cache-Control','no-store');return res;
     }catch{
