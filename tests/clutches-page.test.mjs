@@ -123,11 +123,19 @@ test('agent tiles use the agent colour and icon, and fall back to the initial',a
   assert.match(fallback,/bg-muted/);assert.match(fallback,/>O<\/span>$/);
 });
 
+test('page addresses serve the start document itself',()=>{
+  // Cloudflare answers a rule that leads to /index.html with a redirect to /,
+  // which loses the page.
+  const rules=readFileSync(new URL('../_redirects',import.meta.url),'utf8');
+  assert.doesNotMatch(rules,/index\.html/);
+  for(const page of ['duos','matches','rr','clutches','lobbyrank','servers','names','player/*'])assert.ok(`\n${rules}`.includes(`\n/${page} / 200\n`),page);
+});
+
 test('Clutches is a routed page in the nav, the phone More sheet and the redirects',()=>{
   const app=readFileSync(new URL('../src/app/App.jsx',import.meta.url),'utf8');
   assert.match(app,/\['rr','RR Breakdown'\],\['clutches','Clutches'\]/);
   assert.match(app,/<PageSlot id="clutches" page=\{page\}><ClutchesPage\/><\/PageSlot>/);
   assert.match(readFileSync(new URL('../src/app/MobileShell.jsx',import.meta.url),'utf8'),/page:'clutches',label:'Clutches'/);
-  assert.match(readFileSync(new URL('../_redirects',import.meta.url),'utf8'),/^\/clutches \/index\.html 200$/m);
+  assert.match(readFileSync(new URL('../_redirects',import.meta.url),'utf8'),/^\/clutches \/ 200$/m);
   assert.equal(playerRouteUrl('Me','EU','clutches'),'/player/Me/EU/clutches');
 });

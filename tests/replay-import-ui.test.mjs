@@ -122,7 +122,7 @@ test('the Replays page is gone and its links lead to Match History', () => {
   const redirects = readFileSync(new URL('../_redirects', import.meta.url), 'utf8');
   for (const from of ['/replays', '/replays/', '/replays.html']) assert.ok(redirects.includes(`\n${from} /matches 301\n`), from);
   const player = redirects.indexOf('/player/:name/:tag/replays /player/:name/:tag/matches 301');
-  assert.ok(player >= 0 && player < redirects.indexOf('/player/* /index.html 200'), 'the specific player rule comes before the catch-all');
+  assert.ok(player >= 0 && player < redirects.indexOf('/player/* / 200'), 'the specific player rule comes before the catch-all');
   assert.ok(!existsSync(new URL('../src/app/pages/Replays.jsx', import.meta.url)));
   const app = readFileSync(new URL('../src/app/App.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /replays/i);
