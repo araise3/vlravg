@@ -3,7 +3,10 @@
 // One run is a continuous scheduler for up to ~5.5 hours. Four workers share
 // the site's paced proxy and always take the most important task:
 //   1. polls that are due, most overdue first relative to each player's own
-//      interval (lib/rr-activity.mjs pollingPolicy);
+//      interval (lib/rr-activity.mjs pollingPolicy). A poll reads HenrikDev's
+//      stored RR history (1 unit) and goes on to the live window (2 units)
+//      only when that page proves nothing; one stored poll in AUDIT_POLLS is
+//      checked against the live window (docs/rr-collector-stored-polls.md);
 //   2. gap heals: a poll whose live window did not reach the saved history
 //      queued an rr_gaps row; /api/rr-heal fills it from HenrikDev's stored
 //      RR history. While polls are due, every HEAL_EVERY-th task is a heal;
@@ -38,6 +41,11 @@ export const RELOAD_MS=30*MINUTE;
 export const PLAN_MS=MINUTE;          // due list recomputed at most this often
 export const HEAL_EVERY=5;            // while polls are due, one task in five heals
 export const RETRY_MS=10*MINUTE;      // a failed poll or heal waits this long in the same run
+export const AUDIT_POLLS=10;          // one stored poll in ten is checked live
+// Stored polls stop for the rest of a run once this many checks found games
+// stored history lacked, if they are also over this share of all checks.
+export const AUDIT_MISSES=3,AUDIT_MISS_SHARE=0.05;
+const ROSTER_MARGIN_MS=5*MINUTE;
 export const FEATURE_BATCH=500;
 export const FEATURE_RELOAD_MS=15*MINUTE;
 export const DISCOVERY_LIMIT=40;
@@ -51,7 +59,35 @@ const budget=error=>error?.code==='WORKFLOW_BUDGET';
 // One poll through /api/rr-collect. Returns {status:'ok',receipt} |
 // {status:'unavailable'} | {status:'failed',reason,retryable}; throws only
 // fatal and budget errors.
-export async function capturePlayer(player,{origin,fetchImpl,log=console.log,deadline=Infinity,now=Date.now,sleepImpl}){
+// `stored`: read stored RR history first. The result then has source:'stored',
+// or fallback: why the live window was needed after all. A good stored poll is
+// checked against a live one when `audit` asks for it, or when a trusted match
+// roster shows a ranked game the page does not have; `missed` is then the
+// number of games only the live window had (null: the live poll failed).
+export async function capturePlayer(player,{stored=false,audit=false,...options}){
+  if(!stored||player.platform!=='pc'||!player.region)return captureLive(player,options);
+  const {origin,fetchImpl,deadline=Infinity,now=Date.now,sleepImpl}=options;
+  try{
+    const result=await requestJSON(`${origin}/api/rr-collect/${player.region}/${player.platform}/${player.puuid}?stored=1`,fetchImpl,sleepImpl,{deadline,now});
+    const receipt=result.data;
+    if(!result.ok||receipt?.puuid!==player.puuid||(!receipt.live&&!receipt.checked_at))
+      return {status:'failed',reason:result.reason||'invalid collection receipt',retryable:Boolean(result.retryable)};
+    // A proxy from before stored polls ignores the parameter and polls live.
+    if(!receipt.stored)return {status:'ok',receipt};
+    if(receipt.live)return {...await captureLive(player,options),fallback:receipt.live};
+    const rosterNewer=Date.parse(player.candidate_played_at)>Date.parse(receipt.newest_date)+ROSTER_MARGIN_MS;
+    if(!audit&&!rosterNewer)return {status:'ok',source:'stored',receipt};
+    const live=await captureLive(player,options);
+    if(live.status!=='ok')return {status:'ok',source:'stored',receipt,missed:null};
+    const missed=Number(live.receipt.new_games)||0;
+    return {status:'ok',source:'stored',missed,receipt:{...live.receipt,new_games:(Number(receipt.new_games)||0)+missed}};
+  }catch(error){
+    if(fatal(error)||budget(error))throw error;
+    return {status:'failed',reason:error.message,retryable:true};
+  }
+}
+
+async function captureLive(player,{origin,fetchImpl,log=console.log,deadline=Infinity,now=Date.now,sleepImpl}){
   try{
     let region=player.region,platform=player.platform;
     if(!region||!platform){
@@ -176,6 +212,9 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
   featureLimit=FEATURE_BATCH,discoveryLimit=DISCOVERY_LIMIT,reloadMs=RELOAD_MS,sleepImpl}){
   const stats={
     polls:{done:0,failed:0,unavailable:0,newGames:0,gapsFound:0},
+    // Polls answered by stored history alone, those that went on to the live
+    // window by reason, and the live checks of stored answers.
+    stored:{done:0,fallbacks:{},audits:0,auditsFailed:0,auditsMissed:0,missedGames:0,stopped:false},
     heals:{done:0,failed:0,recovered:0,healed:0,connected:0,incomplete:0,unresolved:0,gone:0},
     features:{saved:0,shared:0,deferred:0,failed:0},
     discovery:{probed:0,enrolled:0,failed:0},
@@ -184,7 +223,7 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
   const players=new Map();
   let gaps=[],features=[],probes=null,due=[],planned=0,loaded=0,reloading=false,featuresLoadedAt=-Infinity;
   const busy=new Set(),healing=new Set(),cooling=new Map();
-  let sinceHeal=0;
+  let sinceHeal=0,sinceAudit=0;
   const keep=list=>stats.failures.length<200&&stats.failures.push(list);
 
   async function reload(){
@@ -255,8 +294,14 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
   }
 
   async function poll(player){
-    const result=await capturePlayer(player,{origin,fetchImpl,log,deadline,now,sleepImpl});
+    // Never polled, or missing at its last live poll: only the live window
+    // (and the region check behind it) can tell.
+    const stored=!stats.stored.stopped&&Date.parse(player.checked_at)>(Date.parse(player.failed_probe_at)||0);
+    const audit=stored&&sinceAudit>=AUDIT_POLLS-1;
+    if(audit)sinceAudit=0;
+    const result=await capturePlayer(player,{stored,audit,origin,fetchImpl,log,deadline,now,sleepImpl});
     const t=now();
+    countStored(player,result);
     if(result.status==='ok'){
       const r=result.receipt;
       stats.polls.done++;stats.polls.newGames+=Number(r.new_games)||0;
@@ -279,6 +324,22 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
       stats.polls.failed++;keep({type:'poll',puuid:player.puuid,reason:result.reason});
       cooling.set(player.puuid,t+(result.retryable?RETRY_MS:6*HOUR));
       log(`Poll failed ${player.puuid}: ${result.reason}${result.retryable?'; retrying later':''}`);
+    }
+  }
+  function countStored(player,result){
+    const s=stats.stored;
+    if(result.fallback)s.fallbacks[result.fallback]=(s.fallbacks[result.fallback]||0)+1;
+    if(result.source!=='stored')return;
+    s.done++;
+    if(result.missed===undefined){sinceAudit++;return;}
+    if(result.missed===null){s.auditsFailed++;return;}
+    s.audits++;
+    if(!result.missed)return;
+    s.auditsMissed++;s.missedGames+=result.missed;
+    log(`Stored history lacked ${result.missed} live games of ${player.puuid}.`);
+    if(!s.stopped&&s.auditsMissed>=AUDIT_MISSES&&s.auditsMissed>s.audits*AUDIT_MISS_SHARE){
+      s.stopped=true;
+      log(`::warning::Stored history lacked live games in ${s.auditsMissed} of ${s.audits} checks; polling live for the rest of this run.`);
     }
   }
   async function heal(gap){
@@ -522,11 +583,14 @@ export async function main(env=process.env){
 }
 
 export function stepSummary(r){
-  const p=r.polls||{},h=r.heals||{},f=r.features||{},b=r.backlog||{},g=r.gaps||{};
+  const p=r.polls||{},h=r.heals||{},f=r.features||{},b=r.backlog||{},g=r.gaps||{},s=r.stored;
   return `## RR corpus\n\n`+
     (r.fatal?`**Stopped:** ${r.fatal.message}\n\n`:'')+
     `${p.done??0} polls committed (${p.newGames??0} new payouts), ${p.failed??0} failed and retried, ${p.unavailable??0} accounts unavailable. `+
     `${p.gapsFound??0} windows did not reach the saved history.\n\n`+
+    (s?`Stored polls: ${s.done} answered from stored history; ${Object.values(s.fallbacks).reduce((a,n)=>a+n,0)} went on to the live window (${JSON.stringify(s.fallbacks)}). `+
+      `Live checks: ${s.audits} (${s.auditsFailed} failed), ${s.auditsMissed} found games stored history lacked (${s.missedGames} games).`+
+      `${s.stopped?' **Stored polls were stopped for this run.**':''}\n\n`:'')+
     `Gap heals: ${h.done??0} finished (${h.healed??0} healed, ${h.connected??0} had no missing games, ${h.incomplete??0} retry later, ${h.unresolved??0} unresolved), `+
     `${h.recovered??0} payouts recovered from stored history, ${h.failed??0} failed and retried.\n\n`+
     `Match features: ${f.saved??0} saved, ${f.shared??0} more from the same matches, ${f.deferred??0} deferred by upstream, ${f.failed??0} errors. Discovery: ${r.discovery?.enrolled??0} of ${r.discovery?.probed??0} probes enrolled.\n\n`+

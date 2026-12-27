@@ -31,7 +31,9 @@ a 330-minute scheduler that polls due accounts, heals gaps from HenrikDev's
 stored RR history and fills match features, then starts the next run itself
 (the hourly trigger is the backup). Polling intervals, gap detection and
 healing, and the evidence for them are in
-[rr-collector-gap-healing.md](rr-collector-gap-healing.md); it supersedes the
+[rr-collector-gap-healing.md](rr-collector-gap-healing.md); since 27 December
+2026 a poll reads stored RR history first
+([rr-collector-stored-polls.md](rr-collector-stored-polls.md)). It supersedes the
 earlier 6/8/24/72-hour policy, the 180-minute runs and `shouldChainRun`.
 Polling uses actual ranked-game dates, never the date someone searched an
 account.

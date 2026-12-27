@@ -75,7 +75,7 @@
 import { noteCurrentName, observeName, readNameHistory } from "../../lib/name-history.mjs";
 import { backfillState, saveBackfillPage, saveStoredBackfillPage, saveStoredMatchDetail, skipStoredMatchDetail } from "../../lib/name-backfill.mjs";
 import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan, noteMissingMatch, unavailableMatches } from "../../lib/match-coverage.mjs";
-import { collectRR, mergeRRUpdate, saveMatchFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
+import { collectRR, collectStoredRR, mergeRRUpdate, saveMatchFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
 import { rrBackfillState, saveRRBackfillPage, BACKFILL_PAGE_SIZE } from "../../lib/rr-backfill.mjs";
 import { discoverMatchPlayers } from "../../lib/rr-activity.mjs";
 import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
@@ -368,8 +368,10 @@ async function readMatchArchiveCounts(env, puuid) {
 // Public route -> real upstream HenrikDev path + this route's cache TTL.
 const ROUTES = [
   {
+    // One collector poll. `?stored=1` reads stored RR history instead of the
+    // live window (docs/rr-collector-stored-polls.md); PC accounts only.
     match: new RegExp(`^/rr-collect/(eu|na|ap|kr|latam|br)/(pc|console)/(${UUID})$`,'i'),
-    upstream: m=>`/valorant/v2/by-puuid/mmr-history/${m[1]}/${m[2]}/${m[3]}`,
+    upstream: m=>`/valorant/v2/by-puuid/${m.stored?'stored-mmr-history':'mmr-history'}/${m[1]}/${m[2]}/${m[3]}`,
     rrCollect: true,
   },
   {
@@ -739,7 +741,8 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     const probe=url.searchParams.get('probe')||'';
     match.probe=route.rrCollect&&new RegExp(`^${UUID}$`,'i').test(probe)?probe.toLowerCase():null;
     for(let i=1;i<match.length;i++)match[i]=match[i].toLowerCase();
-    url.search='';
+    match.stored=!!route.rrCollect&&!match.probe&&match[2]==='pc'&&url.searchParams.get('stored')==='1';
+    url.search=match.stored?`?page=1&size=${HEAL_PAGE_SIZE}`:'';
     if(!env.APP_DB)return json({error:'RR corpus storage unavailable'},503);
     if(route.rrFeature){
       try{
@@ -1015,6 +1018,21 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
 
   let bodyText = await upstream.text();
   const contentType = upstream.headers.get("Content-Type") || "application/json";
+  if(match.stored){
+    // Anything but a page that can be saved as it is sends the collector to
+    // the live window. A 404 here is no failed account check.
+    let list=null;
+    if(upstream.status===200)try{list=JSON.parse(bodyText)?.data;}catch{/* invalid_page */}
+    try{
+      const data=upstream.status===200
+        ?await collectStoredRR(env.APP_DB,list,{region:match[1],platform:match[2],puuid:match[3]})
+        :{puuid:match[3],platform:match[2],stored:true,live:`http_${upstream.status}`};
+      const res=json({data},200);res.headers.set('Cache-Control','no-store');return res;
+    }catch{
+      console.error('Stored RR poll could not be saved');
+      return storageFailure('RR corpus could not be saved');
+    }
+  }
   // A probe's miss is not a failed account check.
   if(route.rrCollect&&match.probe&&[400,403,404].includes(upstream.status))
     return json({data:{puuid:match[3],region:match[1],found:false}},200);

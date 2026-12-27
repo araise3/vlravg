@@ -156,7 +156,9 @@ One run is a continuous scheduler for 330 minutes (job limit 355; GitHub's is
 360) and starts the next run itself; the hourly trigger is only a backup.
 Four workers always take the most important task:
 
-1. due polls, most overdue first relative to their own interval;
+1. due polls, most overdue first relative to their own interval (since 27 Dec
+   2026 from stored RR history first, at half the cost:
+   [rr-collector-stored-polls.md](rr-collector-stored-polls.md));
 2. gap heals: while polls are due, every fifth task; otherwise all spare calls;
 3. match features for payouts of the last 3 days without features, newest
    first (a 15 ms query, against 7.4 s for the old inventory). Since 25 Dec
