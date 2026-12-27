@@ -3,14 +3,19 @@
 // Readings come from araise3/valorant-ping-map-data via data.js, which loads
 // before this script and sets globalThis.PING_MAP_DATA (the newest release at
 // build time, else the committed snapshot; scripts/ping-map-source.mjs).
-// Each server has its own smooth routing correction fitted to all readings.
+// Each server has its own smooth routing correction fitted to its region's readings.
 const PING_DATA=globalThis.PING_MAP_DATA;
-const OBSERVED_REFERENCES=PING_DATA.observations.map(o=>({name:o.city,country:o.country,coords:o.coords,pings:o.pings,countryReference:o.countryReference}));
-const PING_SERVERS=PING_DATA.servers.map(({id,name,country,coords})=>({id,name,country,coords}));
-// Reference points, longitude then latitude: capitals, replaced by a country's
-// reference reading when the data has one (its city and exact pings).
-// One city never represents routing across the whole country.
-const PING_COUNTRIES=[
+const OBSERVED_REFERENCES=PING_DATA.observations.map(o=>({name:o.city,region:o.region,place:o.region==='na'?o.state:o.country,coords:o.coords,pings:o.pings,countryReference:o.countryReference}));
+const PING_SERVERS=PING_DATA.servers.map(({id,region,name,country,coords})=>({id,region,name,country,coords}));
+// Reference points, longitude then latitude: a country's capital, or the largest
+// city of a state or province. A reference reading replaces it when the data
+// has one (its city and exact pings). One city never represents routing across
+// the whole country, state or province.
+const withReadings=places=>places.map(([code,name,capital,lon,lat])=>{
+  const reading=OBSERVED_REFERENCES.find(r=>r.countryReference&&r.place===code);
+  return reading?{code,name,capital:reading.name,coords:reading.coords}:{code,name,capital,coords:[lon,lat]};
+}).sort((a,b)=>a.name.localeCompare(b.name,'en'));
+const PING_COUNTRIES=withReadings([
   ['ALB','Albania','Tirana',19.8187,41.3275],['AND','Andorra','Andorra la Vella',1.5218,42.5063],
   ['AUT','Austria','Vienna',16.3738,48.2082],['BLR','Belarus','Minsk',27.5615,53.9045],
   ['BEL','Belgium','Brussels',4.3517,50.8503],['BIH','Bosnia and Herzegovina','Sarajevo',18.4131,43.8563],
@@ -45,18 +50,49 @@ const PING_COUNTRIES=[
   ['IRN','Iran','Tehran',51.389,35.6892],['SAU','Saudi Arabia','Riyadh',46.6753,24.7136],
   ['BHR','Bahrain','Manama',50.586,26.2235],['QAT','Qatar','Doha',51.531,25.2854],
   ['ARE','United Arab Emirates','Abu Dhabi',54.3773,24.4539],['KWT','Kuwait','Kuwait City',47.9774,29.3759],
-].map(([code,name,capital,lon,lat])=>{
-  const reading=OBSERVED_REFERENCES.find(r=>r.countryReference&&r.country===code);
-  return reading?{code,name,capital:reading.name,coords:reading.coords}:{code,name,capital,coords:[lon,lat]};
-}).sort((a,b)=>a.name.localeCompare(b.name,'en'));
-const MEASURED_CITIES=new Intl.ListFormat('en-GB',{type:'conjunction'}).format(OBSERVED_REFERENCES.map(r=>r.name));
+]);
+const PING_STATES=withReadings([
+  ['US-AL','Alabama','Huntsville',-86.5861,34.7304],['US-AK','Alaska','Anchorage',-149.9003,61.2181],
+  ['US-AZ','Arizona','Phoenix',-112.074,33.4484],['US-AR','Arkansas','Little Rock',-92.2896,34.7465],
+  ['US-CA','California','Los Angeles',-118.2437,34.0522],['US-CO','Colorado','Denver',-104.9903,39.7392],
+  ['US-CT','Connecticut','Bridgeport',-73.1894,41.1792],['US-DE','Delaware','Wilmington',-75.5398,39.7391],
+  ['US-DC','District of Columbia','Washington',-77.0369,38.9072],['US-FL','Florida','Jacksonville',-81.6557,30.3322],
+  ['US-GA','Georgia','Atlanta',-84.388,33.749],['US-HI','Hawaii','Honolulu',-157.8583,21.3069],
+  ['US-ID','Idaho','Boise',-116.2023,43.615],['US-IL','Illinois','Chicago',-87.6298,41.8781],
+  ['US-IN','Indiana','Indianapolis',-86.1581,39.7684],['US-IA','Iowa','Des Moines',-93.6091,41.6005],
+  ['US-KS','Kansas','Wichita',-97.3301,37.6872],['US-KY','Kentucky','Louisville',-85.7585,38.2527],
+  ['US-LA','Louisiana','New Orleans',-90.0715,29.9511],['US-ME','Maine','Portland',-70.2553,43.6591],
+  ['US-MD','Maryland','Baltimore',-76.6122,39.2904],['US-MA','Massachusetts','Boston',-71.0589,42.3601],
+  ['US-MI','Michigan','Detroit',-83.0458,42.3314],['US-MN','Minnesota','Minneapolis',-93.265,44.9778],
+  ['US-MS','Mississippi','Jackson',-90.1848,32.2988],['US-MO','Missouri','Kansas City',-94.5786,39.0997],
+  ['US-MT','Montana','Billings',-108.5007,45.7833],['US-NE','Nebraska','Omaha',-95.9345,41.2565],
+  ['US-NV','Nevada','Las Vegas',-115.1398,36.1699],['US-NH','New Hampshire','Manchester',-71.4548,42.9956],
+  ['US-NJ','New Jersey','Newark',-74.1724,40.7357],['US-NM','New Mexico','Albuquerque',-106.6504,35.0844],
+  ['US-NY','New York','New York City',-74.006,40.7128],['US-NC','North Carolina','Charlotte',-80.8431,35.2271],
+  ['US-ND','North Dakota','Fargo',-96.7898,46.8772],['US-OH','Ohio','Columbus',-82.9988,39.9612],
+  ['US-OK','Oklahoma','Oklahoma City',-97.5164,35.4676],['US-OR','Oregon','Portland',-122.6784,45.5152],
+  ['US-PA','Pennsylvania','Philadelphia',-75.1652,39.9526],['US-RI','Rhode Island','Providence',-71.4128,41.824],
+  ['US-SC','South Carolina','Charleston',-79.9311,32.7765],['US-SD','South Dakota','Sioux Falls',-96.7311,43.5446],
+  ['US-TN','Tennessee','Nashville',-86.7816,36.1627],['US-TX','Texas','Houston',-95.3698,29.7604],
+  ['US-UT','Utah','Salt Lake City',-111.891,40.7608],['US-VT','Vermont','Burlington',-73.2121,44.4759],
+  ['US-VA','Virginia','Virginia Beach',-75.978,36.8529],['US-WA','Washington','Seattle',-122.3321,47.6062],
+  ['US-WV','West Virginia','Charleston',-81.6326,38.3498],['US-WI','Wisconsin','Milwaukee',-87.9065,43.0389],
+  ['US-WY','Wyoming','Cheyenne',-104.8202,41.14],
+  ['CA-AB','Alberta','Calgary',-114.0719,51.0447],['CA-BC','British Columbia','Vancouver',-123.1207,49.2827],
+  ['CA-MB','Manitoba','Winnipeg',-97.1384,49.8951],['CA-NB','New Brunswick','Moncton',-64.7782,46.0878],
+  ['CA-NL','Newfoundland and Labrador',"St. John's",-52.7126,47.5615],['CA-NS','Nova Scotia','Halifax',-63.5752,44.6488],
+  ['CA-NT','Northwest Territories','Yellowknife',-114.3718,62.454],['CA-NU','Nunavut','Iqaluit',-68.517,63.7467],
+  ['CA-ON','Ontario','Toronto',-79.3832,43.6532],['CA-PE','Prince Edward Island','Charlottetown',-63.1311,46.2382],
+  ['CA-QC','Québec','Montréal',-73.5673,45.5017],['CA-SK','Saskatchewan','Saskatoon',-106.67,52.1332],
+  ['CA-YT','Yukon','Whitehorse',-135.0568,60.7212],
+]);
 const PING_BANDS=[{ms:20,color:'#62dfb4'},{ms:35,color:'#9ad579'},{ms:50,color:'#e2c06c'},{ms:75,color:'#e99a68'},{ms:100,color:'#dc758d'}];
 const PING_RING_INTERVAL_MS=10;
 const PING_RING_THRESHOLDS=Array.from({length:15},(_,i)=>(i+1)*PING_RING_INTERVAL_MS);
 const PING_DISTANCE_SLOPE=.016;
 const PING_INFLUENCE_KM=1000;
 const routingModels=new Map(PING_SERVERS.map(server=>{
-  const samples=OBSERVED_REFERENCES.map(r=>({name:r.name,coords:r.coords,ms:r.pings[server.id]}));
+  const samples=OBSERVED_REFERENCES.filter(r=>r.region===server.region).map(r=>({name:r.name,coords:r.coords,ms:r.pings[server.id]}));
   return [server.id,fitRoutingModel(server,samples)];
 }));
 function fitRoutingModel(server,observations){
@@ -88,9 +124,27 @@ function estimatePing(from,server){
 }
 function pingColor(ms){return (PING_BANDS.find(b=>ms<b.ms)||PING_BANDS.at(-1)).color;}
 
+// The two maps. extent is how far each can be panned, and grid samples the ping
+// field across all of it. D3 is only needed once a map is drawn.
+const PING_REGIONS={
+  eu:{name:'Europe',placeLabel:'Country',places:PING_COUNTRIES,servers:PING_SERVERS.filter(s=>s.region==='eu'),
+    start:{server:'frankfurt',place:'DEU'},
+    projection:()=>d3.geoMercator().center([21,51]).scale(500).translate([500,355]),
+    extent:[[-450,-350],[1450,1110]],grid:{x:-450,y:-350,step:6,width:317,height:244}},
+  // Lambert conformal keeps the shapes Americans know; panning reaches Hawaii,
+  // Alaska and the Arctic islands.
+  na:{name:'North America',placeLabel:'State or province',places:PING_STATES,servers:PING_SERVERS.filter(s=>s.region==='na'),
+    start:{server:'texas',place:'US-TX'},
+    projection:()=>d3.geoConicConformal().rotate([97,0]).center([0,42]).parallels([33,50]).scale(1150).translate([500,355]),
+    fitWidth:900,extent:[[-750,-650],[1300,1110]],grid:{x:-750,y:-650,step:6,width:342,height:294}},
+};
+const regionReadings=region=>OBSERVED_REFERENCES.filter(r=>r.region===region);
+// One reading only sets the offset of a pure distance estimate.
+const estimateNote=region=>regionReadings(region).length===1?'Distance estimate from one reading':'Sample-informed estimate';
+
 // Sample the same unrounded field as the readouts. D3 keeps separate islands
 // and interior holes; drawing all polygon rings preserves both topologies.
-function buildPingContours(server,projection,grid={x:-450,y:-350,step:6,width:317,height:244}){
+function buildPingContours(server,projection,grid=PING_REGIONS[server.region].grid){
   const values=new Float64Array(grid.width*grid.height);
   for(let y=0;y<grid.height;y++)for(let x=0;x<grid.width;x++){
     const coords=projection.invert([grid.x+(x+.5)*grid.step,grid.y+(y+.5)*grid.step]);
@@ -103,54 +157,121 @@ function buildPingContours(server,projection,grid={x:-450,y:-350,step:6,width:31
       x>0&&x<grid.width&&y>0&&y<grid.height])))}));
 }
 
-let selectedServer=PING_SERVERS[0];
-let selectedCountry=PING_COUNTRIES.find(c=>c.code==='DEU');
-const countryByCode=new Map(PING_COUNTRIES.map(c=>[c.code,c]));
-const readingCount=document.getElementById('map-reading-count');if(readingCount)readingCount.textContent=OBSERVED_REFERENCES.length;
-const projection=d3.geoMercator().center([21,51]).scale(500).translate([500,355]);
-const path=d3.geoPath(projection);
+let selectedRegion='eu',region=PING_REGIONS.eu;
+let selectedServer,selectedCountry,countryByCode,projection,countryPaths,serverPins;
 const contourCache=new Map();
 let renderedContourServer=null;
 const svg=d3.select('#map'),scene=d3.select('#map-scene');
 const land=scene.append('g'),rings=scene.append('g').attr('aria-hidden','true'),labels=scene.append('g').attr('aria-hidden','true');
 const origin=scene.append('g').attr('class','country-origin').attr('aria-hidden','true');
 const pins=scene.append('g');
-const countryPaths=land.selectAll('path').data(PING_GEOGRAPHY.features).join('path').attr('d',path).attr('class','country')
-  .attr('tabindex',f=>countryByCode.has(f.properties.code)?0:null).attr('role',f=>countryByCode.has(f.properties.code)?'button':null)
-  .on('click',(event,f)=>{const c=countryByCode.get(f.properties.code);if(c)selectCountry(c);})
-  .on('keydown',(event,f)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();const c=countryByCode.get(f.properties.code);if(c)selectCountry(c);}})
-  .on('pointermove',showTooltip).on('pointerleave',hideTooltip);
 const largeLabels=new Set(['ISL','IRL','GBR','FRA','ESP','PRT','DEU','ITA','NOR','SWE','FIN','POL','ROU','UKR','RUS','TUR','GRC','DZA','MAR','EGY','SAU','IRN']);
-const labelCoords={NOR:[9,64],SWE:[16,64],FIN:[27,64],RUS:[43,61],FRA:[2,46],ESP:[-4,39],ITA:[13,43],TUR:[34,39],DEU:[10.5,51.5],POL:[19,51],GBR:[-3,55],UKR:[32,49],SAU:[44,27],IRN:[55,33]};
-labels.selectAll('text').data(PING_COUNTRIES.filter(c=>largeLabels.has(c.code))).join('text').attr('class','country-label').attr('text-anchor','middle')
-  .attr('transform',c=>'translate('+projection(labelCoords[c.code]||c.coords)+')').text(c=>c.name.toUpperCase());
-// Natural Earth's small-scale map omits some microstates; keep them selectable.
-const mappedCodes=new Set(PING_GEOGRAPHY.features.map(f=>f.properties.code));
-land.selectAll('circle').data(PING_COUNTRIES.filter(c=>!mappedCodes.has(c.code))).join('circle').attr('class','country')
-  .attr('cx',c=>projection(c.coords)[0]).attr('cy',c=>projection(c.coords)[1]).attr('r',2).attr('fill','#63636b').attr('tabindex',0).attr('role','button').attr('aria-label',c=>c.name)
-  .on('click',(event,c)=>selectCountry(c)).on('keydown',(event,c)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCountry(c);}});
-const serverPins=pins.selectAll('g').data(PING_SERVERS).join('g').attr('class','server-pin').attr('transform',s=>'translate('+projection(s.coords)+')')
-  .attr('tabindex',0).attr('role','button').attr('aria-label',s=>'Select '+s.name+' server').on('click',(event,s)=>selectServer(s))
-  .on('keydown',(event,s)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectServer(s);}});
-serverPins.append('circle').attr('class','pin-hit').attr('r',22);
-serverPins.append('circle').attr('class','halo').attr('r',10);
-serverPins.append('circle').attr('class','pin-dot').attr('r',5);
-serverPins.append('text').attr('x',s=>['london','paris','riyadh'].includes(s.id)?-12:12).attr('y',s=>s.id==='paris'?17:4)
-  .attr('text-anchor',s=>['london','paris','riyadh'].includes(s.id)?'end':'start').text(s=>s.name);
-serverPins.each(function(){const group=d3.select(this),box=group.select('text').node().getBBox();group.insert('rect',':first-child').attr('class','pin-hit').attr('x',box.x-6).attr('y',box.y-10).attr('width',box.width+12).attr('height',box.height+20);});
-serverPins.append('title').text(s=>s.name+', '+s.country);
+const labelCoords={NOR:[9,64],SWE:[16,64],FIN:[27,64],RUS:[43,61],FRA:[2,46],ESP:[-4,39],ITA:[13,43],TUR:[34,39],DEU:[10.5,51.5],POL:[19,51],GBR:[-3,55],UKR:[32,49],SAU:[44,27],IRN:[55,33],
+  'US-FL':[-81.6,28.2],'US-LA':[-92.4,30.9],'US-MI':[-84.7,43.6],'US-ID':[-114.4,43.6],'US-TX':[-100.3,31.6],'US-CA':[-119.9,36.6],'US-IL':[-89.3,40],'US-GA':[-83.2,31.6],'US-VA':[-78.6,37.4],'US-OR':[-120.4,43.9],'CA-ON':[-86,50.2],'CA-QC':[-72.5,52],'CA-BC':[-124.5,54.5],'CA-NL':[-61.5,53.5],'CA-NT':[-119,64.5],'CA-NU':[-97,65.5]};
+// Too small for a two-letter label at the starting zoom.
+const smallStates=new Set(['US-CT','US-DE','US-DC','US-MD','US-MA','US-NH','US-NJ','US-RI','US-VT','CA-NB','CA-NS','CA-PE']);
+const leftLabels=new Set(['london','paris','riyadh','n-california','oregon']);
+const coastal=new Set(['n-california','oregon','n-virginia']);
+const labelled=c=>selectedRegion==='na'?!smallStates.has(c.code):largeLabels.has(c.code);
+const placeText=c=>selectedRegion==='na'?c.code.slice(3):c.name.toUpperCase();
+// "US West (N. California)" is "N. California" on its pin.
+const pinText=s=>s.name.match(/\((.+)\)$/)?.[1]||s.name;
+const onKey=action=>(event,d)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();action(d);}};
 
-const zoom=d3.zoom().scaleExtent([.7,5]).translateExtent([[-450,-350],[1450,1110]]).extent([[0,0],[1000,760]])
+function drawRegion(id,geography){
+  selectedRegion=id;region=PING_REGIONS[id];
+  countryByCode=new Map(region.places.map(c=>[c.code,c]));
+  selectedServer=region.servers.find(s=>s.id===region.start.server)||region.servers[0];
+  selectedCountry=countryByCode.get(region.start.place);
+  projection=region.projection();
+  const path=d3.geoPath(projection),placeOf=f=>countryByCode.get(f.properties.code);
+  for(const layer of [land,rings,labels,origin,pins])layer.selectAll('*').remove();
+  renderedContourServer=null;
+  countryPaths=land.selectAll('path').data(geography.features).join('path').attr('d',path).attr('class',f=>placeOf(f)?'country':'country context')
+    .attr('tabindex',f=>placeOf(f)?0:null).attr('role',f=>placeOf(f)?'button':null)
+    .on('click',(event,f)=>{const c=placeOf(f);if(c)selectCountry(c);})
+    .on('keydown',onKey(f=>{const c=placeOf(f);if(c)selectCountry(c);}))
+    .on('pointermove',showTooltip).on('pointerleave',hideTooltip);
+  const centre=new Map(geography.features.map(f=>[f.properties.code,f]));
+  labels.selectAll('text').data(region.places.filter(labelled)).join('text').attr('class','country-label').attr('text-anchor','middle')
+    .attr('transform',c=>'translate('+projection(labelCoords[c.code]||(id==='na'?d3.geoCentroid(centre.get(c.code)):c.coords))+')').text(placeText);
+  // Natural Earth's small-scale map omits some microstates; keep them selectable.
+  land.selectAll('circle').data(region.places.filter(c=>!centre.has(c.code))).join('circle').attr('class','country')
+    .attr('cx',c=>projection(c.coords)[0]).attr('cy',c=>projection(c.coords)[1]).attr('r',2).attr('fill','#63636b').attr('tabindex',0).attr('role','button').attr('aria-label',c=>c.name)
+    .on('click',(event,c)=>selectCountry(c)).on('keydown',onKey(selectCountry));
+  // On phones the coastal names face inland, or the map's edge would cut them.
+  const phone=homeView().k<1,onLeft=s=>phone&&coastal.has(s.id)?!leftLabels.has(s.id):leftLabels.has(s.id);
+  serverPins=pins.selectAll('g').data(region.servers).join('g').attr('class','server-pin').attr('transform',s=>'translate('+projection(s.coords)+')')
+    .attr('tabindex',0).attr('role','button').attr('aria-label',s=>'Select '+s.name+' server').on('click',(event,s)=>selectServer(s))
+    .on('keydown',onKey(selectServer));
+  serverPins.append('circle').attr('class','pin-hit').attr('r',22);
+  serverPins.append('circle').attr('class','halo').attr('r',10);
+  serverPins.append('circle').attr('class','pin-dot').attr('r',5);
+  serverPins.append('text').attr('x',s=>onLeft(s)?-12:12).attr('y',s=>s.id==='paris'?17:4)
+    .attr('text-anchor',s=>onLeft(s)?'end':'start').text(pinText);
+  serverPins.each(function(){const group=d3.select(this),box=group.select('text').node().getBBox();group.insert('rect',':first-child').attr('class','pin-hit').attr('x',box.x-6).attr('y',box.y-10).attr('width',box.width+12).attr('height',box.height+20);});
+  serverPins.append('title').text(s=>s.name+', '+s.country);
+
+  const count=regionReadings(id).length;
+  setText('map-reading-count',count);setText('map-reading-noun',count===1?'measured location':'measured locations');
+  setText('map-place-label',region.placeLabel);
+  countrySelect.setAttribute('aria-label','Ping reference '+region.placeLabel.toLowerCase());
+  document.getElementById('server-ping-map').setAttribute('aria-label',region.name+' server ping map');
+  fillPlaces();countrySelect.value=selectedCountry.code;
+  for(const button of regionButtons)button.setAttribute('aria-pressed',String(button.dataset.region===id));
+  zoom.translateExtent(region.extent);svg.call(zoom.transform,homeView());
+  hideTooltip();render();
+}
+// Phones crop the map's sides; start zoomed out when that would hide servers.
+function homeView(){
+  const screenScale=svg.node().getScreenCTM()?.a;
+  const visible=screenScale?svg.node().clientWidth/screenScale:0;
+  const k=visible&&region.fitWidth?Math.max(.7,Math.min(1,visible/region.fitWidth)):1;
+  return d3.zoomIdentity.translate(500*(1-k),380*(1-k)).scale(k);
+}
+function setText(id,text){const node=document.getElementById(id);if(node)node.textContent=text;}
+function fillPlaces(){
+  const option=c=>{const node=document.createElement('option');node.value=c.code;node.textContent=c.name;return node;};
+  if(selectedRegion!=='na'){countrySelect.replaceChildren(...region.places.map(option));return;}
+  countrySelect.replaceChildren(...[['US-','United States'],['CA-','Canada']].map(([prefix,label])=>{
+    const group=document.createElement('optgroup');group.label=label;
+    group.append(...region.places.filter(c=>c.code.startsWith(prefix)).map(option));return group;
+  }));
+}
+// The legacy page has no region buttons and stays on Europe. North America's
+// shapes load the first time it is picked.
+const regionButtons=[...document.querySelectorAll('#map-region button')];
+let wantedRegion='eu',geographyLoad=null;
+function loadStates(){
+  if(!geographyLoad)geographyLoad=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src='/assets/ping-map/north-america.js';
+    script.onload=()=>resolve(globalThis.PING_GEOGRAPHY_NA);
+    script.onerror=()=>{script.remove();geographyLoad=null;reject(new Error('Map asset unavailable'));};document.head.appendChild(script);
+  });
+  return geographyLoad;
+}
+async function pickRegion(id){
+  wantedRegion=id;
+  if(id===selectedRegion)return;
+  try{
+    const geography=id==='na'?await loadStates():PING_GEOGRAPHY;
+    // Ignore a slow load when the other region was picked meanwhile.
+    if(wantedRegion===id&&selectedRegion!==id)drawRegion(id,geography);
+  }catch{if(wantedRegion===id){wantedRegion=selectedRegion;setText('map-readout',PING_REGIONS[id].name+' map unavailable. Pick it again to retry.');}}
+}
+for(const button of regionButtons)button.addEventListener('click',()=>pickRegion(button.dataset.region));
+
+const zoom=d3.zoom().scaleExtent([.7,5]).extent([[0,0],[1000,760]])
   .on('zoom',event=>{scene.attr('transform',event.transform);positionPins();hideTooltip();});
 svg.call(zoom).on('dblclick.zoom',null);
 document.getElementById('zoom-in').onclick=()=>svg.call(zoom.scaleBy,1.35);
 document.getElementById('zoom-out').onclick=()=>svg.call(zoom.scaleBy,1/1.35);
-document.getElementById('reset-map').onclick=()=>svg.call(zoom.transform,d3.zoomIdentity);
+document.getElementById('reset-map').onclick=()=>svg.call(zoom.transform,homeView());
 
 // Keep server names and tap targets readable at every map and zoom size.
 function positionPins(){
   const screenScale=svg.node().getScreenCTM()?.a;
-  if(!screenScale)return;
+  if(!screenScale||!serverPins)return;
   const scale=1/(screenScale*d3.zoomTransform(svg.node()).k);
   serverPins.attr('transform',s=>'translate('+projection(s.coords)+') scale('+scale+')');
   rings.selectAll('.ring-label').style('font-size',11*scale+'px').style('stroke-width',3*scale+'px');
@@ -160,7 +281,6 @@ new ResizeObserver(positionPins).observe(svg.node());
 function selectServer(server){selectedServer=server;hideTooltip();render();}
 function selectCountry(country){selectedCountry=country;countrySelect.value=country.code;hideTooltip();render();}
 const countrySelect=document.getElementById('map-country');
-PING_COUNTRIES.forEach(c=>{const option=document.createElement('option');option.value=c.code;option.textContent=c.name;countrySelect.appendChild(option);});
 countrySelect.addEventListener('change',()=>selectCountry(countryByCode.get(countrySelect.value)));
 function render(){
   document.getElementById('map-server-name').textContent=selectedServer.name;
@@ -178,9 +298,11 @@ function render(){
   readout.replaceChildren();
   const route=document.createElement('span');route.textContent=place.capital+' → '+selectedServer.name;
   const value=document.createElement('strong');value.style.color=pingColor(ping.ms);value.textContent=(ping.observed?'':'~')+ping.ms+' ms';
-  const note=document.createElement('small');note.textContent=ping.observed?'Observed '+ping.reference+' reference':'Sample-informed estimate, '+ping.low+'–'+ping.high+' ms';
+  const note=document.createElement('small');note.textContent=ping.observed?'Observed '+ping.reference+' reference':estimateNote(selectedRegion)+', '+ping.low+'–'+ping.high+' ms';
   readout.append(route,value,note);
-  readout.title='Estimates and 10 ms contours use all '+OBSERVED_REFERENCES.length+' measured cities: '+MEASURED_CITIES+'. Only those cities are measured; routing elsewhere is interpolated and may differ by ISP. Ranges are heuristic, not confidence intervals.';
+  const cities=regionReadings(selectedRegion).map(r=>r.name);
+  readout.title=(cities.length===1?'Estimates and 10 ms contours use one measured city, '+cities[0]+', and distance to the server. Routing elsewhere is unmeasured and may differ by ISP.'
+    :'Estimates and 10 ms contours use all '+cities.length+' measured cities: '+new Intl.ListFormat('en-GB',{type:'conjunction'}).format(cities)+'. Only those cities are measured; routing elsewhere is interpolated and may differ by ISP.')+' Ranges are heuristic, not confidence intervals.';
   positionPins();
 }
 function renderContours(){
@@ -206,11 +328,11 @@ function showTooltip(event,feature){
   const t=document.getElementById('tooltip'),ping=estimatePing(c.coords,selectedServer);
   t.replaceChildren();const name=document.createElement('strong');name.textContent=c.name;
   const value=document.createElement('div');value.textContent=(ping.observed?'':'~')+ping.ms+' ms to '+selectedServer.name;value.style.color=pingColor(ping.ms);
-  const note=document.createElement('span');note.textContent=ping.observed?'Observed '+ping.reference+' reference':(c.capital+', sample-informed estimate')+', '+ping.low+'–'+ping.high+' ms';t.append(name,value,note);t.hidden=false;
+  const note=document.createElement('span');note.textContent=ping.observed?'Observed '+ping.reference+' reference':(c.capital+', '+estimateNote(selectedRegion).toLowerCase())+', '+ping.low+'–'+ping.high+' ms';t.append(name,value,note);t.hidden=false;
   const panel=document.getElementById('server-ping-map').getBoundingClientRect();
   t.style.left=Math.max(8,Math.min(event.clientX-panel.left+14,panel.width-t.offsetWidth-12))+'px';
   t.style.top=Math.max(8,Math.min(event.clientY-panel.top+14,panel.height-t.offsetHeight-70))+'px';
 }
 function hideTooltip(){document.getElementById('tooltip').hidden=true;}
-countrySelect.value=selectedCountry.code;render();
+drawRegion('eu',PING_GEOGRAPHY);
 })();

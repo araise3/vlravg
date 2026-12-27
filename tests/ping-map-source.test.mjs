@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PING_MAP_RELEASE_URL, parsePingDataScript, pingDataProblem, pingDataScript, resolvePingData } from '../scripts/ping-map-source.mjs';
 
-const servers = [{ id: 'frankfurt', name: 'Frankfurt', country: 'Germany', coords: [8.6821, 50.1109] }];
-const reading = (city, coords, ms = 20) => ({ id: city.toLowerCase(), city, country: 'DEU', coords, countryReference: false, pings: { frankfurt: ms } });
+const servers = [{ id: 'frankfurt', region: 'eu', name: 'Frankfurt', country: 'Germany', coords: [8.6821, 50.1109] },
+  { id: 'texas', region: 'na', name: 'US Central (Texas)', country: 'United States', coords: [-96.797, 32.7767] }];
+const reading = (city, coords, ms = 20) => ({ id: city.toLowerCase(), region: 'eu', city, country: 'DEU', state: null, coords, countryReference: false, pings: { frankfurt: ms } });
+const austin = { id: 'austin', region: 'na', city: 'Austin', country: 'USA', state: 'US-TX', coords: [-97.7431, 30.2672], countryReference: true, pings: { texas: 7 } };
 const release = (extra = {}) => ({
   version: 'v2026.12.06', servers,
-  observations: [reading('Berlin', [13.405, 52.52], 13), reading('Munich', [11.582, 48.1351], 9)],
+  observations: [reading('Berlin', [13.405, 52.52], 13), reading('Munich', [11.582, 48.1351], 9), austin],
   ...extra,
 });
 const quiet = { info() {}, warn() {} };
@@ -23,7 +25,7 @@ test('the build serves the newest valorant-ping-map-data release as data.js', as
   assert.deepEqual(parsePingDataScript(resolved.text), release());
   const context = {};
   new Function('globalThis', resolved.text)(context);
-  assert.equal(context.PING_MAP_DATA.observations.length, 2);
+  assert.equal(context.PING_MAP_DATA.observations.length, 3);
 });
 
 test('the build falls back to the committed data.js when the release cannot drive the map', async () => {
@@ -31,8 +33,12 @@ test('the build falls back to the committed data.js when the release cannot driv
   const failures = [
     respond(release(), 404),
     respond(release({ observations: [reading('Berlin', [13.405, 52.52])] })),
-    respond(release({ observations: [reading('Berlin', [13.405, 52.52]), { ...reading('Munich', [11.582, 48.1351]), pings: {} }] })),
-    respond(release({ servers: [{ ...servers[0], coords: [8.6821] }] })),
+    respond(release({ observations: [reading('Berlin', [13.405, 52.52]), { ...reading('Munich', [11.582, 48.1351]), pings: {} }, austin] })),
+    // Releases before the NA servers have no regions, and NA needs a reading.
+    respond(release({ servers: servers.slice(0, 1).map(({ region, ...server }) => server) })),
+    respond(release({ observations: release().observations.slice(0, 2) })),
+    respond(release({ observations: [...release().observations.slice(0, 2), { ...austin, pings: { frankfurt: 120 } }] })),
+    respond(release({ servers: [{ ...servers[0], coords: [8.6821] }, servers[1]] })),
     async () => { throw new TypeError('fetch failed'); },
   ];
   for (const fetchImpl of failures) {
@@ -66,8 +72,8 @@ test('both frontends load data.js before map.js, and the build writes it', async
 test('the map heading counts the loaded readings instead of a fixed number', async () => {
   for (const file of ['../src/app/pages/Servers.jsx', '../legacy/index.html']) {
     const source = await readFile(new URL(file, import.meta.url), 'utf8');
-    assert.match(source, /informed by <span id="map-reading-count">\d+<\/span> measured locations/, file);
+    assert.match(source, /informed by <span id="map-reading-count">\d+<\/span> (<span id="map-reading-noun">)?measured locations/, file);
   }
   const map = await readFile(new URL('../assets/ping-map/map.js', import.meta.url), 'utf8');
-  assert.match(map, /getElementById\('map-reading-count'\);if\(readingCount\)readingCount\.textContent=OBSERVED_REFERENCES\.length;/);
+  assert.match(map, /const count=regionReadings\(id\)\.length;\n\s*setText\('map-reading-count',count\);/);
 });

@@ -54,8 +54,10 @@ Item + Avatar (phone lists, replay rows), ScrollArea (duo partners),
 Separator and Skeleton. The 20 Nov 2026 pass that moved the remaining
 hand-built controls onto these is in [shadcn-components.md](shadcn-components.md).
 
-The EU ping map (`assets/ping-map/`) is still the standalone D3 script. The
-Servers page renders its exact markup and loads the scripts on first visit.
+The ping map (`assets/ping-map/`) is still the standalone D3 script. The
+Servers page renders its exact markup and loads the scripts on first visit. The
+script also runs the EU/NA switch and loads the US and Canada shapes when NA is
+picked.
 
 ## Behaviour kept on purpose
 

@@ -3,14 +3,15 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const d3=require('../assets/ping-map/d3.min.js');
 const root=path.join(__dirname,'..');
+// Europe only: with one North American reading there is nothing to hold out.
 function loadModel(){
   // data.js (the committed snapshot of the ping map readings) sets
   // globalThis.PING_MAP_DATA, which map.js reads.
   const context=vm.createContext({d3});
   vm.runInContext(fs.readFileSync(path.join(root,'assets/ping-map/data.js'),'utf8'),context);
   const source=fs.readFileSync(path.join(root,'assets/ping-map/map.js'),'utf8');
-  return vm.runInContext(source.slice(source.indexOf('const PING_DATA='),source.indexOf('let selectedServer='))+
-    '\n({PING_SERVERS,PING_DISTANCE_SLOPE,routingModels,fitRoutingModel,pingSurface})',context);
+  return vm.runInContext(source.slice(source.indexOf('const PING_DATA='),source.indexOf('let selectedRegion='))+
+    '\n({PING_SERVERS:PING_REGIONS.eu.servers,PING_DISTANCE_SLOPE,routingModels,fitRoutingModel,pingSurface})',context);
 }
 function summarize(rows){
   const errors=rows.map(r=>r.predicted-r.observed);
@@ -53,6 +54,7 @@ function formatReport(result){
     current.filter(r=>r.city===name).map(r=>`| ${r.server} | ${r.observed} | ${number(r.predicted)} | ${number(r.error)} |`).join('\n')).join('\n\n');
   return `# Ping map: held-origin validation\n\n`+
     `Reproduce with \`node scripts/validate-ping-map.cjs\`. Use \`--json\` for full precision results or \`--write docs/ping-map-validation.md\` to regenerate this report.\n\n`+
+    `The report covers Europe. North America has a single reading, so its estimates cannot be validated this way.\n\n`+
     `Each of ${result.origins} origins is hidden in turn, including all eight of its server readings. Each server model is rebuilt using the other ${result.origins-1} origins only, including recalculating its median routing offset. The current model is evaluated through the actual production ping surface with that training model. Parameters stay fixed at 0.016 ms/km and 1000 km influence; no parameter search is performed.\n\n`+
     `There are ${result.comparisons} city/server predictions, but only ${result.origins} distinct geographic holdouts. The eight server readings from one connection are related, so these are not ${result.comparisons} independent geographic samples. Predictions are scored before display rounding. Errors are predicted minus observed; positive bias means overprediction. All metrics are milliseconds.\n\n`+
     `## Model comparison\n\n${table('Method',result.methods)}\n\n`+

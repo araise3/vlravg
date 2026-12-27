@@ -352,7 +352,7 @@
 .chart-tooltip.tt-compact .tt-row { gap: 6px; }
 .chart-tooltip.tt-compact .tt-value { font-size: 13px; }
 
-/* EU ping map (assets/ping-map/map.css is shared with legacy/): match the
+/* Ping map (assets/ping-map/map.css is shared with legacy/): match the
    shadcn surfaces here only. The extra .map-panel class outranks map.css. */
 #server-ping-map.map-panel {
   border-color: var(--border);
@@ -384,12 +384,16 @@
   border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
-#server-ping-map.map-panel .map-controls {
+#server-ping-map.map-panel .map-controls,
+#server-ping-map.map-panel .map-region {
   border-color: var(--border);
   border-radius: var(--radius-md);
   background: var(--popover);
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
+#server-ping-map.map-panel .map-region button { border-right-color: var(--border); color: var(--muted-foreground); }
+#server-ping-map.map-panel .map-region button:hover { color: var(--foreground); }
+#server-ping-map.map-panel .map-region button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
 #server-ping-map.map-panel .map-controls button { border-right-color: var(--border); color: var(--muted-foreground); }
 #server-ping-map.map-panel .map-controls button:hover { background: var(--accent); color: var(--accent-foreground); }
 #server-ping-map.map-panel #tooltip {

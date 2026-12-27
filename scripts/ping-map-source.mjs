@@ -13,9 +13,13 @@ import { pathToFileURL } from 'node:url';
 // tests and scripts/validate-ping-map.cjs read it, and the build falls back
 // to it when the release cannot be fetched. Refresh the snapshot with:
 //
-//   node scripts/ping-map-source.mjs
+//   node scripts/ping-map-source.mjs [ping-map-data.json]
+//
+// With a file (built by valorant-ping-map-data's scripts/build.mjs) it takes
+// data that is not released yet.
 
 export const PING_MAP_RELEASE_URL = 'https://github.com/araise3/valorant-ping-map-data/releases/latest/download/ping-map-data.json';
+export const PING_MAP_REGIONS = ['eu', 'na'];
 export const PING_MAP_SNAPSHOT = new URL('../assets/ping-map/data.js', import.meta.url);
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -23,27 +27,37 @@ const isCoords = coords => Array.isArray(coords) && coords.length === 2 && coord
   && Math.abs(coords[0]) <= 180 && Math.abs(coords[1]) <= 90;
 
 // Returns a reason the payload cannot drive the map, or null when it can.
-// The map fits one model per server from every reading, so each reading needs
-// a positive ping to every server.
+// The map fits one model per server from its region's readings, so each reading
+// needs a positive ping to every server of its region, and both regions the map
+// draws need servers and a reading (releases before NA lack them).
 export function pingDataProblem(data) {
   if (!data || typeof data !== 'object') return 'not an object';
   const { servers, observations } = data;
   if (!Array.isArray(servers) || !servers.length) return 'no servers';
   if (!Array.isArray(observations) || observations.length < 2) return 'fewer than two readings';
   const ids = new Set();
+  const regionIds = new Map(PING_MAP_REGIONS.map(region => [region, []]));
   for (const server of servers) {
     if (typeof server?.id !== 'string' || !server.id || ids.has(server.id)) return 'a server has a missing or repeated id';
     if (typeof server.name !== 'string' || !server.name) return `server ${server.id} has no name`;
     if (!isCoords(server.coords)) return `server ${server.id} has invalid coordinates`;
+    if (!regionIds.has(server.region)) return `server ${server.id} has no known region`;
     ids.add(server.id);
+    regionIds.get(server.region).push(server.id);
   }
   for (const observation of observations) {
     if (typeof observation?.city !== 'string' || !observation.city) return 'a reading has no city';
     if (!isCoords(observation.coords)) return `${observation.city} has invalid coordinates`;
+    if (!regionIds.has(observation.region)) return `${observation.city} has no known region`;
     if (typeof observation.country !== 'string' || typeof observation.countryReference !== 'boolean') return `${observation.city} has no country`;
-    for (const id of ids) {
+    if (observation.region === 'na' && typeof observation.state !== 'string') return `${observation.city} has no state`;
+    for (const id of regionIds.get(observation.region)) {
       if (!finite(observation.pings?.[id]) || observation.pings[id] <= 0) return `${observation.city} has no ping to ${id}`;
     }
+  }
+  for (const [region, serverIds] of regionIds) {
+    if (!serverIds.length) return `no ${region} servers`;
+    if (!observations.some(observation => observation.region === region)) return `no ${region} readings`;
   }
   return null;
 }
@@ -85,7 +99,10 @@ export async function resolvePingData({ env = process.env, fetchImpl = fetch, lo
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const data = await fetchPingData();
+  const file = process.argv[2];
+  const data = file ? JSON.parse(await readFile(file, 'utf8')) : await fetchPingData();
+  const problem = pingDataProblem(data);
+  if (problem) throw new Error(`The data cannot drive the map: ${problem}`);
   await writeFile(PING_MAP_SNAPSHOT, pingDataScript(data), 'utf8');
-  console.log(`Updated assets/ping-map/data.js to release ${data.version}: ${data.observations.length} readings, ${data.servers.length} servers.`);
+  console.log(`Updated assets/ping-map/data.js to ${data.version ? `release ${data.version}` : 'unreleased data'}: ${data.observations.length} readings, ${data.servers.length} servers.`);
 }

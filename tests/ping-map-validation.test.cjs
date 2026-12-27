@@ -23,7 +23,8 @@ test('hidden readings cannot affect their own predictions or fitted baseline',()
   const model=loadModel(),before=validate(model);
   for(const city of cities){
     const changed=loadModel();
-    for(const routing of changed.routingModels.values()){
+    for(const {id} of changed.PING_SERVERS){
+      const routing=changed.routingModels.get(id);
       routing.samples.find(s=>s.name===city).ms+=1000;
       // Poison the full-data baseline too: evaluation must refit from training.
       routing.baseline=10000;

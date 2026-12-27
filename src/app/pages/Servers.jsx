@@ -4,8 +4,9 @@ import {useEngine} from '@/app/hooks.js';
 import {EmptyState,Hint,LobbyValue,PageHeading,PartySizeFilter,PlacementToggle,SortableTable,STAT_TABLE_WIDTHS,TableSection,toneClass} from '@/app/shared.jsx';
 import {Card} from '@/components/ui/card';
 
-// The EU ping map (assets/ping-map) is a standalone D3 script that binds to the
-// element IDs below when it loads, so this markup must stay as it is.
+// The ping map (assets/ping-map) is a standalone D3 script that binds to the
+// element IDs below when it loads, so this markup must stay as it is. It also
+// owns the EU/NA switch and loads North America's shapes when NA is picked.
 let pingMapLoad=null;
 function loadServerPingMap(onError){
   if(pingMapLoad)return;
@@ -29,13 +30,15 @@ function PingMap({active}){
   return (
     <section id="server-ping-map" className="map-panel" aria-label="Europe server ping map" style={{'--text':'var(--foreground)','--font-body':'var(--font-sans)'}}>
       <div className="map-heading">
-        <div className="map-server-heading"><strong id="map-server-name">Frankfurt</strong><span>10 ms contours, informed by <span id="map-reading-count">7</span> measured locations</span></div>
+        <div className="map-server-heading"><strong id="map-server-name">Frankfurt</strong><span>10 ms contours, informed by <span id="map-reading-count">7</span> <span id="map-reading-noun">measured locations</span></span>
+          <div id="map-region" className="map-region" role="group" aria-label="Server region"><button type="button" data-region="eu" aria-label="Europe" aria-pressed="true">EU</button><button type="button" data-region="na" aria-label="North America" aria-pressed="false">NA</button></div>
+        </div>
       </div>
-      <svg id="map" viewBox="0 0 1000 760" preserveAspectRatio="xMidYMid slice" aria-label="Select a server pin and a country to explore approximate ping."><defs><clipPath id="map-clip"><rect width="1000" height="760"/></clipPath></defs><g clipPath="url(#map-clip)"><g id="map-scene"></g></g></svg>
+      <svg id="map" viewBox="0 0 1000 760" preserveAspectRatio="xMidYMid slice" aria-label="Select a server pin and a country, state or province to explore approximate ping."><defs><clipPath id="map-clip"><rect width="1000" height="760"/></clipPath></defs><g clipPath="url(#map-clip)"><g id="map-scene"></g></g></svg>
       <div className="map-controls" aria-label="Map controls"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="reset-map" type="button" aria-label="Reset map view">↺</button></div>
       <div id="tooltip" role="tooltip" hidden></div>
       <div className="map-footer">
-        <div className="map-location-selects"><label>Country<select id="map-country" aria-label="Ping reference country"></select></label></div>
+        <div className="map-location-selects"><label><span id="map-place-label">Country</span><select id="map-country" aria-label="Ping reference country"></select></label></div>
         <div id="map-readout" className="map-readout" role="status" aria-live="polite">{failed?'Map unavailable. Reopen Servers to retry.':'Loading map…'}</div>
         <div className="legend" aria-label="Estimated ping bands">
           {[['#62dfb4','<20 ms'],['#9ad579','20–35'],['#e2c06c','35–50'],['#e99a68','50–75'],['#dc758d','75+ ms']].map(([color,label])=>(

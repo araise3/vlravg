@@ -32,7 +32,49 @@ A new reading changes the fitted model for every server, so the validation
 figures and prospective checks below describe the seven readings of Oct 2026.
 Rerun `node scripts/validate-ping-map.cjs` after refreshing the snapshot.
 
+## North America (27 Dec 2026)
+
+The EU/NA switch on the map picks the region. Every server and reading in the
+data now has a `region` (`eu` or `na`); NA readings also have a `state`
+(`US-TX`, `CA-ON`). A server is fitted only to its own region's readings, so
+the EU model, its estimates and its validation figures are unchanged. The build
+rejects a release without NA servers and readings and serves the committed
+snapshot instead. `/legacy/` has no switch and stays on Europe.
+
+- Servers: the in-game NA list in the user's screenshot (Texas, Georgia,
+  Illinois, N. Virginia, N. California, Oregon), matching Riot's own list
+  (https://support.riotgames.com/en-us/valorant/support-tools/server-select).
+  Both name only the state. The cities (Dallas, Atlanta, Chicago, Ashburn, San
+  Jose, Portland) are assumptions from one uncited 2023 list
+  (https://theglobalgaming.com/valorant/exact-server-location), which the only
+  other page found naming them cites as its source. A wrong city shifts every
+  NA estimate for that server except Austin's.
+- Reading: Austin, Texas, supplied by the user on December 27, 2026: Texas 7,
+  Georgia 17, Illinois 26, N. Virginia 28, N. California 39, Oregon 54 ms.
+- With one reading there is nothing to interpolate: each NA estimate is
+  `distance × 0.016 ms/km` plus Austin's offset for that server, with the 5 ms
+  floor. The contours are therefore circles, the map calls these "Distance
+  estimate from one reading", and nothing validates them. The slope and the
+  ±25% range are the EU map's assumptions. The same model takes further NA
+  readings without a code change.
+- People pick a state or province. Its reference point is its largest city, or
+  the city of its reference reading (Austin for Texas).
+- Shapes: `north-america.js`, from Natural Earth 1:50m
+  `ne_50m_admin_1_states_provinces_lakes` (states and provinces, cut at the
+  Great Lakes) and `ne_50m_admin_0_countries` (Mexico, Central America, the
+  Caribbean and Greenland, for context only), public domain, from
+  https://github.com/nvkelso/natural-earth-vector/tree/master/geojson.
+  `node scripts/build-na-geography.mjs <folder>` rebuilds it: outlines are
+  simplified to 4 km with shared borders kept identical, and islands under
+  400 km² are dropped. It loads only when NA is picked.
+- Projection: Lambert conformal conic (Europe keeps Mercator). Hawaii, Alaska
+  and northern Canada are reached by panning. Phones start zoomed out so all
+  six servers show.
+
 ## Model and history
+
+This section describes the EU map.
+
 
 - Server cities: user-provided current in-game screenshot, October 12, 2026: Frankfurt, Paris, London, Warsaw, Stockholm, Istanbul, Madrid, Riyadh. Riot Support at https://support.riotgames.com/en-us/valorant/support-tools/server-select also lists Bahrain; the user's current in-game list takes precedence. Coordinates approximate the cities, not datacenter addresses.
 - Boundaries: Natural Earth 1:110m Admin 0 countries, https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_admin_0_countries.geojson. Public domain: https://www.naturalearthdata.com/about/terms-of-use/. `countries.js` retains Europe and nearby countries, trims properties, and rounds coordinates to four decimals. Generalized boundaries are for visualization. Omitted microstates use point markers.
