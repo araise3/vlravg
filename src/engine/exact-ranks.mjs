@@ -11,7 +11,7 @@ const GATHER_MS=30;
 const RECENT_MS=24*3600e3,AGAIN_MS=15e3;
 // An empty answer is kept this long.
 const EMPTY_MS=2*60e3;
-const IMMORTAL=24,MIN_RATED=7;
+const IMMORTAL=24,RADIANT=27,MIN_RATED=7;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const known=new Map();        // match id -> Map(puuid -> {tier,rr}), or null
@@ -97,8 +97,11 @@ function putRank(matchId,{id,tier,rr}){
 }
 
 // The average of exact ranks, counted as in Vesper: up to Ascendant 3 a rank
-// is 100 RR wide, from Immortal 1 on RR go on counting whatever the rank is
-// called. Unranked players don't count. Null if anyone's rank or RR is missing.
+// is 100 RR wide, from Immortal 1 on RR go on counting, and they name the
+// average: Immortal 2 begins at 100, Immortal 3 at 200 (user, 28 Dec 2026).
+// Radiant is a place among a region's best and no number of RR, so it stays if
+// the players are Radiant on average. Unranked players don't count. Null if
+// anyone's rank or RR is missing.
 export function exactAverage(ranks){
   if(ranks.some(r=>!r||r.tier==null||(r.tier>=3&&r.rr==null)))return null;
   const rated=ranks.filter(r=>r.tier>=3);
@@ -106,7 +109,9 @@ export function exactAverage(ranks){
   const mean=value=>Math.round(rated.reduce((sum,r)=>sum+value(r),0)/rated.length);
   const points=mean(r=>Math.min(r.tier,IMMORTAL)*100+r.rr);
   if(points<IMMORTAL*100)return{tier:Math.floor(points/100),rr:points%100};
-  return{tier:mean(r=>Math.max(r.tier,IMMORTAL)),rr:points-IMMORTAL*100};
+  const rr=points-IMMORTAL*100;
+  if(rr>=200&&mean(r=>Math.max(r.tier,IMMORTAL))===RADIANT)return{tier:RADIANT,rr};
+  return{tier:IMMORTAL+Math.min(2,Math.floor(rr/100)),rr};
 }
 
 function exactLobby(m,ranks){

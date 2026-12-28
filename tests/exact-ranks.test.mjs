@@ -11,9 +11,17 @@ const r=(tier,rr)=>({tier,rr});
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-test('averages count like Vesper: 100 RR per rank up to Ascendant 3, then RR go on whatever the rank is called',()=>{
+test('averages count like Vesper: 100 RR per rank up to Ascendant 3, then RR go on and name the average',()=>{
   // The same cases as `averages_leave_out_what_nobody_knows` in Vesper's src/sample.rs.
-  assert.deepEqual(exactAverage([r(26,250),r(26,230),r(24,270)]),r(25,250));
+  assert.deepEqual(exactAverage([r(26,250),r(26,230),r(24,270)]),r(26,250));
+  // The enemies of a real match on 28 December 2026, called Immortal 2 before.
+  assert.deepEqual(exactAverage([r(24,15),r(23,80),r(24,43),r(26,232),r(25,149)]),r(24,84));
+  assert.deepEqual(exactAverage([r(24,99),r(24,99)]),r(24,99));
+  assert.deepEqual(exactAverage([r(24,99),r(25,101)]),r(25,100));
+  assert.deepEqual(exactAverage([r(25,199),r(26,201)]),r(26,200));
+  // Radiant only if the players are Radiant on average.
+  assert.deepEqual(exactAverage([r(27,600),r(27,500),r(26,400)]),r(27,500));
+  assert.deepEqual(exactAverage([r(27,600),r(26,400)].concat(r(26,350))),r(26,450));
   assert.deepEqual(exactAverage([r(23,50),r(27,550)]),r(26,250));
   assert.deepEqual(exactAverage([r(10,40),r(0,null),r(10,50)]),r(10,45));
   assert.equal(exactAverage([r(0,null)]),null);

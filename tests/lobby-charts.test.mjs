@@ -24,11 +24,14 @@ test('the timeline has only matches with exact ranks, oldest first, with the ave
   assert.deepEqual(lobbyTimeline(matches,'enemy'),[]);
 });
 
-test('ranks are 100 RR wide below Immortal, and above they part where the lobbies do',()=>{
+test('ranks are 100 RR wide up to Immortal 3, and Radiant parts where the lobbies do',()=>{
   const points=[r(23,50),r(24,20),r(24,80),r(25,100),r(25,190),r(26,260)].map((rank,i)=>lobbyTimeline([match(i,rank)])[0]);
   assert.deepEqual(lobbyRankBands(points,2250,2700),[
-    {tier:22,start:2250,end:2300},{tier:23,start:2300,end:2400},{tier:24,start:2400,end:2490},{tier:25,start:2490,end:2625},{tier:26,start:2625,end:2700},
+    {tier:22,start:2250,end:2300},{tier:23,start:2300,end:2400},{tier:24,start:2400,end:2500},{tier:25,start:2500,end:2600},{tier:26,start:2600,end:2700},
   ]);
+  const high=[r(26,300),r(27,500)].map((rank,i)=>lobbyTimeline([match(i,rank)])[0]);
+  assert.deepEqual(lobbyRankBands(high,2650,2950),[{tier:26,start:2650,end:2800},{tier:27,start:2800,end:2950}]);
+  assert.deepEqual(lobbyRankBands(high.slice(1),2850,2950),[{tier:27,start:2850,end:2950}]);
   assert.deepEqual(lobbyRankBands([],1510,1590),[{tier:15,start:1510,end:1590}]);
 });
 

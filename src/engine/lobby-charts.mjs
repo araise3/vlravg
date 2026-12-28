@@ -22,21 +22,21 @@ export function lobbyTimeline(matches,side='lobby'){
   return points;
 }
 
-// Rank bands between min and max. Below Immortal a rank is 100 RR wide. Above,
-// the borders differ by region and a lobby's rank is an average too, so each
-// one is put where it separates the ranks shown best.
+// Rank bands between min and max, each 100 RR wide up to Immortal 3 as in
+// exactAverage. Radiant has no fixed border, so it is put where it separates the
+// Radiant averages shown from the others best.
+const IMMORTAL_3=2600,RADIANT=27;
 export function lobbyRankBands(points,min,max){
-  const high=points.filter(p=>p.value>=IMMORTAL_FLOOR),tiers=[...new Set(high.map(p=>p.rank.tier))].sort((a,b)=>a-b);
-  const floors=tiers.length?[{tier:tiers[0],value:IMMORTAL_FLOOR}]:[{tier:24,value:IMMORTAL_FLOOR}];
-  const values=[...new Set(high.map(p=>p.value))].sort((a,b)=>a-b);
-  for(const tier of tiers.slice(1)){
+  const floors=[24,25,26].map(tier=>({tier,value:tier*100}));
+  const high=points.filter(p=>p.value>=IMMORTAL_3);
+  if(high.some(p=>p.rank.tier===RADIANT)){
+    const values=[...new Set(high.map(p=>p.value))].sort((a,b)=>a-b);
     let best=null;
-    for(let i=1;i<values.length;i++){
-      const at=(values[i-1]+values[i])/2;
-      const wrong=high.filter(p=>(p.rank.tier>=tier)!==(p.value>=at)).length;
-      if(at>floors.at(-1).value&&(!best||wrong<best.wrong))best={wrong,at};
+    for(const at of [IMMORTAL_3,...values.slice(1).map((value,i)=>(values[i]+value)/2)]){
+      const wrong=high.filter(p=>(p.rank.tier===RADIANT)!==(p.value>=at)).length;
+      if(!best||wrong<best.wrong)best={wrong,at};
     }
-    if(best)floors.push({tier,value:best.at});
+    floors.push({tier:RADIANT,value:best.at});
   }
   const starts=[];
   for(let value=Math.floor(min/100)*100;value<Math.min(max,IMMORTAL_FLOOR);value+=100)starts.push({tier:value/100,value});

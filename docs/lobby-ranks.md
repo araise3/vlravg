@@ -92,8 +92,13 @@ A day's header shows the average lobby with RR if every match of that day with a
 lobby average is exact (`exactDay`); otherwise it keeps the estimated rank without RR.
 
 Averages count as in Vesper: up to Ascendant 3 a rank is 100 RR wide, from
-Immortal 1 on RR go on counting whatever the rank is called. Unranked players
-don't count. Each average is exact only if nobody's RR in it is missing, a lobby
+Immortal 1 on RR go on counting. There the RR name the average: 0 to 99 is
+Immortal 1, 100 to 199 Immortal 2, from 200 on Immortal 3 (user decision,
+28 Dec 2026). Before, name and RR were averaged separately and players below
+Immortal counted as Immortal 1 for the name, so a team could be "Immortal 2,
+84 RR". Radiant is a place among a region's best, so an average is Radiant only
+if the players are on average. The rank bands of the charts use the same
+borders. Unranked players don't count. Each average is exact only if nobody's RR in it is missing, a lobby
 needs 7 ranked players, and otherwise the estimate from the ranks stays. All other
 matches look as before.
 
