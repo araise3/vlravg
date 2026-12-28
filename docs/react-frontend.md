@@ -688,4 +688,6 @@ below Immortal and becomes "Enemy higher"/"Team higher" once either side
 averages Immortal+. The player's own rank (app bar, RR page, pre-match rank)
 is untouched: that is real RR from the MMR history. Averaging tier ids still
 treats Immortal 1 → 2 → 3 → Radiant as equal steps; that limit remains, as
-the data has no per-player RR to do better.
+the data has no per-player RR to do better. Match cards of matches that Vesper
+sent exact ranks for show real averages with RR instead, also at Immortal+
+([lobby-ranks.md](lobby-ranks.md), "On the site").

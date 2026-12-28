@@ -1,7 +1,7 @@
 # Exact ranks from Vesper
 
-28 December 2026. Nothing on the site shows it yet, and no real match has been
-sent. Since migration 0025 every PC with access to Vesper may send. Before that
+28 December 2026. Match cards show it ("On the site"), and the first real matches
+arrived. Since migration 0025 every PC with access to Vesper may send. Before that
 there was a list of accounts.
 
 ## Why
@@ -77,6 +77,28 @@ and side, are ignored. There are no names.
 
 `GET /api/lobby-ranks?ids=<match>,<match>` (60 at most) returns the verified
 ranks by match: `{id, tier, rr}` per player. It doesn't say who sent them.
+
+## On the site
+
+Built on 28 December 2026, on request. `src/engine/exact-ranks.mjs` asks for the
+matches whose cards show, up to 60 per request. For a match with verified ranks
+the card has:
+
+- the RR of every player beside their rank
+- the exact average of your team, the enemy team and, on the closed row, the lobby
+
+Averages count as in Vesper: up to Ascendant 3 a rank is 100 RR wide, from
+Immortal 1 on RR go on counting whatever the rank is called. Unranked players
+don't count. Each average is exact only if nobody's RR in it is missing, a lobby
+needs 7 ranked players, and otherwise the estimate from the ranks stays. All other
+matches look as before, and so do day headers, Overview and Lobby Rank, which
+still use the estimates.
+
+A match that began less than a day ago is asked for once more after 15 seconds,
+because its upload is only compared once the match is archived.
+
+Checked with the owner's first two real matches: all 20 ranks fit, the RR of two
+players equal the RR history, and the averages are those of Vesper.
 
 ## PCs and report
 

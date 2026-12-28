@@ -1,10 +1,19 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {METADATA_RETRY_MS,getSearchText,getSnapshot,subscribe,subscribeSearch} from '@/engine/core.mjs';
+import {exactRanks,subscribeExactRanks,wantExactRanks} from '@/engine/exact-ranks.mjs';
 
 // The engine's current state; re-renders on every engine change. The server
 // snapshot is the same state, so components also render in tests.
 export function useEngine(){
   return useSyncExternalStore(subscribe,getSnapshot,getSnapshot);
+}
+
+// Exact ranks from Vesper for one match, or null (exact-ranks.mjs). Asked for
+// when the card first shows; re-renders only that card when they arrive.
+export function useExactRanks(m){
+  useEffect(()=>wantExactRanks(m.matchId,m.startedAtMs),[m.matchId,m.startedAtMs]);
+  const get=()=>exactRanks(m.matchId);
+  return useSyncExternalStore(subscribeExactRanks,get,get);
 }
 
 // The search field's text. Not in the snapshot, so typing re-renders only the

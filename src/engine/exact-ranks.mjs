@@ -1,0 +1,83 @@
+// Exact ranks and RR from Vesper, for the matches it has them for
+// (docs/lobby-ranks.md). Match data has every player's rank but no RR, so the
+// averages in core.mjs are estimates. This is a small store of its own: a card
+// asks for its match when it mounts, cards that mount together share a request,
+// and an answer re-renders only the card it belongs to.
+const IDS_PER_REQUEST=60;     // LOBBY_RANK_LIMITS.ids in lib/lobby-ranks.mjs
+const GATHER_MS=30;
+// A match that has just ended may still be on its way to the archive that the
+// upload is compared with, so a recent one is asked for once more.
+const RECENT_MS=24*3600e3,AGAIN_MS=15e3;
+// An empty answer is kept this long.
+const EMPTY_MS=2*60e3;
+const IMMORTAL=24,MIN_RATED=7;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const known=new Map();        // match id -> Map(puuid -> {tier,rr}), or null
+const askedAt=new Map(),listeners=new Set();
+let queue=new Set(),timer=null;
+
+const keyOf=id=>String(id||'').toLowerCase();
+export function subscribeExactRanks(listener){listeners.add(listener);return()=>listeners.delete(listener);}
+export function exactRanks(matchId){return known.get(keyOf(matchId))||null;}
+export function putExactRanks(matchId,players){
+  known.set(keyOf(matchId),players?new Map(players.map(p=>[keyOf(p.id),{tier:p.tier,rr:p.rr}])):null);
+  if(players)listeners.forEach(listener=>listener());
+}
+
+export function wantExactRanks(matchId,startedAtMs=null){
+  const id=keyOf(matchId),now=Date.now();
+  if(!UUID.test(id)||known.get(id)||now-(askedAt.get(id)??-Infinity)<EMPTY_MS)return;
+  const first=!askedAt.has(id);
+  askedAt.set(id,now);
+  add(id);
+  if(first&&startedAtMs!=null&&now-startedAtMs<RECENT_MS)setTimeout(()=>{if(!known.get(id))add(id);},AGAIN_MS);
+}
+function add(id){
+  queue.add(id);
+  timer??=setTimeout(()=>{
+    const ids=[...queue];
+    queue=new Set();timer=null;
+    for(let i=0;i<ids.length;i+=IDS_PER_REQUEST)ask(ids.slice(i,i+IDS_PER_REQUEST));
+  },GATHER_MS);
+}
+async function ask(ids){
+  try{
+    const res=await fetch('/api/lobby-ranks?ids='+ids.join(','));
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const {data}=await res.json();
+    for(const id of ids)putExactRanks(id,data?.[id]);
+  }catch{
+    // The estimates stay. The next time a card shows, it asks again.
+    for(const id of ids)askedAt.delete(id);
+  }
+}
+
+// The average of exact ranks, counted as in Vesper: up to Ascendant 3 a rank
+// is 100 RR wide, from Immortal 1 on RR go on counting whatever the rank is
+// called. Unranked players don't count. Null if anyone's rank or RR is missing.
+export function exactAverage(ranks){
+  if(ranks.some(r=>!r||r.tier==null||(r.tier>=3&&r.rr==null)))return null;
+  const rated=ranks.filter(r=>r.tier>=3);
+  if(!rated.length)return null;
+  const mean=value=>Math.round(rated.reduce((sum,r)=>sum+value(r),0)/rated.length);
+  const points=mean(r=>Math.min(r.tier,IMMORTAL)*100+r.rr);
+  if(points<IMMORTAL*100)return{tier:Math.floor(points/100),rr:points%100};
+  return{tier:mean(r=>Math.max(r.tier,IMMORTAL)),rr:points-IMMORTAL*100};
+}
+
+// What a card shows: each player's RR and the three averages, each of them only
+// if it is complete. Null without anything from Vesper.
+export function exactMatch(m,ranks,myTeamId){
+  if(!ranks)return null;
+  const of=p=>ranks.get(keyOf(p.puuid));
+  const average=players=>exactAverage(players.map(of));
+  const mine=m.players.filter(p=>p.team_id===myTeamId),others=m.players.filter(p=>p.team_id!==myTeamId);
+  const rated=m.players.filter(p=>of(p)?.tier>=3).length;
+  return{
+    lobby:rated>=MIN_RATED?average(m.players):null,
+    team:average(mine),
+    enemy:average(others),
+    rrOf:p=>{const r=of(p);return r?.tier>=3?r.rr:null;},
+  };
+}

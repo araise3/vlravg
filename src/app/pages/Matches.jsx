@@ -4,7 +4,8 @@ import {
   avgLabel,avgLabelShort,dayHeaderLabel,loadMatchMapMetadata,loadMoreMatches,matchAward,placeText,
   lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,replayClutchView,rrSigned,tierRR,
 } from '@/engine/core.mjs';
-import {useEngine,useIsMobile,useMetadata} from '@/app/hooks.js';
+import {exactMatch} from '@/engine/exact-ranks.mjs';
+import {useEngine,useExactRanks,useIsMobile,useMetadata} from '@/app/hooks.js';
 import {EmptyState,Hint,PageHeading,PlacementToggle,RankIcon} from '@/app/shared.jsx';
 import {RRSessionCard} from '@/app/pages/RR.jsx';
 import {AgentIcon,agentTint,useAgentArt} from '@/app/agent-icon.jsx';
@@ -59,34 +60,50 @@ function rosterParties(players,myPartyId){
   ids.sort((a,b)=>(b===myPartyId)-(a===myPartyId));
   return new Map(ids.map((id,i)=>[id,{index:i+1,className:PARTY_TEXT[i%PARTY_TEXT.length],members:members.get(id)}]));
 }
-function PlayersGrid({m,me,compact,agents}){
-  const cols=compact?'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_2.5rem_3.25rem] gap-1.5':'grid-cols-[minmax(0,1fr)_2.5rem_2.5rem_2.75rem_3.5rem] gap-2';
+// Exact RR from Vesper (28 Dec 2026, on request) stand after the rank in
+// white, in a column of their own width so the ranks line up. Rank and RR have
+// the font and size of the other numbers, in the rows and in the header.
+// `space` keeps that column free after a rank whose RR nobody knows.
+const RANK_FONT='text-sm font-normal normal-case tabular-nums';
+function RankWithRR({rank,rr,space,className,slot,...props}){
+  if(rr==null)return <span className={cn('truncate text-right',RANK_FONT,className,space&&'pr-[2.9rem]')} {...props} data-slot={slot}>{rank}</span>;
+  return (
+    <span className={cn('flex items-baseline justify-end whitespace-nowrap',RANK_FONT)} {...props} data-slot={slot}>
+      <span className={className}>{rank}</span>
+      <span className="min-w-[2.9rem] pl-1 text-right text-foreground" data-slot="exact-rr">{rr} RR</span>
+    </span>
+  );
+}
+// Columns: K/D, Performance Score, rank. ACS left on 28 Dec 2026 (on request).
+export function PlayersGrid({m,me,compact,agents,exact=null}){
+  const wide=!!exact&&m.players.some(p=>exact.rrOf(p)!=null);
+  const cols=compact?(wide?'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_6.25rem] gap-1.5':'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_3.75rem] gap-1.5')
+    :wide?'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_6.5rem] gap-2':'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_4rem] gap-2';
   const myTeamId=me?.team_id;
-  // Sort by ACS desc (nulls last), fall back to tier
-  const byAcs=(a,b)=>{
-    if(a._acs!=null&&b._acs!=null)return b._acs-a._acs;
-    if(a._acs!=null)return -1;
-    if(b._acs!=null)return 1;
-    return (b._tier??0)-(a._tier??0);
-  };
+  // Best first by what decides the MVP: Performance Score, or ACS for older
+  // matches without one (pickMvps). Nulls last, then by rank.
+  const score=m.players.every(p=>Number.isFinite(p._performanceScore))?p=>p._performanceScore:p=>p._acs;
+  const byScore=(a,b)=>(score(b)??-1)-(score(a)??-1)||(b._tier??0)-(a._tier??0);
   // Each team's header carries its average rank (rated players only) over the
   // Rank column. Rounds are not repeated here: the closed row has the score.
   const teams=[
-    ['Your team',m.players.filter(p=>p.team_id===myTeamId).sort(byAcs),m.avgTeamRank],
-    ['Enemy team',m.players.filter(p=>p.team_id!==myTeamId).sort(byAcs),m.avgEnemyRank],
+    ['Your team',m.players.filter(p=>p.team_id===myTeamId).sort(byScore),m.avgTeamRank,exact?.team],
+    ['Enemy team',m.players.filter(p=>p.team_id!==myTeamId).sort(byScore),m.avgEnemyRank,exact?.enemy],
   ];
   const parties=rosterParties(teams.flatMap(([,players])=>players),me?.party_id??m.myPartyId);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      {teams.map(([label,players,avg])=>(
+      {teams.map(([label,players,avg,real])=>(
         <div key={label} className="text-sm">
           {/* mb-1: your highlighted row, when it tops the list, sat flush on
               this 1px rule and swallowed it (24 Nov 2026). */}
-          <div className={cn('mb-1 grid items-end border-b',cols,'px-2 pb-2 text-xs text-muted-foreground uppercase')} data-slot="team-header">
+          <div className={cn('mb-1 grid items-baseline border-b',cols,'px-2 pb-2 text-xs text-muted-foreground uppercase')} data-slot="team-header">
             <span className="truncate">{label}</span>
-            <span className="text-right">ACS</span><span className="text-right"><Hint content="Performance Score">PS</Hint></span><span className="text-right">KD</span>
-            {Number.isFinite(avg)
-              ?<Hint asChild content={label+' average rank (rated players): '+lobbyRankText(avg)}><span className={cn('truncate text-right normal-case font-semibold',RANK_TEXT[rClass(tierRR(avg).tier)])} data-slot="team-rank">{avgLabelShort(tierRR(avg).tier)}</span></Hint>
+            <span className="text-right">KD</span><span className="text-right"><Hint content="Performance Score">PS</Hint></span>
+            {real
+              ?<Hint asChild content={`${label} average rank: ${exactRankText(real)}`}><RankWithRR rank={avgLabelShort(real.tier)} rr={real.rr} className={RANK_TEXT[rClass(real.tier)]} slot="team-rank"/></Hint>
+              :Number.isFinite(avg)
+              ?<Hint asChild content={label+' average rank (rated players): '+lobbyRankText(avg)}><RankWithRR rank={avgLabelShort(tierRR(avg).tier)} space={wide} className={RANK_TEXT[rClass(tierRR(avg).tier)]} slot="team-rank"/></Hint>
               :<span className="text-right">Rank</span>}
           </div>
           {players.map((p,i)=>{
@@ -106,10 +123,10 @@ function PlayersGrid({m,me,compact,agents}){
                     ?<a href={playerRouteUrl(p.name,p.tag)} title={title} className="flex min-w-0 items-baseline gap-0.5 hover:underline">{content}</a>
                     :<span className="flex min-w-0 items-baseline gap-0.5" title={title||undefined}>{content}</span>}
                 </span>
-                <span className={cn('text-right',p._acs==null&&'text-muted-foreground')}>{p._acs!=null?Math.round(p._acs):'—'}</span>
-                <span className={cn('text-right',p._performanceScore==null&&'text-muted-foreground')}>{Number.isFinite(p._performanceScore)?Math.round(p._performanceScore):'—'}</span>
                 <span className={cn('text-right',p._kd==null&&'text-muted-foreground')}>{p._kd!=null?p._kd.toFixed(2):'—'}</span>
-                <span className={cn('truncate text-right text-xs font-medium',RANK_TEXT[rClass(p._tier)])} title={p._label} data-slot="player-rank">{Number.isInteger(p._tier)&&p._tier>=3?avgLabelShort(p._tier):p._label}</span>
+                <span className={cn('text-right',p._performanceScore==null&&'text-muted-foreground')}>{Number.isFinite(p._performanceScore)?Math.round(p._performanceScore):'—'}</span>
+                <RankWithRR rank={Number.isInteger(p._tier)&&p._tier>=3?avgLabelShort(p._tier):p._label} rr={exact?.rrOf(p)} space={wide&&p._tier>=3}
+                  className={RANK_TEXT[rClass(p._tier)]} title={p._label+(exact?.rrOf(p)!=null?`, ${exact.rrOf(p)} RR`:'')} slot="player-rank"/>
               </div>
             );
           })}
@@ -139,7 +156,14 @@ function Stat({label,children,title,className,valueClassName}){
 // this strip at the top of the opened card; the starting rank is already in
 // the RR details under it. The average lobby came back to the closed card
 // (22 Nov 2026, on request) as a short rank.
-export function matchView(m,s){
+// Your seat in the match: by PUUID, or by name while that is unknown.
+const findMe=(m,s)=>m.players.find(p=>s.PUUID?p.puuid===s.PUUID:p.name?.toLowerCase()===s.PLAYER.toLowerCase()&&p.tag?.toLowerCase()===s.TAG.toLowerCase());
+function useExactMatch(m,s){
+  const ranks=useExactRanks(m);
+  return exactMatch(m,ranks,findMe(m,s)?.team_id);
+}
+const exactRankText=r=>`${avgLabel(r.tier)}, ${r.rr} RR`;
+export function matchView(m,s,exact=null){
   const {mapName,startedAt,startedAtMs,won,myR,opR,avgRank,myStats,myRR,myDerankProtected}=m;
   const award=matchAward(m,s.PUUID);
   const rank=avgRank!=null?tierRR(avgRank):null;
@@ -152,7 +176,7 @@ export function matchView(m,s){
   // Your place in the match by the score that decides the MVP (Performance
   // Score since Patch 13.06, ACS for older matches; see pickMvps), shown where
   // the agent name was: "MVP" for first, else "3rd" (22 Nov 2026, on request).
-  const me=m.players.find(p=>s.PUUID?p.puuid===s.PUUID:p.name?.toLowerCase()===s.PLAYER.toLowerCase()&&p.tag?.toLowerCase()===s.TAG.toLowerCase());
+  const me=findMe(m,s);
   const place=m.mvpBasis?m.scorePlaces?.get(me?.puuid)??null:null;
   const basis=m.mvpBasis==='acs'?'ACS':'Performance Score';
   const placeHint=place==null?null:place===1
@@ -170,7 +194,7 @@ export function matchView(m,s){
     time,date,started:date&&time?`${date}, ${time}`:time,
     duration:matchLengthText(m.durationMs),
     me,
-    label:rt+' on '+mapName+', '+score+'. '+(m.myAgent?'Played '+m.myAgent+'. ':'')+(awardLabel?awardLabel+'. ':'')+kda+' KDA, '+myAcs+' ACS, '+performanceScore+' Performance Score.'+(rank?' Average lobby '+lobbyRankText(avgRank)+'.':'')
+    label:rt+' on '+mapName+', '+score+'. '+(m.myAgent?'Played '+m.myAgent+'. ':'')+(awardLabel?awardLabel+'. ':'')+kda+' KDA, '+myAcs+' ACS, '+performanceScore+' Performance Score.'+(exact?.lobby?' Average lobby '+exactRankText(exact.lobby)+'.':rank?' Average lobby '+lobbyRankText(avgRank)+'.':'')
       +rrExtras(m).map(n=>' '+n.text+'.').join(''),
   };
 }
@@ -197,9 +221,21 @@ function TileRank({rank}){
 
 // The average lobby on the closed card: the full rank name in its colour, no
 // icon (removed on request, 22 Nov 2026).
-// The RR part (shown only below Immortal 1) and the unrated reason are in
-// the hint, so the cell stays narrow.
-function LobbyRank({m,rank,className}){
+// An estimate's RR part (shown only below Immortal 1) and the unrated reason
+// are in the hint, so the cell stays narrow. The exact average has its RR
+// beside it, like the players in the opened card.
+function LobbyRank({m,rank,exact,className}){
+  if(exact?.lobby){
+    const {tier,rr}=exact.lobby;
+    return (
+      <Hint asChild content={'Average lobby: '+exactRankText(exact.lobby)}>
+        <span className={cn('whitespace-nowrap',className)} data-slot="lobby-rank">
+          <span className={RANK_TEXT[rClass(tier)]}>{avgLabel(tier)}</span>{' '}
+          <span className="ml-1 tabular-nums text-foreground" data-slot="exact-rr">{rr} RR</span>
+        </span>
+      </Hint>
+    );
+  }
   if(!rank){
     return m.lowRated
       ?<Hint asChild content={'Only '+m.ratedCount+' players were rated, so this lobby has no average'}><span className={cn('text-muted-foreground',className)}>—</span></Hint>
@@ -335,7 +371,7 @@ function MatchInfo({m,v}){
 // tiles and roster), which made room for ADR; ADR left again on 24 Nov 2026
 // (on request). Everything else is in the opened card.
 export function MobileMatchCard({m,s,maps,agents,open,onOpenChange}){
-  const v=matchView(m,s);
+  const exact=useExactMatch(m,s),v=matchView(m,s,exact);
   const art=maps?.get(String(m.mapId||'').toLowerCase())||maps?.get(String(m.mapName).toLowerCase());
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
@@ -354,7 +390,7 @@ export function MobileMatchCard({m,s,maps,agents,open,onOpenChange}){
                 {m.myR!=null&&m.opR!=null?<>{m.myR}<span className="mx-0.5 text-sm font-normal text-zinc-500">:</span><span className="text-zinc-400">{m.opR}</span></>:'—'}
               </span>
               {m.postReset&&<Hint asChild content="Placement-week game after a total rank reset"><Badge variant="outline" className="px-1 py-0 text-[9px] uppercase">Plac.</Badge></Hint>}
-              <LobbyRank m={m} rank={v.rank} className="ml-auto shrink-0 text-xs font-semibold"/>
+              <LobbyRank m={m} rank={v.rank} exact={exact} className="ml-auto shrink-0 text-xs font-semibold"/>
               <RRChange m={m} v={v} className="shrink-0 text-[15px]"/>
             </span>
             <span className="flex min-w-0 items-center gap-x-2 text-xs tabular-nums text-muted-foreground">
@@ -368,7 +404,7 @@ export function MobileMatchCard({m,s,maps,agents,open,onOpenChange}){
         {open&&(
           <CollapsibleContent className="match-card-details space-y-4">
             <MatchInfo m={m} v={v}/>
-            <PlayersGrid m={m} me={v.me} agents={agents} compact/>
+            <PlayersGrid m={m} me={v.me} agents={agents} exact={exact} compact/>
             <ReplaySection m={m}/>
           </CollapsibleContent>
         )}
@@ -417,7 +453,7 @@ function MapBackdrop({art}){
 // removed 24 Nov 2026, both on request), server, RR change. The map splash is a faded backdrop on
 // the right and the result colours the left edge.
 function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
-  const v=matchView(m,s);
+  const exact=useExactMatch(m,s),v=matchView(m,s,exact);
   const art=maps?.get(String(m.mapId||'').toLowerCase())||maps?.get(String(m.mapName).toLowerCase());
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
@@ -455,7 +491,7 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
           </span>
           <span className="mc-cell mc-lobby">
             <span className="mc-performance-lbl">Lobby</span>
-            <span className="mc-performance-val mc-lobby-val"><LobbyRank m={m} rank={v.rank}/></span>
+            <span className="mc-performance-val mc-lobby-val"><LobbyRank m={m} rank={v.rank} exact={exact}/></span>
           </span>
           <span className="mc-cell mc-rr">
             <span className="mc-performance-lbl">RR</span>
@@ -470,7 +506,7 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
         {open&&(
           <CollapsibleContent className="match-card-details space-y-4">
             <MatchInfo m={m} v={v}/>
-            <PlayersGrid m={m} me={v.me} agents={agents}/>
+            <PlayersGrid m={m} me={v.me} agents={agents} exact={exact}/>
             <ReplaySection m={m}/>
           </CollapsibleContent>
         )}

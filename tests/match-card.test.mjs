@@ -144,9 +144,9 @@ test('the opened card is a strip of tiles: K/D, ACS, damage delta, HS%, KAST, cl
   // Each team header carries its average rank as a short name in its colour, not its rounds (the closed row has the score).
   const desktopRoster=html.slice(html.indexOf('Your team'));
   // A gap under each team header's rule, so your highlighted row cannot sit on it and hide it.
-  assert.equal((html.match(/<div class="mb-1 grid items-end border-b [^"]*" data-slot="team-header">/g)||[]).length,2);
-  assert.match(text(html),/Your team ACS PS KD Dia 1 Player #EU /);
-  assert.match(text(html),/Enemy team ACS PS KD Dia 2 /);
+  assert.equal((html.match(/<div class="mb-1 grid items-baseline border-b [^"]*" data-slot="team-header">/g)||[]).length,2);
+  assert.match(text(html),/Your team KD PS Dia 1 Player #EU /);
+  assert.match(text(html),/Enemy team KD PS Dia 2 /);
   // Long names: the tag shrinks before the name, and the link carries the full Riot ID.
   assert.match(html,/<span class="min-w-0 shrink-\[20\] truncate text-xs text-muted-foreground" data-slot="player-tag">#EU<\/span>/);
   assert.match(html,/title="Mate#EU" class="flex min-w-0 items-baseline gap-0\.5 hover:underline"/);
@@ -157,7 +157,7 @@ test('the opened card is a strip of tiles: K/D, ACS, damage delta, HS%, KAST, cl
   const phone=await renderHtml(PAGE,'MobileMatchCard',{m:{...match,avgTeamRank:18.4,avgEnemyRank:18.6},s,maps:null,agents,open:true,onOpenChange(){}});
   const phoneRoster=phone.slice(phone.indexOf('Your team'));
   assert.equal((phoneRoster.match(/title="Diamond 1" data-slot="player-rank">Dia 1<\/span>/g)||[]).length,3);
-  assert.match(text(phoneRoster),/Your team ACS PS KD Dia 1 /);
+  assert.match(text(phoneRoster),/Your team KD PS Dia 1 /);
   assert.doesNotMatch(phoneRoster,/player-rank-icon|data-slot="team-rank"[^>]*><img /);
   const roster=html.slice(html.indexOf('Your team'));
   assert.deepEqual([...roster.matchAll(/data-agent="([^"]+)"/g)].map(x=>x[1]),['Jett','Omen','Sova']);
