@@ -69,7 +69,7 @@ test('result table keeps regulation and overtime separate with eligible actual p
   assert.equal(scoreRows([]).length,0);
 });
 
-test('team/enemy rank chart rows convert the rank gap to RR and keep one-sided data',()=>{
+test('team/enemy rank chart rows name the higher team and keep one-sided data',()=>{
   const source=html.slice(html.indexOf('function lobbyTeamsChartRows('),html.indexOf('/* ── STATUS'));
   const {lobbyTeamsChartRows,lobbyTeamsGapLabel}=runInNewContext(source+'\n({lobbyTeamsChartRows,lobbyTeamsGapLabel})');
   const rows=lobbyTeamsChartRows([
@@ -77,8 +77,8 @@ test('team/enemy rank chart rows convert the rank gap to RR and keep one-sided d
     {tier:20,total:2,teamRankSum:41,teamRankCount:2,enemyRankSum:0,enemyRankCount:0},
   ]);
   assert.equal(rows[0].gap,27);
-  assert.equal(lobbyTeamsGapLabel(rows[0].gap),'Enemy +27 RR');
-  assert.equal(lobbyTeamsGapLabel(-12),'Team +12 RR');
+  assert.equal(lobbyTeamsGapLabel(rows[0].gap),'Enemy higher');
+  assert.equal(lobbyTeamsGapLabel(-12),'Team higher');
   assert.equal(lobbyTeamsGapLabel(0),'Even');
   assert.equal(rows[1].enemy,null);assert.equal(rows[1].gap,null);
   assert.equal(lobbyTeamsGapLabel(null),'—');
@@ -379,10 +379,8 @@ test('data tables: an outside filter that leaves no rows shows its empty text in
 
 test('table lobby cells show the rank icon, then the rank name in its rank colour, as a left-aligned flex row',async()=>{
   const html=await renderHtml('/src/app/shared.jsx','LobbyValue',{sum:22,count:1});
-  // The icon, then Ascendant 2 in the engine's rank colour (RANK_COLORS, the --rank palette), then the RR in the foreground colour.
-  assert.match(html,/^<span class="flex items-center gap-2 whitespace-nowrap" title="Ascendant 2 \(50 RR\)"><img [^>]*width="22"[^>]*\/><span><span class="font-medium" style="color:#2db87a" data-slot="lobby-rank-text">Ascendant 2<\/span>/);
-  // Immortal and up show no RR.
-  assert.doesNotMatch(await renderHtml('/src/app/shared.jsx','LobbyValue',{sum:25,count:1}),/ RR\)/);
+  // The icon, then Ascendant 2 in the engine's rank colour (RANK_COLORS, the --rank palette), without RR.
+  assert.match(html,/^<span class="flex items-center gap-2 whitespace-nowrap" title="Ascendant 2"><img [^>]*width="22"[^>]*\/><span class="font-medium" style="color:#2db87a" data-slot="lobby-rank-text">Ascendant 2<\/span><\/span>$/);
   // The performance-by-lobby-rank table labels its rows the same way; the party-size table keeps its party icons.
   const byRank=await renderHtml('/src/app/pages/Duos.jsx','PerformanceTable',{id:'t',rows:[{tier:15,total:2,totalKills:4,totalDeaths:2,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,wins:1,decided:2}]});
   assert.match(byRank,/<img [^>]*width="24"[^>]*\/><span class="font-medium" style="color:#36b5c0" data-slot="lobby-rank-text">Platinum 1</);

@@ -52,7 +52,7 @@ test('the closed desktop card is one short row of labelled cells: agent, map ove
   assert.doesNotMatch(html,/ADR|mc-adr/);
   // Rank is the icon alone, on the tile; its name and RR are in the hint.
   assert.match(html,/<span class="relative flex shrink-0"><span[^>]*data-agent="Jett"[^]*?<\/span><span class="mc-tile-rank"[^>]*><img src="data:image\//);
-  assert.match(html,/aria-label="Win on Abyss, 13–7\. Played Jett\. 18 \/ 12 \/ 8 KDA, 240 ACS, 230 Performance Score\. Average lobby Diamond 2 \(0 RR\)\. Show match details and roster"/);
+  assert.match(html,/aria-label="Win on Abyss, 13–7\. Played Jett\. 18 \/ 12 \/ 8 KDA, 240 ACS, 230 Performance Score\. Average lobby Diamond 2\. Show match details and roster"/);
   assert.match(html,/<span class="mc-backdrop" aria-hidden="true"><\/span>/);
   // In the opened card only: the length.
   assert.doesNotMatch(text(html),/35:00|Avg lobby/);

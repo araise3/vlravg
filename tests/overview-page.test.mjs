@@ -18,17 +18,17 @@ const state=(parties,matches=[])=>({
 test('the lobby rank card leads with the rank-coloured average, then the spread and a table row per party size played',async()=>{
   const single=await renderHtml(PAGE,'KpiCards',{s:state([[2,18.5,12]])});
   const duo=tierRR(18.5);
-  assert.ok(text(single).includes(`Avg lobby rank Lobby Rank Diamond 1 50 RR Across 12 rated lobbies By party size Party Lobby rank Lobbies Duo 12 lobbies ${avgLabel(duo.tier)} ${avgLabelShort(duo.tier)} 12 `),text(single));
+  assert.ok(text(single).includes(`Avg lobby rank Lobby Rank Diamond 1 Across 12 rated lobbies By party size Party Lobby rank Lobbies Duo 12 lobbies ${avgLabel(duo.tier)} ${avgLabelShort(duo.tier)} 12 `),text(single));
   const lobbyCard=single.slice(0,single.indexOf('overview-duos-title'));
   assert.doesNotMatch(lobbyCard,/data-slot="badge"/);
   // Same header shape as Top teammates: an h2 title and a link to the full page.
   assert.match(lobbyCard,/<h2 id="overview-lobby-title">Avg lobby rank<\/h2>/);
   assert.match(lobbyCard,/data-slot="card-action"[\s\S]*Lobby Rank/);
   assert.match(lobbyCard,/data-slot="card-header" class="[^"]*has-data-\[slot=card-action\]:items-center/);
-  // The hero: the 256px badge, the division in its rank colour (Diamond #c07de0) and the RR into it as a bar.
+  // The hero: the 256px badge, the division in its rank colour (Diamond #c07de0) without RR or a bar.
   assert.match(lobbyCard,/src="\/assets\/ranks\/18\.png"/);
   assert.match(lobbyCard,/style="color:#c07de0"[^>]*>Diamond 1</);
-  assert.match(lobbyCard,/data-slot="progress"[^>]*aria-label="50 of 100 RR into Diamond 1"|aria-label="50 of 100 RR into Diamond 1"[^>]*data-slot="progress"/);
+  assert.doesNotMatch(lobbyCard,/data-slot="progress"/);
   assert.match(lobbyCard,/--lobby-rank:#c07de0/);
   assert.match(lobbyCard,/rgb\(192 125 224 \/ \.14\)/);
   // A shadcn Separator splits the hero from the breakdowns.

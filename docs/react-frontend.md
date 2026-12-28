@@ -280,9 +280,8 @@ pickers, and every toggle.
   redesigned 20 Nov 2026) sets `--lobby-rank` to the average's rank colour
   (`rColor`), tints the card from the top-left with it and draws a hairline
   accent along its top edge. Its hero is the 64px rank badge over a soft
-  blurred glow, the division in rank colour with the RR into it on the right,
-  a shadcn `Progress` bar (0–100 RR) in the rank colour (both left out when
-  the average is Immortal 1 or higher; see "Lobby RR at Immortal+"), and the rated-lobby
+  blurred glow, the division in rank colour (its RR and bar went on 28 Dec
+  2026; see "No RR on lobby averages"), and the rated-lobby
   count (a hint explains the 7-rated-player rule). A shadcn `Separator` then
   splits off two uppercase-labelled sections. "Lobby spread" (`lobbySpread`;
   no rank range beside the heading since 22 Nov 2026, on request) appears when the lobbies cover more than one division: one slim rounded bar
@@ -670,24 +669,19 @@ before deploying this change.
 - The production deploy is unverified until the Pages build settings are
   changed.
 
-## Lobby RR at Immortal+
+## No RR on lobby averages
 
 Lobby averages are means of rated players' tier ids; match data carries no
-player RR. Their "RR" (`tierRR`) is the average's decimal part read as RR
-into a division, which is a fair shorthand only where divisions are 100 RR
-wide (Iron through Ascendant). From Immortal 1 up, RR accumulates from the
-Immortal 1 floor and Immortal 2, Immortal 3 and Radiant are regional
-leaderboard cutoffs, so an "N RR into Immortal 3" figure describes nothing.
-Since 20 Nov 2026 (user decision) every lobby-average display goes through
-`lobbyRR`/`lobbyRankText` in `core.mjs`, which drop the RR once the average
-rounds to tier 24+: the Overview lobby rank card (no RR figure or bar), table
-lobby values (`LobbyValue`), the Duos matchup, match cards and their
-tooltips, the match-history day headers, and the Lobby Rank team/enemy chart
-rows and tooltips. The team gap there (`lobbyTeamsGapLabel`) stays in RR
-below Immortal and becomes "Enemy higher"/"Team higher" once either side
-averages Immortal+. The player's own rank (app bar, RR page, pre-match rank)
-is untouched: that is real RR from the MMR history. Averaging tier ids still
-treats Immortal 1 → 2 → 3 → Radiant as equal steps; that limit remains, as
-the data has no per-player RR to do better. Match cards of matches that Vesper
-sent exact ranks for show real averages with RR instead, also at Immortal+
-([lobby-ranks.md](lobby-ranks.md), "On the site").
+player RR. The "RR" they used to show was only the average's decimal part read
+as RR into a division. It was hidden from Immortal 1 up on 20 Nov 2026 and
+removed everywhere on 28 Dec 2026 (user decision): the Overview lobby rank card
+(with its bar), table lobby values (`LobbyValue`), the Duos matchup, match cards
+and their tooltips, the match-history day headers, and the Lobby Rank chart,
+whose team gap (`lobbyTeamsGapLabel`) says "Enemy higher", "Team higher" or
+"Even". They all go through `lobbyRankText` or `tierRR(v).tier` in `core.mjs`.
+
+Real RR stay: the player's own rank (app bar, RR page, pre-match rank) comes from
+the MMR history, and match cards of matches that Vesper sent exact ranks for show
+real averages with RR, also at Immortal+ ([lobby-ranks.md](lobby-ranks.md), "On
+the site"). Averaging tier ids still treats Immortal 1 → 2 → 3 → Radiant as equal
+steps.

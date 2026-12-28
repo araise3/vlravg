@@ -61,7 +61,7 @@ function rosterParties(players,myPartyId){
   return new Map(ids.map((id,i)=>[id,{index:i+1,className:PARTY_TEXT[i%PARTY_TEXT.length],members:members.get(id)}]));
 }
 // Exact RR from Vesper (28 Dec 2026, on request) stand after the rank in
-// white, in a column of their own width so the ranks line up. Rank and RR have
+// grey like the player's own rank in the top bar, in a column of their own width so the ranks line up. Rank and RR have
 // the font and size of the other numbers, in the rows and in the header.
 // `space` keeps that column free after a rank whose RR nobody knows.
 const RANK_FONT='text-sm font-normal normal-case tabular-nums';
@@ -70,7 +70,7 @@ function RankWithRR({rank,rr,space,className,slot,...props}){
   return (
     <span className={cn('flex items-baseline justify-end whitespace-nowrap',RANK_FONT)} {...props} data-slot={slot}>
       <span className={className}>{rank}</span>
-      <span className="min-w-[2.9rem] pl-1 text-right text-foreground" data-slot="exact-rr">{rr} RR</span>
+      <span className="min-w-[2.9rem] pl-1 text-right text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
     </span>
   );
 }
@@ -221,8 +221,7 @@ function TileRank({rank}){
 
 // The average lobby on the closed card: the full rank name in its colour, no
 // icon (removed on request, 22 Nov 2026).
-// An estimate's RR part (shown only below Immortal 1) and the unrated reason
-// are in the hint, so the cell stays narrow. The exact average has its RR
+// Without exact ranks from Vesper there is no RR. The exact average has its RR
 // beside it, like the players in the opened card.
 function LobbyRank({m,rank,exact,className}){
   if(exact?.lobby){
@@ -231,7 +230,7 @@ function LobbyRank({m,rank,exact,className}){
       <Hint asChild content={'Average lobby: '+exactRankText(exact.lobby)}>
         <span className={cn('whitespace-nowrap',className)} data-slot="lobby-rank">
           <span className={RANK_TEXT[rClass(tier)]}>{avgLabel(tier)}</span>{' '}
-          <span className="ml-1 tabular-nums text-foreground" data-slot="exact-rr">{rr} RR</span>
+          <span className="ml-1 font-normal tabular-nums text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
         </span>
       </Hint>
     );

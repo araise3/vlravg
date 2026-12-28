@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight} from 'lucide-react';
 import {
-  avgLabel,avgLabelShort,clutchTotals,rrPositionFromElo,computeRRStats,decidedWinRate,hexToRgb,lobbyRR,MIN_RATED,overviewRecentMatches,PARTY_LABELS,
+  avgLabel,avgLabelShort,clutchTotals,rrPositionFromElo,computeRRStats,decidedWinRate,hexToRgb,MIN_RATED,overviewRecentMatches,PARTY_LABELS,
   playerRouteUrl,rColor,rrSigned,tierRR,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
@@ -95,7 +95,7 @@ function LobbySpread({spread,avgTier}){
 }
 
 // The site's namesake: the average lobby rank as a rank-tinted hero (badge,
-// division, RR into the division on a Progress bar), the spread of lobbies
+// division, no RR), the spread of lobbies
 // across divisions, then a table row per party size played. Beside the top
 // party teammates.
 export function LobbyRankCard({s}){
@@ -103,8 +103,6 @@ export function LobbyRankCard({s}){
   const rated=s.statMatches.filter(m=>m.avgRank!=null);
   const parties=partyLobbyRanks(rated);
   const rank=o.overallRR;
-  // Immortal+ averages have no 100-RR division, so no RR figure or bar (see lobbyRR).
-  const rr=lobbyRR(rank);
   const color=rank?rColor(rank.tier):null;
   const rgb=color&&hexToRgb(color).replaceAll(',',' ');
   const spread=lobbySpread(rated);
@@ -126,12 +124,7 @@ export function LobbyRankCard({s}){
               <RankIcon tier={rank.tier} size={64} className="relative drop-shadow-[0_6px_10px_rgb(0_0_0/.45)]"/>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-              <div className="flex min-w-0 items-baseline justify-between gap-3">
-                <span className="truncate text-3xl leading-none font-semibold tracking-tight" style={{color}}>{avgLabel(rank.tier)}</span>
-                {rr!=null&&<span className="shrink-0 text-sm leading-none text-muted-foreground tabular-nums"><span className="text-lg font-semibold text-foreground">{rr}</span> RR</span>}
-              </div>
-              {rr!=null&&<Progress value={rr} className="h-1.5 bg-(--lobby-rank)/15" indicatorClassName="rounded-full bg-(--lobby-rank)"
-                aria-label={`${rr} of 100 RR into ${avgLabel(rank.tier)}`}/>}
+              <span className="truncate text-3xl leading-none font-semibold tracking-tight" style={{color}}>{avgLabel(rank.tier)}</span>
               <div className="text-xs text-muted-foreground tabular-nums">
                 Across <Hint content={`Lobbies with at least ${MIN_RATED} rated players; the average counts rated players only`}>{rated.length} rated {rated.length===1?'lobby':'lobbies'}</Hint>
               </div>

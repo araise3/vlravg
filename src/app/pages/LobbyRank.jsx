@@ -7,7 +7,7 @@ import {PerformanceTable} from '@/app/pages/Duos.jsx';
 import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
 
 // Dot plot: one row per lobby-rank group on a shared rank axis, your team's and
-// the enemy team's average rated rank joined by a line, gap labelled in RR.
+// the enemy team's average rated rank joined by a line, labelled with who is higher.
 // Wide: label column, track, gap label in one line per group. Compact (phones):
 // label and gap on one line with a full-width track beneath, so no scrolling.
 function LobbyTeamsSvg({data,compact}){
@@ -23,8 +23,7 @@ function LobbyTeamsSvg({data,compact}){
   const ticks=[];
   for(let tier=Math.ceil(lo);tier<=hi;tier++)if(!(tier%every))ticks.push(tier);
   const rankText=v=>lobbyRankText(v);
-  // The gap in words: RR below Immortal, direction only from Immortal 1 up.
-  const gapText=r=>r.gap===0?'Both teams even':`${r.gap>0?'Enemy':'Your team'} ${r.gapInRR?Math.abs(r.gap)+' RR ':''}higher`;
+  const gapText=r=>r.gap===0?'Both teams even':`${r.gap>0?'Enemy':'Your team'} higher`;
   const scale=()=>{const box=boxRef.current?.querySelector('svg')?.getBoundingClientRect();return box?box.width/width:1;};
   const tip=active!=null?data[active]:null;
   const tipMid=tip?(compact?top+active*rowHeight+40:top+active*rowHeight+rowHeight/2):0;
@@ -56,7 +55,7 @@ function LobbyTeamsSvg({data,compact}){
             {r.team!=null&&r.enemy!=null&&<line x1={x(r.team)} y1={mid} x2={x(r.enemy)} y2={mid} className="gap"/>}
             {r.team!=null&&<circle cx={x(r.team)} cy={mid} r={6} className="dot team"/>}
             {r.enemy!=null&&<circle cx={x(r.enemy)} cy={mid} r={6} className="dot enemy"/>}
-            <text x={width-4} y={compact?labelY:mid+4} textAnchor="end" className="diff">{lobbyTeamsGapLabel(r.gap,r.gapInRR)}</text>
+            <text x={width-4} y={compact?labelY:mid+4} textAnchor="end" className="diff">{lobbyTeamsGapLabel(r.gap)}</text>
           </g>
         );
       })}

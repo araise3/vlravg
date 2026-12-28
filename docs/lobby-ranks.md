@@ -7,8 +7,8 @@ there was a list of accounts.
 ## Why
 
 Match data has every player's rank but no RR. So lobby averages are estimated
-from ranks, and their RR is hidden from Immortal 1 up
-([react-frontend.md](react-frontend.md), "Lobby RR at Immortal+"). Vesper, the
+from ranks, and show no RR
+([react-frontend.md](react-frontend.md), "No RR on lobby averages"). Vesper, the
 owner's VALORANT companion app, sees everyone's rank and RR while a match runs
 and saves them. This is the side of the site that receives them. The whole
 plan is `docs/vlravg-sync.md` in the `valorant-companion` repository.
