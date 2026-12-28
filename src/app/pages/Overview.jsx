@@ -7,6 +7,8 @@ import {
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
 import {TABLE_CELL,TABLE_FRAME,TABLE_HEAD,TABLE_HEAD_ROW} from '@/app/data-table.jsx';
 import {exactOver} from '@/engine/exact-ranks.mjs';
+import {ChartCard,ResultDot,TrendGradient,resultOf,useSvgId} from '@/app/ChartCard.jsx';
+import {lobbyAxis} from '@/engine/lobby-charts.mjs';
 import {ChartTooltip,ExactRR,exactLobbyTitle,Hint,InlineEmpty,LobbyRankText,PageHeading,PageLink,PartyIcon,PlacementToggle,RankIcon,toneClass} from '@/app/shared.jsx';
 import {cn} from '@/lib/utils';
 import {Badge} from '@/components/ui/badge';
@@ -230,9 +232,8 @@ export function ActStatsCard({s}){
 // The recent window as a cumulative RR line, one dot per match coloured by
 // result, then the per-win/per-loss averages and the RR gained and lost. The
 // RR page keeps the full rank-axis chart and the longer ranges.
-const resultOf=m=>m.won===true?'win':m.won===false?'loss':'draw';
-
 export function RecentRRCard({matches}){
+  const fillId=useSvgId();
   const [ref,measured]=useElementWidth();
   const [active,setActive]=useState(null);
   // Which way the pointer last moved over the line; the tooltip sits behind it.
@@ -246,12 +247,14 @@ export function RecentRRCard({matches}){
   // The line starts at 0 before the oldest match and steps once per match.
   let running=0;
   const points=[{match:null,value:0},...ordered.map(m=>({match:m,value:running+=m.myRR}))];
-  const width=Math.max(120,measured||640),height=112,left=6,right=6,top=10,bottom=height-10;
-  const values=points.map(p=>p.value);
-  const low=Math.min(...values),span=Math.max(1,Math.max(...values)-low);
+  const width=Math.max(120,measured||640),height=156,right=9,top=16,bottom=height-14;
+  // Include zero and keep ticks at least one RR apart for flat or tiny swings.
+  const {min,max,ticks}=lobbyAxis([-2,2,...points.map(p=>p.value)],4);
+  const tickLabel=value=>rrSigned(value,Number.isInteger(value)?0:1);
+  const left=12+7*Math.max(...ticks.map(v=>tickLabel(v).length));
   const spacing=(width-left-right)/Math.max(1,points.length-1);
   const x=i=>left+i*spacing;
-  const y=value=>bottom-(value-low)/span*(bottom-top);
+  const y=value=>bottom-(value-min)/(max-min)*(bottom-top);
   const line=points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   // The tooltip trails the pointer like the RR page's trend (24 Nov 2026):
   // moving right it sits left of the point, moving left on the right.
@@ -273,45 +276,40 @@ export function RecentRRCard({matches}){
     ['RR lost',rrSigned(-Math.abs(lost),0),lost<0&&'text-negative'],
   ];
   return (
-    <Card className="gap-4" aria-labelledby="overview-rr-title">
-      <CardHeader>
-        <CardTitle><h2 id="overview-rr-title">RR trend, last {matches.length} {matches.length===1?'match':'matches'}</h2></CardTitle>
-        {net!=null&&(
-          <CardAction className={cn('text-lg leading-none font-semibold tabular-nums',toneClass(net,0))}>
-            <Hint content={`Net RR across the ${ordered.length} of ${matches.length} matches with a recorded change`}>{rrSigned(net,0)} RR</Hint>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <ChartCard id="overview-rr-title" title="RR trend"
+      note={`Last ${matches.length} ${matches.length===1?'match':'matches'}`}
+      figure={net!=null&&<span className={cn('text-sm font-medium tabular-nums',toneClass(net,0))}>
+        <Hint content={`Net RR across the ${ordered.length} of ${matches.length} matches with a recorded change`}>{rrSigned(net,0)} RR</Hint>
+      </span>}>
+      <div className="flex flex-col gap-4">
         {ordered.length
           ?<div ref={ref} className="relative" data-slot="recent-rr-line">
-            <svg className="chart-svg rr-trend-svg block w-full" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
+            <svg className="chart-svg lobby-chart rr-trend-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
               role="img" aria-label={`Cumulative RR across ${ordered.length} matches, net ${rrSigned(net,0)} RR`}
               onPointerMove={pointerMove} onPointerDown={pointerMove} onPointerLeave={()=>{setActive(null);lastPointerX.current=null;}} style={{touchAction:'pan-y'}}>
-              <defs>
-                <linearGradient id="recent-rr-fill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="var(--series-1)" stopOpacity=".2"/>
-                  <stop offset="1" stopColor="var(--series-1)" stopOpacity="0"/>
-                </linearGradient>
-              </defs>
-              <path d={`${line} L${x(points.length-1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`} fill="url(#recent-rr-fill)"/>
+              <defs><TrendGradient id={fillId}/></defs>
+              {ticks.map(value=><g key={value} aria-hidden="true">
+                <line className="split" x1={left} x2={width-right} y1={y(value)} y2={y(value)}/>
+                <text x={left-8} y={y(value)+4} textAnchor="end">{tickLabel(value)}</text>
+              </g>)}
+              <path d={`${line} L${x(points.length-1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`} fill={`url(#${fillId})`}/>
               <path className="line" d={line}/>
               {/* The crosshair, dot and tooltip glide from match to match (25 Dec 2026,
                   on request, after Spell UI's chart). x1/cx cannot transition, so
                   both are drawn at 0 and moved by transform. */}
-              {tip&&<line className="hover-line chart-glide" x1={0} y1={top} x2={0} y2={bottom} style={{transform:`translate(${x(active)}px, 0px)`}}/>}
+              {tip&&<line className="pointer chart-glide" x1={0} y1={top} x2={0} y2={bottom} style={{transform:`translate(${x(active)}px, 0px)`}}/>}
               {points.map(({match,value},i)=>match&&(
                 <circle key={match.matchId??i} className={`result-point ${resultOf(match)}`} cx={x(i)} cy={y(value)} r={Math.max(3,Math.min(4,spacing/3))}/>
               ))}
               {tip&&<circle className={`cursor-point chart-glide ${resultOf(tip.match)}`} cx={0} cy={0} r={5} style={{transform:`translate(${x(active)}px, ${y(tip.value)}px)`}}/>}
             </svg>
             {tip&&(
-              // The RR page's minimal tooltip (24 Nov 2026, on request): the
-              // change with map and score, then the rank after when recorded.
-              <ChartTooltip x={x(active)} y={Math.max(0,y(tip.value)-30)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact" glide>
-                <div className="tt-row"><span className={cn('tt-value',toneClass(tip.match.myRR,0))}>{rrSigned(tip.match.myRR,0)}</span>
-                  {tipScore&&<span className="tt-muted">{tipScore}</span>}</div>
-                {tipRank&&<div className="tt-row"><RankIcon tier={tipRank.tier} size={14}/>{avgLabelShort(tipRank.tier)} {tipRank.rr} RR</div>}
+              <ChartTooltip x={x(active)} y={Math.max(0,y(tip.value)-46)} width={width} side={heading==='right'?'left':'right'} className="tt-compact lobby-tip" glide>
+                <div className="lobby-tip-row main">
+                  <span><ResultDot match={tip.match}/>{tipRank&&<span style={{color:rColor(tipRank.tier)}}>{avgLabel(tipRank.tier)}, {tipRank.rr} RR</span>}</span>
+                  <span className={toneClass(tip.match.myRR,0)}>{rrSigned(tip.match.myRR,0)} RR</span>
+                </div>
+                <div className="lobby-tip-row"><span>{tipScore}</span><span>{Number.isFinite(tip.match.startedAtMs)&&new Date(tip.match.startedAtMs).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></div>
               </ChartTooltip>
             )}
           </div>
@@ -327,8 +325,8 @@ export function RecentRRCard({matches}){
           ))}
         </dl>
         <p className="text-xs text-muted-foreground">{ordered.length<matches.length?`${ordered.length} of ${matches.length} matches have a recorded RR change. `:''}Averages skip placements and 5-stacks.</p>
-      </CardContent>
-    </Card>
+      </div>
+    </ChartCard>
   );
 }
 

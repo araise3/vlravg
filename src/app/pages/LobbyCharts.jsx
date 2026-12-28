@@ -6,7 +6,7 @@ import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useIsMobile,useMetadata} from '@/app/hooks.js';
 import {MatchCard} from '@/app/pages/Matches.jsx';
 import {rrTrendDateTicks} from '@/app/pages/RR.jsx';
-import {ChartCard,LineToggles,movedTo,ResultDot,Segments,Tip,resultOf,useJustChanged,useSvgId} from '@/app/ChartCard.jsx';
+import {ChartCard,TrendGradient,LineToggles,movedTo,ResultDot,Segments,Tip,resultOf,useJustChanged,useSvgId} from '@/app/ChartCard.jsx';
 import {useWheelZoom,ZOOM_FROM,ZoomStrip} from '@/app/ZoomStrip.jsx';
 import {cn} from '@/lib/utils';
 import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
@@ -95,7 +95,7 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
           {[...new Set(points.map(p=>p.rank.tier))].map(tier=>(
             <linearGradient key={tier} id={id+tier} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={rColor(tier)} stopOpacity=".78"/><stop offset="1" stopColor={rColor(tier)} stopOpacity=".18"/></linearGradient>
           ))}
-          <linearGradient id={id+'area'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2dd4bf" stopOpacity=".32"/><stop offset="1" stopColor="#2dd4bf" stopOpacity=".03"/></linearGradient>
+          <TrendGradient id={id+'area'}/>
         </defs>
         <g aria-hidden="true">
         {[...ticks,...(ticks[0]===min?[]:[min])].map(value=><line key={value} className="split" x1={left} y1={y(value)} x2={width-right} y2={y(value)}/>)}

@@ -31,6 +31,14 @@ export function LineToggles({options,shown,onToggle}){
 }
 
 export const useSvgId=()=>`chart-${useId().replace(/[^\w-]/g,'')}`;
+export function TrendGradient({id}){
+  return (
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#2dd4bf" stopOpacity=".32"/>
+      <stop offset="1" stopColor="#2dd4bf" stopOpacity=".03"/>
+    </linearGradient>
+  );
+}
 export const ResultDot=({match})=><span className="size-1.5 shrink-0 rounded-full" style={{background:`var(--lobby-${resultOf(match)})`}}/>;
 // Two lines, each with something at both ends.
 export function Tip({x,y,width,plotMiddle,children}){

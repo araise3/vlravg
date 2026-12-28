@@ -80,9 +80,13 @@ test('the recent RR card sums every recorded change while per-game averages use 
   const matches=[m(1,20),m(2,-15),m(3,24),m(4,-10,{partySize:5}),{matchId:'m5',startedAtMs:at(5),won:true,myRR:null}];
   const html=await renderHtml(PAGE,'RecentRRCard',{matches});
   const t=text(html);
-  assert.match(t,/RR trend, last 5 matches \+19 RR /);
+  assert.match(t,/RR trend \+19 RR Last 5 matches /);
   assert.match(t,/Avg gain \+22\.0 2 wins Avg loss −15\.0 1 loss RR gained \+44 RR lost −25 /);
   assert.match(t,/4 of 5 matches have a recorded RR change\. Averages skip placements and 5-stacks\./);
+  // Result fills depend on the shared .lobby-chart ancestor.
+  assert.match(html,/class="chart-svg lobby-chart rr-trend-svg"/);
+  assert.match(html,/stop-color="#2dd4bf"/);
+  assert.match(html,/class="split"/);
   // One result dot per recorded change, none for the starting point.
   assert.equal([...html.matchAll(/class="result-point (win|loss|draw)"/g)].length,4);
   assert.doesNotMatch(html,/role="tablist"/);
@@ -141,7 +145,7 @@ test('an all-draw window shows no averages, and a window without RR says so',asy
   assert.match(t,/Avg gain — 0 wins Avg loss — 0 losses RR gained 0 RR lost 0 /);
   const none=text(await renderHtml(PAGE,'RecentRRCard',{matches:[{matchId:'x',won:true,myRR:null}]}));
   assert.match(none,/No recorded RR changes in these matches/);
-  assert.doesNotMatch(none,/ RR trend, last 1 match [+−]/);
+  assert.doesNotMatch(none,/ RR trend [+−]/);
 });
 
 test('top teammates sit beside the lobby rank card as rows with matches, win rate and RR',async()=>{
@@ -212,9 +216,9 @@ test('the overview RR line uses the RR page tooltip: two short lines that trail 
   const source=readFileSync(new URL('../src/app/pages/Overview.jsx',import.meta.url),'utf8');
   const card=source.slice(source.indexOf('export function RecentRRCard'),source.indexOf('function useRowsThatFit'));
   const tooltip=card.slice(card.indexOf('<ChartTooltip'),card.indexOf('</ChartTooltip>'));
-  assert.match(tooltip,/side=\{heading==='right'\?'left':heading==='left'\?'right':undefined\} className="tt-compact"/);
-  assert.equal((tooltip.match(/className="tt-row"/g)||[]).length,2);
-  assert.match(tooltip,/\{avgLabelShort\(tipRank\.tier\)\} \{tipRank\.rr\} RR<\/div>/);
+  assert.match(tooltip,/side=\{heading==='right'\?'left':'right'\} className="tt-compact lobby-tip"/);
+  assert.equal((tooltip.match(/className="lobby-tip-row/g)||[]).length,2);
+  assert.match(tooltip,/\{avgLabel\(tipRank\.tier\)\}, \{tipRank\.rr\} RR<\/span>/);
   for(const gone of [/so far/,/tt-key/,/RESULT_LABEL/,/match \{active\} of/])assert.doesNotMatch(tooltip,gone);
   assert.match(card,/if\(dx\)setHeading\(dx>0\?'right':'left'\)/);
 });
@@ -224,7 +228,7 @@ test('the overview RR crosshair, dot and tooltip glide by transform, and not und
   const read=file=>readFileSync(new URL(`../src/${file}`,import.meta.url),'utf8');
   const source=read('app/pages/Overview.jsx');
   const card=source.slice(source.indexOf('export function RecentRRCard'),source.indexOf('function useRowsThatFit'));
-  assert.match(card,/className="hover-line chart-glide" x1=\{0\}/);
+  assert.match(card,/className="pointer chart-glide" x1=\{0\}/);
   assert.match(card,/cursor-point chart-glide \$\{resultOf\(tip\.match\)\}/);
   assert.match(card,/<ChartTooltip [^\n]* glide>/);
   const css=read('index.css');

@@ -323,9 +323,10 @@ pickers, and every toggle.
   the link (22 Nov 2026). On phones the attempted share moves from the badge
   into the description line, so the title stays on one line beside the link.
 - RR trend, last 20 matches (`RecentRRCard`), replacing the full trend chart
-  on request (17 Nov 2026), in the style of compact tracker cards: net RR in
-  the header, a cumulative RR line from 0 with one dot per match coloured by
-  result (hover for the match), then avg gain, avg loss, RR gained and RR
+  on request (17 Nov 2026). Since 28 Dec 2026 it uses the shared `ChartCard`
+  header, teal `TrendGradient` and two-line tooltip. The SVG needs
+  `.lobby-chart` for the win, loss and draw fills on both dots and cursor.
+  The scale shows cumulative RR from zero. Below it are avg gain, avg loss, RR gained and RR
   lost. Net and the gained/lost totals sum every recorded RR change in the
   window; the averages use RR-eligible matches only (no placements or
   5-stacks), as the footnote says. No range tabs; the RR page keeps the

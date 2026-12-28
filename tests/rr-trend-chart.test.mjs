@@ -102,7 +102,7 @@ test('the RR trend tooltip is two short lines: the rank after with the change, t
   const {readFileSync}=await import('node:fs');
   const source=readFileSync(new URL('../src/app/pages/RR.jsx',import.meta.url),'utf8');
   const tooltip=source.slice(source.indexOf('<ChartTooltip x={tip.xx}'),source.indexOf('</ChartTooltip>',source.indexOf('<ChartTooltip x={tip.xx}')));
-  assert.match(tooltip,/side=\{heading==='right'\?'left':heading==='left'\?'right':undefined\} className="tt-compact lobby-tip"/);
+  assert.match(tooltip,/side=\{heading==='right'\?'left':'right'\} className="tt-compact lobby-tip"/);
   assert.equal((tooltip.match(/className="lobby-tip-row/g)||[]).length,2);
   assert.match(tooltip,/\{avgLabel\(tip\.rank\.tier\)\}, \{tip\.rank\.rr\} RR<\/span>/);
   for(const gone of [/RR after/,/Match \{active\+1\}/,/tip\.duo/,/tt-key/])assert.doesNotMatch(tooltip,gone);

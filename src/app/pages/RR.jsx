@@ -7,7 +7,7 @@ import {
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
 import {ChartFrame,ChartTooltip,EmptyState,Hint,PageHeading,PlacementToggle,RankIcon,SortableTable,TableSection,toneClass} from '@/app/shared.jsx';
-import {ChartCard,LineToggles,ResultDot,Segments,Tip,movedTo,resultOf,useJustChanged,useSvgId} from '@/app/ChartCard.jsx';
+import {ChartCard,TrendGradient,LineToggles,ResultDot,Segments,Tip,movedTo,resultOf,useJustChanged,useSvgId} from '@/app/ChartCard.jsx';
 import {lobbyAxis,smoothPath} from '@/engine/lobby-charts.mjs';
 import {useWheelZoom,ZOOM_FROM,ZoomStrip} from '@/app/ZoomStrip.jsx';
 import {cn} from '@/lib/utils';
@@ -278,10 +278,7 @@ export function RRTrendChart({matches,range}){
         aria-label={`Rank and RR trend across ${points.length} matches, net ${rrSigned(running,0)} RR${duoCount?`; ${duoCount} duo games net ${rrSigned(duoNet,0)} RR`:''}${gaps.length?`; ${plural(gaps.reduce((sum,gap)=>sum+gap.count,0),'game','games')} without saved RR`:''}`}
         onPointerMove={pointerMove} onPointerDown={pointerMove} onPointerLeave={()=>{setActive(null);lastPointerX.current=null;}} style={{touchAction:'pan-y'}}>
         <defs>
-          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#2dd4bf" stopOpacity=".32"/>
-            <stop offset="1" stopColor="#2dd4bf" stopOpacity=".03"/>
-          </linearGradient>
+          <TrendGradient id={fillId}/>
           <clipPath id={`${fillId}-plot`}><rect x={left-clipPad} y={0} width={plotWidth+2*clipPad} height={bottom+8}/></clipPath>
         </defs>
         <g aria-hidden="true">
@@ -371,7 +368,7 @@ export function RRTrendChart({matches,range}){
         // Two lines (24 Nov 2026, on request), each with something at both ends
         // like the lobby charts: the rank after and the change, then the match.
         // Duo and match number stay in the point's aria-label.
-        <ChartTooltip x={tip.xx} y={Math.max(0,tip.yy-46)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact lobby-tip">
+        <ChartTooltip x={tip.xx} y={Math.max(0,tip.yy-46)} width={width} side={heading==='right'?'left':'right'} className="tt-compact lobby-tip">
           <div className="lobby-tip-row main"><span><ResultDot match={tip.match}/><span style={{color:rColor(tip.rank.tier)}}>{avgLabel(tip.rank.tier)}, {tip.rank.rr} RR</span></span>
             <span className={toneClass(tip.match.myRR,0)}>{rrSigned(tip.match.myRR,0)} RR</span></div>
           <div className="lobby-tip-row"><span>{matchLabel(tip.match)}</span><span>{dateLabel(tip.match)}</span></div>
