@@ -4,6 +4,18 @@ import {closeRenderer,load,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
 
+test('recent searches and teammate links use the same compact Riot ID',async()=>{
+  const player={name:'WanderingWarrior',tag:'12345'};
+  const label=await renderHtml('/src/app/shared.jsx','PlayerName',player);
+  const link=await renderHtml('/src/app/shared.jsx','PlayerLink',{...player,href:'/player/test'});
+  const list=await renderHtml('/src/app/RecentSearches.jsx','RecentSearches',{
+    history:{matches:[{...player,puuid:'test',region:'EU'}],query:''},
+  });
+  assert.ok(link.includes(label)&&list.includes(label));
+  assert.match(label,/items-baseline gap-0\.5/);
+  assert.match(label,/class="truncate">WanderingWarrior<\/span><span class="shrink-0 [^"]*">#12345/);
+});
+
 test('search bar is a shadcn input group with a submit button beside a button group',async()=>{
   const html=await renderHtml('/src/app/SearchHeader.jsx','SearchHeader');
   assert.match(html,/<form[^>]*role="search"/);

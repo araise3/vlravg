@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import {validateCompact,COMPACT_MAX_JSON_BYTES} from '../../lib/replay-compact.mjs';
+import {recordSearch} from './search-history.mjs';
 import {exactMatch,exactOver,exactRanks,healExactRanks,rankPoints,subscribeExactRanks,wantExactRanks} from './exact-ranks.mjs';
 import {replayClutches,alignReplayKills,sameClutches} from './replay-clutches.mjs';
 
@@ -1242,7 +1243,7 @@ function analyzeProAccount(row){
   searchText=row.puuid;
   onManualInput();
   emit();
-  runAnalysis(row.puuid);
+  runAnalysis(row.puuid,{remember:true});
 }
 function findExactProAccount(value){
   const query=foldProSearch(value.trim());
@@ -1253,7 +1254,7 @@ function findExactProAccount(value){
 }
 async function submitSearch(){
   if(parseSearchInput(searchText.trim())){
-    runAnalysis();
+    runAnalysis(undefined,{remember:true});
     return;
   }
   await proLibraryReady;
@@ -1262,7 +1263,7 @@ async function submitSearch(){
     searchText=exactPro.puuid;
     onManualInput();
     emit();
-    runAnalysis(exactPro.puuid);
+    runAnalysis(exactPro.puuid,{remember:true});
     return;
   }
   runAnalysis();
@@ -1378,7 +1379,7 @@ async function prefetchPlayerActs(openAfter=false){
 function shakeSearchBar(){searchShakeSignal++;emit();}
 function focusSearch(){searchFocusSignal++;emit();}
 
-function runAnalysis(searchOverride,{fromUrl=false,initialAct=null}={}){
+function runAnalysis(searchOverride,{fromUrl=false,initialAct=null,remember=false}={}){
   let playerName,playerTag,playerRegion,playerPlatform,playerSeason;
   const rawNT=typeof searchOverride==='string'?searchOverride.trim():searchText.trim();
   const parsed=parseSearchInput(rawNT);
@@ -1431,7 +1432,7 @@ function runAnalysis(searchOverride,{fromUrl=false,initialAct=null}={}){
   _prefetchCache=null;
   if(activePage==='overview')scrollResultsSignal++;
   emit();
-  loadAll(prefetchSnapshot,pendingRoutePush);
+  loadAll(prefetchSnapshot,pendingRoutePush,remember);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -3162,7 +3163,7 @@ async function backfillRRHistory(puuid,generation,opts){
   return added;
 }
 
-async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
+async function loadAll(prefetchSnapshot=null,pendingRoutePush=false,remember=false){
   const myGen=++_analysisGen; // supersede any in-flight analysis
   _analysisController?.abort();
   _analysisController=new AbortController();
@@ -3260,6 +3261,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
       }
       // Only a live answer is remembered, under the Riot ID it returned.
       if(resolvedAccount&&acctData.puuid)rememberPuuid(acctData.name,acctData.tag,acctData.puuid);
+      if(remember&&resolvedAccount&&acctData.puuid)recordSearch(acctData);
       // The early read counts only for the PUUID the lookup returned.
       if(early&&resolvedAccount&&String(acctData.puuid||'').toLowerCase()===early.puuid)early.matched=true;
     }catch(e){

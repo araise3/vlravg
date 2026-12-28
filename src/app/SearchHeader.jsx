@@ -13,7 +13,8 @@ import {Card,CardContent} from '@/components/ui/card';
 import {Command,CommandGroup,CommandItem,CommandList} from '@/components/ui/command';
 import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupInput} from '@/components/ui/input-group';
 import {Kbd,KbdGroup} from '@/components/ui/kbd';
-import {Popover,PopoverContent,PopoverTrigger} from '@/components/ui/popover';
+import {Popover,PopoverAnchor,PopoverContent,PopoverTrigger} from '@/components/ui/popover';
+import {RecentSearches,useRecentSearches} from '@/app/RecentSearches.jsx';
 import {Progress} from '@/components/ui/progress';
 import {Spinner} from '@/components/ui/spinner';
 
@@ -224,6 +225,9 @@ export function SearchHeader({nav=null}){
   const landing=!s.hasAnalysis&&s.activePage==='overview';
   const info=s.headerInfo;
   const searchText=useSearchText();
+  const history=useRecentSearches(searchText,s);
+  const [showRecent,setShowRecent]=useState(false);
+  const recentOpen=showRecent&&history.matches.length>0;
   const compactTracker=useCompactTracker(inputRef,info,searchText);
   useSignal(s.searchShakeSignal,()=>{setShaking(false);requestAnimationFrame(()=>setShaking(true));});
   useSignal(s.searchFocusSignal,()=>inputRef.current?.focus());
@@ -233,6 +237,7 @@ export function SearchHeader({nav=null}){
         event.preventDefault();
         inputRef.current?.focus();
         inputRef.current?.select();
+        setShowRecent(!!inputRef.current);
       }
     };
     document.addEventListener('keydown',onKey);
@@ -245,11 +250,19 @@ export function SearchHeader({nav=null}){
   const height=landing?'h-12':'h-10';
   const search=(
     <form role="search" className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap"
-      onSubmit={event=>{event.preventDefault();submitSearch();}}>
+      onSubmit={event=>{event.preventDefault();setShowRecent(false);submitSearch();}}>
+      <Popover open={recentOpen} onOpenChange={setShowRecent}>
+      <PopoverAnchor asChild data-slot="input-group">
       <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',landing?GLASS:GLASS_LOADED,shaking&&'animate-[shake-bar_.4s_ease]')}
         onAnimationEnd={()=>setShaking(false)}>
         <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
-        <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)}
+        <InputGroupInput ref={inputRef} value={searchText} onChange={event=>{setSearchText(event.target.value);setShowRecent(true);}}
+          onFocus={()=>setShowRecent(true)} onClick={()=>setShowRecent(true)}
+          onKeyDown={event=>{
+            if(event.key==='Escape')setShowRecent(false);
+            else history.navigate(event);
+          }}
+          aria-haspopup="dialog" aria-expanded={recentOpen}
           placeholder="name#tag, pro player or PUUID" aria-label="Player name and tag, pro player, or PUUID"
           autoComplete="off" spellCheck={false} className="max-sm:text-base"/>
         <InputGroupAddon align="inline-end">
@@ -264,6 +277,15 @@ export function SearchHeader({nav=null}){
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
+      </PopoverAnchor>
+      <PopoverContent align="start" sideOffset={6} collisionPadding={10} aria-label="Search history"
+        className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) overflow-y-auto p-1 scrollbar-list"
+        onOpenAutoFocus={event=>event.preventDefault()} onCloseAutoFocus={event=>event.preventDefault()}
+        onEscapeKeyDown={()=>inputRef.current?.focus()}
+        onInteractOutside={event=>{if(event.target===inputRef.current)event.preventDefault();}}>
+        <RecentSearches history={history} onPick={()=>setShowRecent(false)}/>
+      </PopoverContent>
+      </Popover>
       {!landing&&(
         <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
           <ActPicker className={cn(height,'shrink-0')}/>

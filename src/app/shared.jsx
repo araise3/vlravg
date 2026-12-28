@@ -120,10 +120,18 @@ export function lobbySortValue({sum,count,exact}){
   return tier+rr/1e4;
 }
 
+export function PlayerName({name,tag}){
+  return (
+    <span className="inline-flex min-w-0 items-baseline gap-0.5 font-medium" title={`${name}#${tag}`}>
+      <span className="truncate">{name}</span><span className="shrink-0 text-xs text-muted-foreground">#{tag}</span>
+    </span>
+  );
+}
+
 export function PlayerLink({href,name,tag,className}){
   return (
-    <a href={href} className={cn('inline-flex max-w-56 items-baseline gap-0.5 font-medium hover:underline',className)} title={`${name}#${tag}`}>
-      <span className="truncate">{name}</span><span className="shrink-0 text-xs text-muted-foreground">#{tag}</span>
+    <a href={href} className={cn('inline-flex max-w-56 hover:underline',className)}>
+      <PlayerName name={name} tag={tag}/>
     </a>
   );
 }

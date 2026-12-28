@@ -6,6 +6,7 @@ import {analyzeProAccount,proSearchResults,rColor,rName,setSearchText,submitSear
 import {useEngine,useSearchText,useSignal} from '@/app/hooks.js';
 import {PageLink,RankIcon,Sep,WIP_PAGES,WipBadge} from '@/app/shared.jsx';
 import {ActPicker,StatusBar} from '@/app/SearchHeader.jsx';
+import {RecentSearches,useRecentSearches} from '@/app/RecentSearches.jsx';
 import {ProAccount,proAccountLabel} from '@/app/pro-library.jsx';
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
@@ -80,7 +81,8 @@ export function MobileSearchSheet({open,onOpenChange}){
     if(submitted.current&&s.analysisState==='loading'){submitted.current=false;onOpenChange(false);}
   },[s.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const searchText=useSearchText();
-  const query=searchText.trim();
+  const history=useRecentSearches(searchText,s);
+  const query=history.query;
   const pros=query&&s.proLibraryState==='ready'?proSearchResults(query):[];
   const hidden=pros.length-Math.min(pros.length,PRO_LIMIT);
   const looksLikeId=/#/.test(query)||/^[0-9a-f-]{30,}$/i.test(query);
@@ -94,7 +96,7 @@ export function MobileSearchSheet({open,onOpenChange}){
           onSubmit={event=>{event.preventDefault();submitted.current=true;submitSearch();}}>
           <InputGroup className={cn('h-11 min-w-0 flex-1',shaking&&'animate-[shake-bar_.4s_ease]')} onAnimationEnd={()=>setShaking(false)}>
             <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
-            <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)}
+            <InputGroupInput ref={inputRef} value={searchText} onChange={event=>setSearchText(event.target.value)} onKeyDown={history.navigate}
               placeholder="name#tag, pro player or PUUID" aria-label="Player name and tag, pro player, or PUUID"
               autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" className="text-base"/>
             {searchText&&(
@@ -114,6 +116,7 @@ export function MobileSearchSheet({open,onOpenChange}){
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] scrollbar-thin">
+          <RecentSearches history={history} onPick={()=>{submitted.current=false;onOpenChange(false);}}/>
           {query&&(
             <>
               <div className="flex items-baseline justify-between px-2 pt-1 pb-2 text-xs text-muted-foreground">
