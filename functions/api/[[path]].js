@@ -77,6 +77,7 @@ import { backfillState, saveBackfillPage, saveStoredBackfillPage, saveStoredMatc
 import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan, noteMissingMatch, unavailableMatches } from "../../lib/match-coverage.mjs";
 import { collectRR, collectStoredRR, mergeRRUpdate, saveMatchFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
 import { rrBackfillState, saveRRBackfillPage, BACKFILL_PAGE_SIZE } from "../../lib/rr-backfill.mjs";
+import { HEAL, healPath, healStep, saveHeal } from "../../lib/rank-heal.mjs";
 import { discoverMatchPlayers } from "../../lib/rr-activity.mjs";
 import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
 import { SITE_NAME_LOOKUP_RUN } from "../../lib/workflow-quota-audit.mjs";
@@ -391,6 +392,14 @@ const ROUTES = [
     rrBackfill: true,
   },
   {
+    // One page of a player's RR history per call, for the ranks before matches
+    // that Vesper missed (docs/rank-healing.md). Only players of planned
+    // matches; region and page come from D1, never from the caller.
+    match: new RegExp(`^/rank-heal/(${UUID})$`,'i'),
+    upstream: m=>healPath(m[1],m.step),
+    rankHeal: true,
+  },
+  {
     match: new RegExp(`^/rr-feature/(eu|na|ap|kr|latam|br)/(${UUID})/(${UUID})$`,'i'),
     upstream: m=>`/valorant/v4/match/${m[1]}/${m[3]}`,
     rrFeature: true,
@@ -547,6 +556,12 @@ async function mergeRRHistory(env, bodyText, route) {
   if(backfill)parsed.data.vlravg_backfill=true;
 
   return {body:JSON.stringify(parsed),backfill};
+}
+
+function rankHealResponse(data){
+  const res=json({data},200);
+  res.headers.set('Cache-Control','no-store');
+  return res;
 }
 
 function rrBackfillResponse(puuid,{available,complete,saved,added=0}){
@@ -734,6 +749,14 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     if(!match.state.available||match.state.complete)return rrBackfillResponse(match[1],match.state);
     url.search=`?page=${match.state.next_page}&size=${BACKFILL_PAGE_SIZE}`;
   }
+  if(route.rankHeal){
+    match[1]=match[1].toLowerCase();
+    if(!env.APP_DB||env.LOBBY_RANKS_DISABLED==='1')return storageFailure('Rank healing unavailable');
+    try{match.step=await healStep(env.APP_DB,match[1]);}
+    catch{return storageFailure('Rank healing unavailable');}
+    if(!match.step)return rankHealResponse({open:false,matches:{}});
+    url.search=match.step.page?`?page=${match.step.page}&size=${HEAL.size}`:'';
+  }
   if(route.rrCollect||route.rrFeature){
     match.discover=route.rrFeature&&url.searchParams.get('discover')==='1';
     // A region probe (docs/rr-collector-region-transfer.md): saved only if
@@ -869,7 +892,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   // once for the new schema; callers cannot supply a cache-bypass token.
   if (route.matchDetail || route.matchList) cacheUrl.searchParams.set('_payload', 'performance-v1');
   const cacheKey = new Request(cacheUrl.toString());
-  const cached = workflow || route.rrCollect || route.rrFeature || route.rrHeal || route.rrBackfill || route.nameBackfill || (route.nameHistory && !storedNameHistory.history.length)
+  const cached = workflow || route.rrCollect || route.rrFeature || route.rrHeal || route.rrBackfill || route.rankHeal || route.nameBackfill || (route.nameHistory && !storedNameHistory.history.length)
     ? null : await cache.match(cacheKey) || (teammateLookup ? await cache.match(identityKey('current-v1')) : null);
   if (cached) {
     if(route.trackAccount&&!match.noTrack){
@@ -942,7 +965,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   let permit;
   try{
     if(namePool||workflow)permit=await acquireWorkflowPermit(env.APP_DB,{units:cost});
-    else permit=await (route.rrBackfill?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
+    else permit=await (route.rrBackfill||route.rankHeal?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
   }catch(error){logGateFailure('admission',requestPath,error);return json({error:'Upstream quota storage unavailable'},503);}
   if(workflow&&!permit.retryAfterMs)admission.pool='workflow';
   const upstreamKey=namePool?env.HENRIK_WORKFLOW_KEY:henrikKey;
@@ -1068,6 +1091,19 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
       if(e?.message==='Invalid stored RR history')return json({error:e.message},502);
       console.error('RR backfill page could not be saved');
       return storageFailure('RR backfill page could not be saved');
+    }
+  }
+  if(route.rankHeal&&[200,400,403,404].includes(upstream.status)){
+    // Anything but a list: HenrikDev has no history for this account.
+    let list=[];
+    if(upstream.status===200){
+      try{const {data}=JSON.parse(bodyText);list=match.step.page?data:data.history;}catch{list=null;}
+    }
+    try{return rankHealResponse(await saveHeal(env.APP_DB,match[1],match.step,list));}
+    catch(e){
+      if(e?.message==='Invalid RR history')return json({error:e.message},502);
+      console.error('Healed ranks could not be saved');
+      return storageFailure('Healed ranks could not be saved');
     }
   }
   if(route.rrFeature&&upstream.status===404){

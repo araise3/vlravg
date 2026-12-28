@@ -232,6 +232,6 @@ test('the migrations make the same tables as the schema', () => {
     db.close();
     return rows;
   };
-  assert.equal(tables('../schema.sql').length, 2);
-  assert.deepEqual(tables('../migrations/0024_lobby_ranks.sql', '../migrations/0025_lobby_rank_pcs.sql'), tables('../schema.sql'));
+  assert.equal(tables('../schema.sql').length, 5);
+  assert.deepEqual(tables('../migrations/0024_lobby_ranks.sql', '../migrations/0025_lobby_rank_pcs.sql', '../migrations/0026_lobby_rank_heals.sql'), tables('../schema.sql'));
 });

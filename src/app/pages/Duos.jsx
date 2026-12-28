@@ -3,8 +3,7 @@ import {
   computeWintradeSignals,decidedWinRate,playerRouteUrl,rName,rrSigned,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {useEngine} from '@/app/hooks.js';
-import {exactOver} from '@/engine/exact-ranks.mjs';
-import {EmptyState,ExactRR,InlineEmpty,lobbySortValue,LobbyValue,PageHeading,PartyIcon,PlacementToggle,PlayerLink,LobbyRankText,RankIcon,SortableTable,STAT_TABLE_WIDTHS,TableSection,pageEmptyText,toneClass} from '@/app/shared.jsx';
+import {EmptyState,InlineEmpty,lobbySortValue,LobbyValue,PageHeading,PartyIcon,PlacementToggle,PlayerLink,LobbyRankText,RankIcon,SortableTable,STAT_TABLE_WIDTHS,TableSection,pageEmptyText,toneClass} from '@/app/shared.jsx';
 import {cn} from '@/lib/utils';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '@/components/ui/card';
 import {Progress} from '@/components/ui/progress';
@@ -39,7 +38,7 @@ export function PerformanceTable({id,rows,party}){
     {column:{label:party?'Party size':'Lobby rank'},
       cell:b=>party
         ?<span className="flex items-center gap-2"><PartyIcon size={b.tier}/><span>{b.label||rName(b.tier)}</span></span>
-        :<span className="flex items-center gap-2"><RankIcon tier={b.tier} size={24}/><LobbyRankText tier={b.tier}>{b.label||rName(b.tier)}</LobbyRankText><ExactRR rank={exactOver(b.exactLobbies,b.total)}/></span>,
+        :<span className="flex items-center gap-2"><RankIcon tier={b.tier} size={24}/><LobbyRankText tier={b.tier}>{b.label||rName(b.tier)}</LobbyRankText></span>,
       value:b=>b.tier},
     {column:{label:'Matches',fit:!party},cell:b=>b.total,value:b=>b.total},
     party&&{column:{label:'Avg Lobby',wide:true,align:'left'},max:'average lobby rank',

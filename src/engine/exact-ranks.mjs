@@ -18,6 +18,8 @@ const known=new Map();        // match id -> Map(puuid -> {tier,rr}), or null
 const askedAt=new Map(),listeners=new Set();
 let queue=new Set(),timer=null;
 
+const running=new Set();      // requests that haven't answered yet
+
 const keyOf=id=>String(id||'').toLowerCase();
 export function subscribeExactRanks(listener){listeners.add(listener);return()=>listeners.delete(listener);}
 export function exactRanks(matchId){return known.get(keyOf(matchId))||null;}
@@ -39,7 +41,10 @@ function add(id){
   timer??=setTimeout(()=>{
     const ids=[...queue];
     queue=new Set();timer=null;
-    for(let i=0;i<ids.length;i+=IDS_PER_REQUEST)ask(ids.slice(i,i+IDS_PER_REQUEST));
+    for(let i=0;i<ids.length;i+=IDS_PER_REQUEST){
+      const job=ask(ids.slice(i,i+IDS_PER_REQUEST));
+      running.add(job);void job.finally(()=>running.delete(job));
+    }
   },GATHER_MS);
 }
 async function ask(ids){
@@ -52,6 +57,42 @@ async function ask(ids){
     // The estimates stay. The next time a card shows, it asks again.
     for(const id of ids)askedAt.delete(id);
   }
+}
+
+// Fills in the matches Vesper missed, newest first (docs/rank-healing.md):
+// the site plans them, then one player after the other is asked for. Only for
+// acts that have a match from Vesper, and only until `alive` says no. `get`
+// asks the proxy and waits while other searches need its quota.
+const HEAL_IDS=10,HEAL_STEPS=12,HEAL_FAILURES=3; // ids: HEAL.matches in lib/rank-heal.mjs
+const isWhole=ranks=>ranks?.size===10&&[...ranks.values()].every(r=>r.tier!=null&&(r.tier<3||r.rr!=null));
+export async function healExactRanks(player,matchIds,{get,alive}){
+  while(timer||running.size)await(running.size?Promise.all(running):new Promise(done=>setTimeout(done,GATHER_MS)));
+  if(!matchIds.some(exactRanks))return;
+  const missing=matchIds.map(keyOf).filter(id=>UUID.test(id)&&!isWhole(known.get(id))),open=new Set();
+  for(let i=0;i<missing.length&&alive();i+=HEAL_IDS){
+    const res=await fetch('/api/lobby-ranks/heal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({player,ids:missing.slice(i,i+HEAL_IDS)})});
+    if(!res.ok)return;
+    const {data}=await res.json();
+    if(!data.available)return;
+    for(const [id,players] of Object.entries(data.matches))putExactRanks(id,players);
+    data.open.forEach(id=>open.add(id));
+  }
+  let failures=0;
+  for(const id of open){
+    try{
+      for(let step=0,more=true;more&&step<HEAL_STEPS&&alive();step++){
+        const {data}=(await get('/rank-heal/'+id)).j;
+        for(const [matchId,rank] of Object.entries(data.matches))putRank(matchId,rank);
+        more=data.open;
+      }
+      failures=0;
+    }catch(e){if(++failures>=HEAL_FAILURES)throw e;}
+    if(!alive())return;
+  }
+}
+function putRank(matchId,{id,tier,rr}){
+  known.set(keyOf(matchId),new Map(known.get(keyOf(matchId))).set(keyOf(id),{tier,rr}));
+  listeners.forEach(listener=>listener());
 }
 
 // The average of exact ranks, counted as in Vesper: up to Ascendant 3 a rank

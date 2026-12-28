@@ -187,6 +187,11 @@ export function AccountBadges({info,compactTracker=false}){
   );
 }
 
+// How many matches are in so far. The API gives no reliable total to count towards.
+function LoadedCount({count}){
+  return count>0&&<span className="shrink-0" data-slot="loaded-count">{count} {count===1?'match':'matches'} loaded</span>;
+}
+
 // `bar={false}`: text only (the phone top bar draws its own progress line).
 export function StatusBar({bar=true}){
   const s=useEngine();
@@ -195,7 +200,8 @@ export function StatusBar({bar=true}){
     <div className="flex flex-col gap-2">
       <div role="status" aria-live="polite" className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground tabular-nums">
         {s.statusSpin&&<Spinner className="size-3.5"/>}
-        <span>{s.statusText}</span>
+        <span className="min-w-0 flex-1">{s.statusText}</span>
+        {s.statusSpin&&<LoadedCount count={s.allMatches.length}/>}
       </div>
       {bar&&s.statusSpin&&<Progress value={s.progressValue==null?null:Math.min(s.progressValue||0,100)} className="h-1" indicatorClassName="rounded-full" aria-label="Loading matches"/>}
     </div>
@@ -306,12 +312,30 @@ export function SearchHeader({nav=null}){
   );
 }
 
-// With the page tabs there is no visible status line (17 Dec 2026, on
-// request): the loading bar on the card's edge shows progress, and the
-// engine's status still reaches screen readers.
+// Under the page tabs a status line slides open while matches load: the
+// current step on the left, the matches so far on the right (28 Dec 2026, on
+// request). Otherwise it is closed and takes no room. It sits below the tabs,
+// so they never move. Closing keeps the last text until it is out of sight.
+// Screen readers get every status, also the final ones.
 function HeaderStatus(){
   const s=useEngine();
-  return <span role="status" aria-live="polite" className="sr-only" data-slot="header-status">{s.statusText}</span>;
+  const open=!!(s.statusSpin&&s.statusText),last=useRef('');
+  if(open)last.current=s.statusText;
+  return (
+    <>
+      <span role="status" aria-live="polite" className="sr-only" data-slot="header-status">{s.statusText}</span>
+      <div data-slot="header-loading" data-open={open||undefined} aria-hidden="true"
+        className="-mt-3 grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,margin-top,opacity] duration-300 ease-out data-open:mt-0 data-open:grid-rows-[1fr] data-open:opacity-100 data-open:delay-150 motion-reduce:transition-none">
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex h-5 items-center gap-2 px-1 text-xs text-muted-foreground tabular-nums">
+            {open&&<Spinner className="size-3.5 shrink-0"/>}
+            <span className="min-w-0 flex-1 truncate">{last.current}</span>
+            <LoadedCount count={s.allMatches.length}/>
+          </div>
+        </div>
+      </div>
+    </>
+  );
 }
 
 // The loading bar along the card's bottom edge, over the border, taking no space.

@@ -195,63 +195,42 @@ test('the RR summary card sits above the trend chart as tiles with what each fig
 test('distribution renders counts with accessible exact scores independently of RR',async()=>{
   const chart=matches=>renderHtml('/src/app/pages/RR.jsx','ScoreMarginChart',{matches});
   const svg=await chart([{myR:13,opR:11},{myR:14,opR:12},{myR:11,opR:13},{myR:13,opR:13}]);
-  assert.match(svg,/>Matches<\/text>/);
+  assert.match(svg,/>4 matches</);
   assert.doesNotMatch(svg,/RR payout/);
-  const bars=[...svg.matchAll(/<rect[^>]*class="bar (win|loss|draw)"[^>]*>/g)];
+  const bars=[...svg.matchAll(/<path[^>]*class="margin-bar (win|loss|draw)"[^>]*>/g)];
   assert.equal(bars.length,3);
   const win=bars.find(bar=>bar[1]==='win')[0];
   assert.match(win,/tabindex="0"/);
-  assert.match(win,/aria-label="[^"]*13–11: 1 matches/);
-  assert.match(win,/aria-label="[^"]*14–12: 1 matches/);
-  assert.match(svg,/4 scored matches/);
+  assert.match(win,/aria-label="[^"]*13–11: 1 match\./);
+  assert.match(win,/aria-label="[^"]*14–12: 1 match\./);
   assert.equal(await chart([]),'');
 });
 
-test('every score-margin bar shows its count on top and the chart has no hover tooltip',async()=>{
+test('every score-margin bar shows its count on top, and the axis ends at the widest margin',async()=>{
   const svg=await renderHtml('/src/app/pages/RR.jsx','ScoreMarginChart',{matches:[{myR:13,opR:11},{myR:13,opR:11},{myR:13,opR:5},{myR:11,opR:13},{myR:13,opR:13}]});
-  const bars=[...svg.matchAll(/<rect[^>]*class="bar (win|loss|draw)"[^>]*>/g)].length;
-  const values=[...svg.matchAll(/<text[^>]*class="value"[^>]*>(\d+)<\/text>/g)].map(m=>Number(m[1]));
+  const bars=[...svg.matchAll(/<path[^>]*class="margin-bar (win|loss|draw)"[^>]*>/g)].length;
+  const values=[...svg.matchAll(/<text[^>]*class="count"[^>]*>(\d+)<\/text>/g)].map(m=>Number(m[1]));
   assert.equal(values.length,bars);
   assert.deepEqual(values.sort((a,b)=>a-b),[1,1,1,2]);
-  assert.doesNotMatch(svg,/chart-tooltip|has-active|class="hit"/);
+  // No sign: the side and the colour say it. The tooltip only shows on a bar.
+  assert.deepEqual([...svg.matchAll(/class="tick-label"[^>]*>([^<]+)</g)].map(m=>m[1]),['8','7','6','5','4','3','2','0','2','3','4','5','6','7','8']);
+  assert.doesNotMatch(svg,/lobby-tip/);
 });
 
-test('RR by result is a dumbbell per scoreline on a zoomed shared axis, values and counts in columns',async()=>{
+test('the average RR of each score margin stands below its bar',async()=>{
   const m=(myR,opR,rr)=>({myR,opR,won:myR>opR,myRR:rr,myTierId:15,partySize:1,isPlacement:false});
-  const matches=[m(13,11,20),m(13,11,22),m(11,13,-18),m(14,12,24),m(13,3,30),m(8,0,23)];
-  const html=await renderHtml('/src/app/pages/RR.jsx','RRResultChart',{matches});
-  assert.match(html,/data-slot="rr-result-chart"/);
-  const rows=[...html.matchAll(/<li aria-label="([^"]+)"/g)].map(r=>r[1]);
-  assert.deepEqual(rows,[
-    '13–11: 2 wins averaging +21.0 RR, 1 loss averaging −18.0 RR',
-    '14–12 (overtime): 1 win averaging +24.0 RR, no losses',
-    '13–3: 1 win averaging +30.0 RR, no losses',
-    '8–0 (ended early): 1 win averaging +23.0 RR, no losses',
-  ]);
-  // The axis is zoomed to the averages (17.5 to 30 in steps of 2.5), not anchored at 0.
-  assert.match(html,/>17\.5<\/span>/);
-  assert.match(html,/>30<\/span>/);
-  assert.doesNotMatch(html,/>0<\/span>/);
-  // 13–11 has a loss dot and a win dot; one-sided rows get one dot.
-  assert.equal((html.match(/data-dot="loss"/g)||[]).length,1);
-  assert.equal((html.match(/data-dot="win"/g)||[]).length,4);
-  // Fewer than three games: faded.
-  assert.match(html,/data-dot="win"[^>]*opacity:0\.4/);
-  assert.match(html,/>\+21\.0<\/span><span class="hidden text-muted-foreground sm:inline"> \(2\)<\/span>/);
-  assert.match(html,/OT<\/span>/);
-  assert.match(html,/early<\/span>/);
-  assert.doesNotMatch(html,/<table/);
-  assert.match(await renderHtml('/src/app/pages/RR.jsx','RRResultChart',{matches:[]}),/No wins or losses with both a recorded score and eligible RR yet/);
-});
-
-test('RR by result axis picks a nice step with at most five intervals, and dot area grows with games',async()=>{
-  const {rrResultAxis,rrResultDotSize}=await load('/src/app/pages/RR.jsx');
-  assert.deepEqual(rrResultAxis([16.8,24,null]),{lo:16,hi:24,ticks:[16,18,20,22,24]});
-  assert.deepEqual(rrResultAxis([30,35]).ticks,[30,31,32,33,34,35]);
-  assert.deepEqual(rrResultAxis([20,20]),{lo:19,hi:21,ticks:[19,20,21]});
-  assert.ok(rrResultDotSize(1)<rrResultDotSize(4)&&rrResultDotSize(4)<rrResultDotSize(16));
-  assert.equal(rrResultDotSize(1000),16);
-  assert.ok(rrResultDotSize(1000,true)<rrResultDotSize(1000));
+  const chart=async matches=>(await renderHtml('/src/app/pages/RR.jsx','ScoreMarginChart',{matches})).replaceAll('<!-- -->','');
+  const html=await chart([m(13,11,20),m(13,11,22),m(11,13,-18),m(14,12,24),m(13,3,30),m(13,3,null),m(8,0,23)]);
+  const row=[...html.matchAll(/<text class="margin-rr (win|loss)"[^>]*opacity="([^"]+)"[^>]*>([^<]+)</g)].map(r=>r.slice(1));
+  // 13–11 and 14–12 share +2, weighted by games. 8–0 ended early: a bar without RR. Fewer than three games: faded.
+  assert.deepEqual(row,[['loss','0.5','−18'],['win','1','+22'],['win','0.5','+30']]);
+  // The act's averages aren't repeated here, and nothing needs a description.
+  assert.doesNotMatch(html,/23\.8|<\/svg>.*<p/);
+  assert.match(html,/aria-label="Won by 2 rounds: [^"]*Average \+22\.0 RR\.[^"]*13–11: 2 matches, \+21\.0 RR\. 14–12: 1 match, \+24\.0 RR\./);
+  assert.match(html,/aria-label="Lost by 2 rounds: [^"]*11–13: 1 match, −18\.0 RR\./);
+  // Without any RR the chart is as before.
+  const none=await chart([m(13,11,null)]);
+  assert.doesNotMatch(none,/margin-rr|Avg RR/);
 });
 
 test('score rows put games that ended early after every full-length scoreline',()=>{
@@ -393,6 +372,9 @@ test('table lobby cells show the rank icon, then the rank name in its rank colou
   // The performance-by-lobby-rank table labels its rows the same way; the party-size table keeps its party icons.
   const byRank=await renderHtml('/src/app/pages/Duos.jsx','PerformanceTable',{id:'t',rows:[{tier:15,total:2,totalKills:4,totalDeaths:2,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,wins:1,decided:2}]});
   assert.match(byRank,/<img [^>]*width="24"[^>]*\/><span class="font-medium" style="color:#36b5c0" data-slot="lobby-rank-text">Platinum 1</);
+  // The rank only groups the matches, so an average RR inside it says nothing (removed on request 28 Dec 2026).
+  const exact=await renderHtml('/src/app/pages/Duos.jsx','PerformanceTable',{id:'t3',rows:[{tier:24,total:1,totalKills:4,totalDeaths:2,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,wins:1,decided:1,exactLobbies:[{tier:24,rr:41}]}]});
+  assert.doesNotMatch(exact,/exact-rr|41 RR/);
   // The lobby-rank table adds ADR and the W–L record; the party-size table does not.
   assert.deepEqual([...byRank.matchAll(/aria-label="([^"]+): sort/g)].map(m=>m[1]),['Lobby rank','Matches','K/D','ACS','PS','ADR','W–L','Win rate']);
   const withAdr=await renderHtml('/src/app/pages/Duos.jsx','PerformanceTable',{id:'t2',rows:[{tier:15,total:3,totalKills:4,totalDeaths:2,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,wins:1,decided:2,dmgSum:4000,adrRounds:30,adrCount:2}]});

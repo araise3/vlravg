@@ -2,7 +2,7 @@ import {Fragment,memo,useRef,useState} from 'react';
 import {
   avgLabel,avgLabelShort,rColor,buildRRScoreRows,computeRRStats,rrDuoInfo,rrMovementRows,rrMovementXAxis,
   RR_MARGIN_REFERENCE,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
-  scoreMarginDistribution,setRRMovementZoomTier,setRRRange,winRateLabel,winRateTone,
+  scoreMarginDistribution,setRRRange,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
@@ -646,13 +646,11 @@ function RRBonusNote({matches}){
 
 /* ── Estimated RR payout by starting rank ──────────────── */
 const movementTier=row=>rrPositionFromElo(row.m.myPreRR,row.m.myPreTierId??row.m.myTierId).tier;
-export function RRMovementChart({matches,zoomTier}){
+export function RRMovementChart({matches}){
   const [lines,setLines]=useState(['win','loss']);
-  const allRows=rrMovementRows(matches);
-  if(!allRows.length)return null;
-  const tiers=[...new Set(allRows.map(movementTier))].sort((a,b)=>a-b),tier=tiers.includes(zoomTier)?zoomTier:null;
-  const rows=tier==null?allRows:allRows.filter(row=>movementTier(row)===tier);
-  const even=rrPayoutEvenPoint(allRows),penalties=rows.filter(row=>row.penalty>0).length;
+  const rows=rrMovementRows(matches);
+  if(!rows.length)return null;
+  const even=rrPayoutEvenPoint(rows),penalties=rows.filter(row=>row.penalty>0).length;
   const mean=won=>{
     const own=rows.filter(row=>resultOf(row.m)===(won?'win':'loss'));
     return own.length?rrSigned(own.reduce((sum,row)=>sum+row.net,0)/own.length,1):null;
@@ -660,34 +658,31 @@ export function RRMovementChart({matches,zoomTier}){
   const [win,loss]=[mean(true),mean(false)];
   return (
     <ChartCard id="rr-movement-title" title="Estimated RR payout by starting rank"
-      note={[plural(rows.length,'game','games'),penalties&&`${penalties} with a party penalty`].filter(Boolean).join(', ')} controls={<>
+      note={[plural(rows.length,'game','games'),penalties&&`${penalties} with a party penalty`].filter(Boolean).join(', ')} controls={
         <LineToggles options={[['win',win&&`Win ${win}`],['loss',loss&&`Loss ${loss}`]]} shown={lines}
           onToggle={key=>setLines(lines.includes(key)?lines.filter(k=>k!==key):[...lines,key])}/>
-        {tiers.length>1&&<Segments value={tier==null?'all':String(tier)} options={[['all','All'],...tiers.map(t=>[String(t),avgLabelShort(t)])]}
-          onChange={value=>setRRMovementZoomTier(value==='all'?null:Number(value))} label="Starting rank"/>}
-      </>}>
-      <RRMovementPlot allRows={allRows} rows={rows} zoomTier={tier} lines={lines} even={even}/>
-      <p className="mt-2 px-1 text-xs text-muted-foreground">Estimates average your nearby wins and losses, evened out to a {RR_MARGIN_REFERENCE}-round margin. Faint dots are your actual payouts; gaps mean too few games.{even?' The even point marks a stretch of games where wins and losses paid the same, which usually means your rank met your hidden MMR.':''}</p>
+      }>
+      <RRMovementPlot rows={rows} lines={lines} even={even}/>
+      <p className="mt-2 px-1 text-xs text-muted-foreground">Faint dots are your actual payouts.{even?' At the even point, a win gains as much as a loss costs.':''}</p>
     </ChartCard>
   );
 }
 
-function RRMovementPlot({allRows,rows,zoomTier,lines,even}){
+function RRMovementPlot({rows,lines,even}){
   const [ref,measured]=useElementWidth();
-  const compact=useIsMobile(),id=useSvgId(),morph=useJustChanged(zoomTier);
+  const compact=useIsMobile(),id=useSvgId();
   // The hovered dot as {row}, or a place on a curve as {estimate,won}.
   const [active,setActive]=useState(null);
-  // The part shown after dragging the strip below, as [from,to] in RR from the
-  // axis' start; it belongs to the rank zoom it was made in.
+  // The part shown after zooming, as [from,to] in RR from the axis' start.
   const [svgRef,wheelZoom]=useWheelZoom();
   const [chosenZoom,setZoom]=useState(null);
-  const axis=rrMovementXAxis(rows,zoomTier),axisSpan=axis.max-axis.min;
+  const axis=rrMovementXAxis(rows),axisSpan=axis.max-axis.min;
   const zoomable=rows.length>=ZOOM_FROM&&axisSpan>=80;
-  const zoom=(zoomable&&chosenZoom?.tier===zoomTier&&chosenZoom.range[1]<=axisSpan&&chosenZoom.range)||null;
+  const zoom=(zoomable&&chosenZoom?.[1]<=axisSpan&&chosenZoom)||null;
   const xMin=axis.min+(zoom?.[0]??0),xMax=zoom?axis.min+zoom[1]:axis.max;
   const height=zoomable?266:240,top=28,bottom=height-(zoomable?62:36),left=compact?44:56,right=compact?14:20;
-  const width=Math.max(left+right+2,measured||862),plotRight=width-right,plotWidth=plotRight-left,xInset=zoomTier!=null?12:0;
-  const zoomLeast=Math.max(20,axisSpan/10),changeZoom=range=>{setActive(null);setZoom(range&&{tier:zoomTier,range});};
+  const width=Math.max(left+right+2,measured||862),plotRight=width-right,plotWidth=plotRight-left;
+  const zoomLeast=Math.max(20,axisSpan/10),changeZoom=range=>{setActive(null);setZoom(range);};
   wheelZoom.current=zoomable?{view:zoom??[0,axisSpan],setView:changeZoom,total:axisSpan,least:zoomLeast,left,width:plotWidth,svgWidth:width}:null;
   const sortedRows=rows.map((row,index)=>({...row,axisRR:axis.positions[index]})).sort((a,b)=>a.axisRR-b.axisRR||(a.m.startedAtMs||0)-(b.m.startedAtMs||0));
   const overlapTotals=new Map(),overlapIndexes=new Map();
@@ -697,48 +692,44 @@ function RRMovementPlot({allRows,rows,zoomTier,lines,even}){
     overlapIndexes.set(row.axisRR,index+1);
     const spacing=total>1?Math.min(3,18/(total-1)):0;
     const offsetPx=(index-(total-1)/2)*spacing;
-    return{...row,plotRR:row.axisRR+offsetPx*(xMax-xMin)/(plotWidth-2*xInset)};
+    return{...row,plotRR:row.axisRR+offsetPx*(xMax-xMin)/plotWidth};
   });
-  const gainTrend=rrPayoutEstimates(dots,allRows,true),lossTrend=rrPayoutEstimates(dots,allRows,false);
+  const gainTrend=rrPayoutEstimates(dots,rows,true),lossTrend=rrPayoutEstimates(dots,rows,false);
   const curves=[['win',gainTrend],['loss',lossTrend]];
   const evenLabel=even?rrPositionFromElo(even.position,even.tier).label:null;
   const evenDate=m=>new Date(m).toLocaleDateString(undefined,{month:'short',day:'numeric'});
   const evenText=even?`Wins and losses paid about the same over ${even.games} games in a row (${even.wins} wins at +${even.winPayout.toFixed(1)} RR, ${even.losses} losses at −${even.lossPayout.toFixed(1)} RR, evened out to a ${RR_MARGIN_REFERENCE}-round margin)${Number.isFinite(even.startMs)&&Number.isFinite(even.endMs)?`, ${evenDate(even.startMs)} to ${evenDate(even.endMs)}`:''}, starting between ${rrPositionFromElo(even.minRR,even.minTier).label} and ${rrPositionFromElo(even.maxRR,even.maxTier).label}. The line is at the stretch's middle starting rank, ${evenLabel}. Wins and losses paying the same for that long usually means your rank had met your hidden MMR.`:null;
   const payouts=dots.map(row=>Math.abs(row.net)).concat([...gainTrend,...lossTrend].map(e=>e.payout).filter(v=>v!=null));
   const yAxis=lobbyAxis(payouts,compact?5:7),yMin=Math.max(0,yAxis.min),yMax=yAxis.max;
-  const x=value=>left+xInset+(value-xMin)/(xMax-xMin)*(plotWidth-2*xInset);
+  const x=value=>left+(value-xMin)/(xMax-xMin)*plotWidth;
   const y=value=>bottom-(value-yMin)/(yMax-yMin)*(bottom-top);
-  const evenAxis=even==null?null:zoomTier==null?even.position:even.position-(zoomTier>=24?2100:(zoomTier-3)*100);
-  const evenX=evenAxis!=null&&evenAxis>=xMin&&evenAxis<=xMax?x(evenAxis):null;
+  const evenX=even&&even.position>=xMin&&even.position<=xMax?x(even.position):null;
   // Rank bands come from the rank attached to each match; at Immortal+ the
   // regional thresholds are not fixed 100-RR divisions.
-  const tierGroups=[...new Set(allRows.map(movementTier))].sort((a,b)=>a-b).map(tier=>{
-    const values=allRows.filter(row=>movementTier(row)===tier).map(row=>row.m.myPreRR);
+  const tierGroups=[...new Set(rows.map(movementTier))].sort((a,b)=>a-b).map(tier=>{
+    const values=rows.filter(row=>movementTier(row)===tier).map(row=>row.m.myPreRR);
     return{tier,min:Math.min(...values),max:Math.max(...values)};
   });
-  const visibleGroups=zoomTier==null?tierGroups:tierGroups.filter(group=>group.tier===zoomTier);
   const rankBoundary=(previous,next)=>{
     const midpoint=(previous.max+next.min)/2,snapped=Math.round(midpoint/100)*100;
     return snapped>=previous.max&&snapped<=next.min?snapped:midpoint;
   };
-  const rankBands=visibleGroups.map((group,index)=>{
-    const previous=visibleGroups[index-1],next=visibleGroups[index+1];
+  const rankBands=tierGroups.map((group,index)=>{
+    const previous=tierGroups[index-1],next=tierGroups[index+1];
     return{tier:group.tier,start:previous?rankBoundary(previous,group):axis.min,end:next?rankBoundary(group,next):axis.max};
   });
-  if(zoomTier==null){
-    // Display Immortal 3 as the 200–300 RR band (band and label only).
-    const immo3=rankBands.findIndex(band=>band.tier===26);
-    if(immo3!==-1){
-      rankBands[immo3].start=2300;rankBands[immo3].end=2400;
-      if(immo3>0)rankBands[immo3-1].end=2300;
-      if(immo3<rankBands.length-1)rankBands[immo3+1].start=2400;
-    }
+  // Display Immortal 3 as the 200–300 RR band (its icon's place only).
+  const immo3=rankBands.findIndex(band=>band.tier===26);
+  if(immo3!==-1){
+    rankBands[immo3].start=2300;rankBands[immo3].end=2400;
+    if(immo3>0)rankBands[immo3-1].end=2300;
+    if(immo3<rankBands.length-1)rankBands[immo3+1].start=2400;
   }
   // RR over the plot as in "Performance vs. lobby rank". Below Immortal every
   // division starts at 0 again, so whole divisions are named by the icons only.
   const range=xMax-xMin,step=[5,10,25,50,100,200].find(s=>range/s<=(compact?5:9))??500,columns=[];
   for(let value=Math.ceil(xMin/step)*step;value<=xMax;value+=step)
-    columns.push({value,label:zoomTier!=null?value:value>=2100||step<100?rrPositionFromElo(value).rr:null});
+    columns.push({value,label:value>=2100||step<100?rrPositionFromElo(value).rr:null});
   const inPlot=e=>e.payout!=null&&e.axisPosition>=xMin&&e.axisPosition<=xMax;
   const nearest=event=>{
     const box=event.currentTarget.getBoundingClientRect(),scale=width/box.width;
@@ -759,19 +750,11 @@ function RRMovementPlot({allRows,rows,zoomTier,lines,even}){
   const row=active?.row!=null?dots[active.row]:null,estimate=active?.estimate;
   const startRank=row&&rrPositionFromElo(row.m.myPreRR,row.m.myPreTierId??row.m.myTierId);
   const spot=row?{x:x(row.plotRR),y:y(Math.abs(row.net))}:estimate?{x:x(estimate.axisPosition),y:y(estimate.payout)}:null;
-  const onDoubleClick=event=>{
-    const box=event.currentTarget.getBoundingClientRect(),scale=width/box.width;
-    const px=(event.clientX-box.left)*scale,py=(event.clientY-box.top)*scale;
-    if(px<left||px>plotRight||py<top||py>bottom)return;
-    if(zoomTier!=null){setRRMovementZoomTier(null);return;}
-    const value=xMin+(px-left)/plotWidth*(xMax-xMin),target=rankBands.find(band=>value>=band.start&&value<=band.end);
-    if(target&&rankBands.length>1)setRRMovementZoomTier(target.tier);
-  };
   const evenAtEnd=evenX!=null&&evenX>plotRight-110;
   return (
     <div ref={ref} className="relative" role="region" aria-label="RR movement chart">
-      <svg ref={svgRef} className={cn('chart-svg lobby-chart rr-movement-svg',morph&&'morph',lines.length>0&&'with-trend',zoomTier!=null&&'zoomed')} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group"
-        aria-label="Estimated RR payout by starting rank" style={{touchAction:'pan-y'}} onDoubleClick={onDoubleClick}
+      <svg ref={svgRef} className={cn('chart-svg lobby-chart rr-movement-svg',lines.length>0&&'with-trend')} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group"
+        aria-label="Estimated RR payout by starting rank" style={{touchAction:'pan-y'}}
         onPointerMove={e=>e.pointerType!=='touch'&&move(e)} onPointerDown={move} onPointerLeave={e=>e.pointerType!=='touch'&&setActive(null)}>
         <desc>Green and red curves estimate RR payout for wins and losses. Faint dots show individual matches. Each curve point carries its estimate, match count and starting-rank span.</desc>
         <defs><clipPath id={id}><rect x={left-(zoom?0:6)} y={top-6} width={plotWidth+(zoom?0:12)} height={bottom-top+12}/></clipPath></defs>
@@ -792,18 +775,16 @@ function RRMovementPlot({allRows,rows,zoomTier,lines,even}){
         </g>
         <g clipPath={`url(#${id})`} aria-hidden="true">
           {dots.map((dot,i)=><circle key={dot.m.matchId??i} className={cn('match-dot',resultOf(dot.m),i===active?.row&&'active')} cx={0} cy={0} r={i===active?.row?5.4:3.25} style={movedTo(x(dot.plotRR),y(Math.abs(dot.net)))}/>)}
-          <g className="reveal">
-            {curves.map(([kind,trend])=>rrPayoutSegments(trend).map((segment,i)=>{
-              const line=segment.map(e=>[x(e.axisPosition),y(e.payout)]),[px,py]=line[0];
-              return <path key={kind+i} className={cn('trend',kind,!lines.includes(kind)&&'off')} pathLength={1} d={smoothPath(line.length>1?line:[[px-3,py],[px+3,py]])}/>;
-            }))}
-          </g>
+          {curves.map(([kind,trend])=>rrPayoutSegments(trend).map((segment,i)=>{
+            const line=segment.map(e=>[x(e.axisPosition),y(e.payout)]),[px,py]=line[0];
+            return <path key={kind+i} className={cn('trend',kind,!lines.includes(kind)&&'off')} pathLength={1} d={smoothPath(line.length>1?line:[[px-3,py],[px+3,py]])}/>;
+          }))}
           {estimate&&<circle className={cn('ringed',active.kind)} cx={spot.x} cy={spot.y} r={4}/>}
         </g>
         {evenX!=null&&(
           <g className="even-point">
             <line x1={evenX} y1={top} x2={evenX} y2={bottom} className="even-line" aria-hidden="true"/>
-            <text x={evenX+(evenAtEnd?-6:6)} y={top+12} textAnchor={evenAtEnd?'end':'start'} className="even-label" aria-hidden="true">Even at {zoomTier==null?rrPositionFromElo(even.position,even.tier).rr:Math.round(evenAxis)} RR</text>
+            <text x={evenX+(evenAtEnd?-6:6)} y={top+12} textAnchor={evenAtEnd?'end':'start'} className="even-label" aria-hidden="true">Even at {rrPositionFromElo(even.position,even.tier).rr} RR</text>
             <rect x={evenX-5} y={top} width={10} height={bottom-top} className="even-hit-area" tabIndex={0} role="img" aria-label={evenText}/>
           </g>
         )}
@@ -857,182 +838,112 @@ export function RRRankTable({matches}){
   );
 }
 
-// RR by result: a dumbbell per exact scoreline (closest margin first, games that
-// ended early last). Both averages sit on one zoomed RR axis, as amounts:
-// RR lost per loss in red, RR gained per win in green, joined by a line whose
-// length is how much more one side moves than the other. A dot's size is its
-// game count; under RR_RESULT_FEW games it is faded. Exact values and counts
-// sit in fixed columns on the right. Rows are HTML so they stay sharp at any
-// width; tick positions share one inset with the dots.
-const RR_RESULT_FEW=3;
-const RR_RESULT_INSET=9;
-const RR_RESULT_INSET_COMPACT=6;
+// Average RR per round difference, for the row under the score-margin bars.
+// Overtime scores are all won by two rounds and share the margin of 13–11.
+// Under RR_FEW games an average is faded. Until 28 Dec 2026 this was a chart of
+// its own, "RR by result".
+const RR_FEW=3;
 
-// Nice axis over the averages: steps of 1, 2, 2.5, 5 or 10 RR, at most five intervals.
-export function rrResultAxis(values){
-  const finite=values.filter(Number.isFinite);
-  if(!finite.length)return{lo:0,hi:1,ticks:[0,1]};
-  const min=Math.min(...finite),max=Math.max(...finite);
-  const step=[1,2,2.5,5,10].find(s=>Math.ceil(max/s)-Math.floor(min/s)<=5)||Math.ceil((max-min)/5/10)*10;
-  let lo=Math.max(0,Math.floor(min/step)*step),hi=Math.ceil(max/step)*step;
-  if(hi===lo){hi+=step;lo=Math.max(0,lo-step);}
-  const ticks=[];
-  for(let v=lo;v<=hi+1e-9;v+=step)ticks.push(Math.round(v*100)/100);
-  return{lo,hi,ticks};
+// Averages of several scorelines together: {win:{n,mean},loss:{n,mean}}, a side without games is null.
+const rrResultMeans=rows=>Object.fromEntries([['win','wins','avgGain'],['loss','losses','avgLoss']].map(([kind,count,mean])=>{
+  const own=rows.filter(row=>row.stats[count]&&row.stats[mean]!=null),n=own.reduce((sum,row)=>sum+row.stats[count],0);
+  return [kind,n?{n,mean:own.reduce((sum,row)=>sum+row.stats[count]*row.stats[mean],0)/n*(kind==='win'?1:-1)}:null];
+}));
+// By signed margin, from the full-length scorelines: {n, mean, scores}.
+export function rrByMargin(rows){
+  const byMargin=new Map();
+  rows.filter(row=>!row.early).forEach(row=>byMargin.set(row.margin,[...byMargin.get(row.margin)??[],row]));
+  return new Map([...byMargin].flatMap(([margin,scores])=>Object.entries(rrResultMeans(scores)).filter(([,side])=>side)
+    .map(([kind,side])=>[kind==='win'?margin:-margin,{...side,scores:new Map(scores.map(row=>[kind==='win'?`${row.high}–${row.low}`:`${row.low}–${row.high}`,rrResultMeans([row])[kind]?.mean]))}])));
 }
 
-// Dot diameter in px: area grows with the game count; phones cap it lower.
-export function rrResultDotSize(count,compact=false){
-  const radius=compact?Math.min(5.5,2+Math.sqrt(Math.max(1,count))*.8):Math.min(8,2.5+Math.sqrt(Math.max(1,count))*1.2);
-  return Math.round(2*radius);
-}
-
-export function RRResultChart({matches}){
-  const compact=useIsMobile();
-  const rows=buildRRScoreRows(matches);
-  if(!rows.length)return <p className="text-sm text-muted-foreground">No wins or losses with both a recorded score and eligible RR yet.</p>;
-  const {lo,hi,ticks}=rrResultAxis(rows.flatMap(({stats:s})=>[s.avgGain,s.avgLoss]));
-  const games=(n,one,many)=>`${n} ${n===1?one:many}`;
-  const inset=compact?RR_RESULT_INSET_COMPACT:RR_RESULT_INSET;
-  const at=value=>`calc(${inset}px + (100% - ${2*inset}px) * ${((value-lo)/(hi-lo)).toFixed(4)})`;
-  const cols='grid grid-cols-[var(--score-w)_minmax(0,1fr)_var(--val-w)_var(--val-w)]';
-  const dot=(value,count,kind)=>{
-    const size=rrResultDotSize(count,compact);
-    return (
-      <span key={kind} data-dot={kind} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-        style={{left:at(value),width:size,height:size,background:kind==='win'?'var(--chart-win)':'var(--chart-loss)',
-          opacity:count<RR_RESULT_FEW?.4:1,boxShadow:'0 0 0 2px var(--card)'}}/>
-    );
-  };
-  const valueCell=(value,count,kind)=>value==null
-    ?<span className="text-right text-xs text-muted-foreground">—</span>
-    :<span className={cn('text-right text-xs whitespace-nowrap tabular-nums',kind==='win'?'text-positive':'text-negative')}>
-      <span className="font-semibold">{rrSigned(kind==='win'?value:-value,1)}</span><span className="hidden text-muted-foreground sm:inline"> ({count})</span>
-    </span>;
+// How many games ended by which score: losses on the left, draws in the middle,
+// wins on the right, with bars and a tooltip like the average lobby rank. The
+// count stands on every bar and the average RR of its games below. Phones have
+// no room for that row, there a tap shows it.
+export function ScoreMarginChart({matches}){
+  const {bins,total}=scoreMarginDistribution(matches);
+  if(!total)return null;
+  const count=side=>bins.reduce((sum,bin)=>sum+(Math.sign(bin.margin)===side?bin.count:0),0);
+  const widest=Math.max(2,...bins.filter(bin=>bin.count).map(bin=>Math.abs(bin.margin)));
   return (
-    <div data-slot="rr-result-chart" className="flex flex-col [--score-w:3.5rem] [--val-w:2.75rem] sm:[--score-w:4.25rem] sm:[--val-w:5.25rem]">
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
-        <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{background:'var(--chart-loss)'}}/>RR lost per loss</span>
-        <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{background:'var(--chart-win)'}}/>RR gained per win</span>
-        <span>Dot size = games, faded under {RR_RESULT_FEW}</span>
-      </div>
-      <div className={cn(cols,'pb-1.5 text-xs text-muted-foreground')} aria-hidden="true">
-        <span>Score</span>
-        <span className="pl-2">RR per game</span>
-        <span className="text-right">Loss</span>
-        <span className="text-right">Win</span>
-      </div>
-      <div className="relative">
-        <div className="pointer-events-none absolute inset-y-0" style={{left:'var(--score-w)',right:'calc(var(--val-w) * 2)'}} aria-hidden="true">
-          {ticks.map(t=><span key={t} className="absolute inset-y-0 w-px bg-[var(--chart-grid)]" style={{left:at(t)}}/>)}
-        </div>
-        <ul className="relative flex flex-col" aria-label="Average recorded RR per win and per loss for each exact scoreline">
-          {rows.map(({high,low,margin,early,stats:s},index)=>{
-            const prev=rows[index-1];
-            const firstEarly=early&&!prev?.early;
-            const newGroup=index>0&&(firstEarly||(!early&&prev.margin!==margin));
-            const label=`${high}–${low}${high>13?' (overtime)':early?' (ended early)':''}: `+
-              [s.wins?`${games(s.wins,'win','wins')} averaging ${rrSigned(s.avgGain,1)} RR`:'no wins',
-                s.losses?`${games(s.losses,'loss','losses')} averaging ${rrSigned(-s.avgLoss,1)} RR`:'no losses'].join(', ');
-            const values=[s.avgLoss,s.avgGain].filter(v=>v!=null);
-            const dots=[[s.avgLoss,s.losses,'loss'],[s.avgGain,s.wins,'win']].filter(([v])=>v!=null).sort((a,b)=>b[1]-a[1]);
-            return (
-              <li key={`${high}-${low}`} aria-label={label} className={cn(cols,'h-8 items-center',newGroup&&'mt-1.5 h-[2.375rem] border-t border-dashed pt-1.5')}>
-                <span className="text-sm font-medium whitespace-nowrap tabular-nums" aria-hidden="true">{high}–{low}
-                  {high>13&&<span className="ml-1 text-[10px] font-normal text-muted-foreground">OT</span>}
-                  {early&&<span className="ml-1 text-[10px] font-normal text-muted-foreground">early</span>}
-                </span>
-                <span className="relative h-full" aria-hidden="true">
-                  {values.length===2&&<span className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-[var(--chart-axis)]"
-                    style={{left:at(Math.min(...values)),width:`calc((100% - ${2*inset}px) * ${(Math.abs(values[0]-values[1])/(hi-lo)).toFixed(4)})`}}/>}
-                  {dots.map(([v,n,kind])=>dot(v,n,kind))}
-                </span>
-                <span aria-hidden="true" className="contents">{valueCell(s.avgLoss,s.losses,'loss')}{valueCell(s.avgGain,s.wins,'win')}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <div className={cn(cols,'pt-1 text-[11px] text-muted-foreground tabular-nums')} aria-hidden="true">
-        <span/>
-        <span className="relative h-4">
-          {ticks.map(t=><span key={t} className="absolute top-0 -translate-x-1/2" style={{left:at(t)}}>{t}</span>)}
-        </span>
-      </div>
-    </div>
+    <ChartCard id="score-margin-chart-title" title="Score-margin distribution" note={plural(total,'match','matches')} controls={
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+        {[[-1,'Losses','loss'],[0,'Draws','draw'],[1,'Wins','win']].map(([side,label,kind])=>count(side)>0&&(
+          <span key={kind} className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{background:`var(--margin-${kind})`}}/>{label} {count(side)}</span>
+        ))}
+      </div>}>
+      <ScoreMarginPlot bins={bins.filter(bin=>Math.abs(bin.margin)<=widest)} total={total} rr={rrByMargin(buildRRScoreRows(matches))}/>
+    </ChartCard>
   );
 }
 
-export function ScoreMarginChart({matches}){
-  const compact=useIsMobile();
-  const {bins,total}=scoreMarginDistribution(matches);
-  if(!total)return null;
-  const width=compact?360:900,height=compact?260:300,left=compact?34:48,right=compact?8:22,top=compact?30:34,bottom=compact?50:58;
-  const plotWidth=width-left-right,plotBottom=height-bottom,plotHeight=plotBottom-top;
-  const maxCount=Math.max(...bins.map(b=>b.count)),step=Math.max(1,Math.ceil(maxCount/4));
-  const ceiling=Math.ceil(maxCount/step)*step,slot=plotWidth/bins.length;
-  const y=count=>plotBottom-count/ceiling*plotHeight;
-  const ticks=[];
-  for(let count=0;count<=ceiling;count+=step)ticks.push(count);
-  // Bars stay thin (<=24px) with air between them. Every bar carries its
-  // count on top (no hover tooltip); exact scorelines are in its aria-label.
-  const barWidth=Math.min(24,slot*.72);
-  // Phones: label every 1st, 2nd or 4th margin so axis labels stay ~30px apart.
-  const labelStep=[1,2,4,8].find(step=>slot*step>=30)||8;
-  const center=index=>left+(index+.5)*slot;
+const marginKind=margin=>margin<0?'loss':margin>0?'win':'draw';
+function ScoreMarginPlot({bins,total,rr}){
+  const [ref,measured]=useElementWidth();
+  const compact=useIsMobile(),id=useSvgId();
+  const [picked,setActive]=useState(null),active=picked!=null&&bins[picked]?.count?picked:null;
+  const showRR=!compact&&rr.size>0,height=showRR?248:224,top=24,bottom=height-(showRR?46:24),left=compact?6:56,right=compact?6:20;
+  const width=Math.max(left+right+2,measured||862),plotRight=width-right,slot=(plotRight-left)/bins.length;
+  const axis=lobbyAxis([0,Math.max(...bins.map(bin=>bin.count))],4),y=count=>bottom-count/axis.max*(bottom-top);
+  const barWidth=Math.min(22,slot*.7),x=index=>left+(index+.5)*slot;
+  // Phones: name every 2nd or 4th margin so the numbers stay about 26px apart.
+  const labelStep=[1,2,4,8].find(step=>slot*step>=26)||8;
+  const title=margin=>margin===0?'Draw':`${margin>0?'Won':'Lost'} by ${plural(Math.abs(margin),'round','rounds')}`;
+  const signed=value=>`${rrSigned(value,1)} RR`;
   const describe=bin=>{
-    const margin=Math.abs(bin.margin);
-    const outcome=bin.margin===0?'Draws':`${bin.margin>0?'Wins':'Losses'} by ${margin} ${margin===1?'round':'rounds'}`;
-    const scores=bin.scorelines.map(score=>`${score.scoreline}: ${score.count} matches`).join('. ');
-    return `${outcome}: ${bin.count} matches (${(100*bin.count/total).toFixed(1)}%). Scorelines (your rounds–enemy rounds): ${scores}.`;
+    const own=rr.get(bin.margin),scores=bin.scorelines.map(score=>{const mean=own?.scores.get(score.scoreline);return `${score.scoreline}: ${plural(score.count,'match','matches')}${mean!=null?`, ${signed(mean)}`:''}`;}).join('. ');
+    return `${title(bin.margin)}: ${plural(bin.count,'match','matches')} (${(100*bin.count/total).toFixed(1)}%).${own?` Average ${signed(own.mean)}.`:''} Your rounds–enemy rounds: ${scores}.`;
   };
+  const indexAt=event=>{
+    const box=event.currentTarget.getBoundingClientRect(),index=Math.floor(((event.clientX-box.left)*width/box.width-left)/slot);
+    return bins[index]?.count?index:null;
+  };
+  const tip=active!=null?bins[active]:null,own=tip&&rr.get(tip.margin),tone=tip&&(tip.margin<0?'text-negative':'text-positive');
   return (
-    <section aria-labelledby="score-margin-chart-title">
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
-          <CardTitle><h2 id="score-margin-chart-title">Score-margin distribution</h2></CardTitle>
-          <span className="text-sm text-muted-foreground">{total} scored matches</span>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex gap-4 text-sm text-muted-foreground">
-            {[['Losses','var(--chart-loss)'],['Draws','var(--chart-draw)'],['Wins','var(--chart-win)']].map(([label,color])=><span key={label} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{background:color}}/>{label}</span>)}
-          </div>
-          <ChartFrame className="mt-2">
-          <div className={compact?undefined:'overflow-x-auto'} role="region" aria-label="Match counts by round margin" tabIndex={0}>
-            <svg className={cn('chart-svg',compact?'compact':'min-w-[600px]')} viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Match counts by round margin">
-              <text x={left} y={16}>Matches</text>
-              {ticks.map(count=>(
-                <g key={count}>
-                  <line x1={left} y1={y(count)} x2={width-right} y2={y(count)} className={count===0?'baseline':'grid'}/>
-                  <text x={left-10} y={y(count)+4} textAnchor="end">{count}</text>
-                </g>
-              ))}
-              {bins.map((bin,index)=>{
-                const cx=center(index),kind=bin.margin<0?'loss':bin.margin>0?'win':'draw';
-                const label=bin.margin===0?'0':`${bin.margin>0?'+':'−'}${Math.abs(bin.margin)}`;
-                const barTop=y(bin.count),barHeight=plotBottom-barTop;
-                return (
-                  <g key={bin.margin}>
-                    {bin.count>0&&(
-                      <>
-                        <rect x={cx-barWidth/2} y={barTop} width={barWidth} height={barHeight} rx={Math.min(4,barHeight/2)}
-                          className={`bar ${kind}`} tabIndex={0} role="img" aria-label={describe(bin)}/>
-                        {barHeight>4&&<rect x={cx-barWidth/2} y={plotBottom-4} width={barWidth} height={4} className={`bar-foot ${kind}`} aria-hidden="true"/>}
-                        <text x={cx} y={barTop-7} textAnchor="middle" className="value" aria-hidden="true">{bin.count}</text>
-                      </>
-                    )}
-                    {(!compact||bin.margin%labelStep===0)&&<text x={cx} y={plotBottom+22} textAnchor="middle" aria-hidden="true">{label}</text>}
-                  </g>
-                );
-              })}
-              <text x={left+plotWidth/2} y={height-8} textAnchor="middle">{compact?'Round margin (yours − enemy)':'Round margin (your rounds minus enemy rounds)'}</text>
-            </svg>
-          </div>
-          </ChartFrame>
-          <p className="text-xs text-muted-foreground">Your rounds minus enemy rounds, for all scored matches this act, including placements. Regulation 13–11 and overtime share ±2; draws sit at 0.</p>
-        </CardContent>
-      </Card>
-    </section>
+    <div ref={ref} className="relative" role="region" aria-label="Matches by round margin">
+      <svg className="chart-svg lobby-chart score-margin-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Matches by round margin" style={{touchAction:'pan-y'}}
+        onPointerMove={e=>e.pointerType!=='touch'&&setActive(indexAt(e))} onPointerDown={e=>setActive(indexAt(e))} onPointerLeave={e=>e.pointerType!=='touch'&&setActive(null)}>
+        <defs>
+          {['loss','draw','win'].map(kind=>(
+            <linearGradient key={kind} id={id+kind} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={`var(--margin-${kind})`} stopOpacity=".78"/><stop offset="1" stopColor={`var(--margin-${kind})`} stopOpacity=".18"/></linearGradient>
+          ))}
+        </defs>
+        <g aria-hidden="true">
+          {axis.ticks.map(count=><line key={count} className="split" x1={left} y1={y(count)} x2={plotRight} y2={y(count)}/>)}
+          {bins.map((bin,index)=>bin.margin%labelStep===0&&(
+            <text key={bin.margin} x={x(index)} y={bottom+18} textAnchor="middle" className="tick-label">{Math.abs(bin.margin)}</text>
+          ))}
+          {!compact&&<text x={left-8} y={bottom+18} textAnchor="end">Rounds</text>}
+          {showRR&&<text x={left-8} y={bottom+38} textAnchor="end">Avg RR</text>}
+          {showRR&&bins.map((bin,index)=>rr.has(bin.margin)&&(
+            <text key={bin.margin} className={cn('margin-rr',marginKind(bin.margin))} x={x(index)} y={bottom+38} textAnchor="middle"
+              opacity={rr.get(bin.margin).n<RR_FEW?.5:1}>{rrSigned(rr.get(bin.margin).mean)}</text>
+          ))}
+        </g>
+        {bins.map((bin,index)=>{
+          if(!bin.count)return null;
+          const kind=marginKind(bin.margin),tall=Math.max(2,bottom-y(bin.count)),r=Math.min(4,barWidth/2,tall);
+          return (
+            <g key={bin.margin}>
+              <path className={cn('margin-bar',kind,index===active&&'active')} style={{fill:index===active?`var(--margin-${kind})`:`url(#${id+kind})`}} tabIndex={0} role="img" aria-label={describe(bin)}
+                onFocus={()=>setActive(index)} onBlur={()=>setActive(null)}
+                d={`M${(x(index)-barWidth/2).toFixed(1)},${bottom} v${(-tall+r).toFixed(1)} a${r},${r} 0 0 1 ${r},${-r} h${(barWidth-2*r).toFixed(1)} a${r},${r} 0 0 1 ${r},${r} v${(tall-r).toFixed(1)} Z`}/>
+              <text className="count" x={x(index)} y={bottom-tall-7} textAnchor="middle" aria-hidden="true">{bin.count}</text>
+            </g>
+          );
+        })}
+      </svg>
+      {tip&&(
+        <Tip x={x(active)} y={Math.max(0,y(tip.count)-20)} width={width} plotMiddle={width/2}>
+          <div className="lobby-tip-row main"><span><span className="size-1.5 shrink-0 rounded-full" style={{background:`var(--margin-${marginKind(tip.margin)})`}}/>{title(tip.margin)}</span>{own&&<span className={tone}>{signed(own.mean)}</span>}</div>
+          {tip.scorelines.map(score=>{
+            const mean=tip.scorelines.length>1?own?.scores.get(score.scoreline):null;
+            return <div key={score.scoreline} className="lobby-tip-row"><span>{score.scoreline}</span><span>{plural(score.count,'match','matches')}{mean!=null&&`, ${signed(mean)}`}</span></div>;
+          })}
+        </Tip>
+      )}
+    </div>
   );
 }
 
@@ -1041,7 +952,6 @@ export function RRPage(){
   const ready=s.analysisState==='ready';
   const matches=s.allMatches;
   const hasRR=ready&&matches.length>0;
-  const hasScores=ready&&scoreMarginDistribution(matches).total>0;
   const ranges=s.rrRanges;
   const scoped=rrScopedMatches(matches,ranges.summary);
   const running=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).reduce((sum,m)=>sum+m.myRR,0);
@@ -1072,20 +982,12 @@ export function RRPage(){
             controls={<RRRangeSegments card="trend" value={ranges.trend} total={matches.length} label="RR trend"/>}>
             <RRTrendChart matches={matches} range={ranges.trend}/>
           </ChartCard>
-          <RRMovementChart matches={matches} zoomTier={s.rrMovementZoomTier}/>
+          <RRMovementChart matches={matches}/>
           <TableSection label="RR by your rank"><RRRankTable matches={matches}/></TableSection>
-          <section aria-labelledby="rr-score-title">
-            <Card>
-              <CardHeader>
-                <CardTitle><h2 id="rr-score-title">RR by result</h2></CardTitle>
-              </CardHeader>
-              <CardContent><ChartFrame><RRResultChart matches={matches}/></ChartFrame></CardContent>
-            </Card>
-          </section>
+          <ScoreMarginChart matches={matches}/>
         </>
       )}
-      {hasScores&&<ScoreMarginChart matches={matches}/>}
-      {!hasRR&&!hasScores&&s.analysisState!=='error'&&(
+      {!hasRR&&s.analysisState!=='error'&&(
         <EmptyState loading={s.analysisState==='loading'}>{s.analysisState==='loading'?'Loading this player’s matches…':ready?'No matches found for this season. Try another act.':'Search for a player above to explore their RR breakdown.'}</EmptyState>
       )}
     </main>

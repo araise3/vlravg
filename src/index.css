@@ -258,10 +258,9 @@
 
 /* Outcome bars (score margin): 4px rounded data end, square baseline. */
 .chart-svg .bar { transition: opacity .15s; }
-.chart-svg .bar.win, .chart-svg .bar-foot.win { fill: var(--chart-win); }
-.chart-svg .bar.loss, .chart-svg .bar-foot.loss { fill: var(--chart-loss); }
-.chart-svg .bar.draw, .chart-svg .bar-foot.draw { fill: var(--chart-draw); }
-.chart-svg.has-active .bar:not(.active), .chart-svg.has-active .bar-foot:not(.active) { opacity: .45; }
+.chart-svg .bar.win { fill: var(--chart-win); }
+.chart-svg .bar.loss { fill: var(--chart-loss); }
+.chart-svg.has-active .bar:not(.active) { opacity: .45; }
 
 /* RR by session: the outcome bar colours above, grown both ways from zero. */
 .rr-session-svg .value { font-size: 11px; font-weight: 600; fill: var(--chart-ink); }
@@ -285,6 +284,15 @@
 /* RR payout by starting rank: on .lobby-chart below too */
 .rr-movement-svg .even-line { stroke: rgb(255 255 255 / .4); stroke-width: 1; stroke-dasharray: 4 3; }
 .rr-movement-svg .even-label { fill: rgb(255 255 255 / .85); font-weight: 500; }
+/* Score margins, with the average RR below */
+:root { --margin-win: var(--lobby-win); --margin-loss: var(--lobby-loss); --margin-draw: var(--chart-draw); }
+.score-margin-svg .margin-bar { outline: none; }
+.score-margin-svg .margin-bar:focus-visible { stroke: var(--foreground); stroke-width: 1.5; }
+.score-margin-svg .count { fill: rgb(255 255 255 / .85); font-weight: 500; font-size: 10.5px; }
+.score-margin-svg .margin-rr { font-size: 11px; font-weight: 500; }
+.score-margin-svg .margin-rr.win { fill: var(--lobby-line-win); }
+.score-margin-svg .margin-rr.loss { fill: var(--lobby-line-loss); }
+@media (max-width: 639px) { .score-margin-svg .count { font-size: 8.5px; letter-spacing: -.02em; } }
 .rr-movement-svg .even-hit-area, .rr-movement-svg .estimate-hit-area { fill: transparent; }
 
 /* Lobby team ranks (dot plot): blue = your team, red = enemy. */

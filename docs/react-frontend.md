@@ -93,10 +93,11 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   takes it as `nav` once a page can show. It spans the card's full width,
   from the search field's left edge to the act picker's right edge, with
   equal-width pills; below 900px the eight pills form an even 4 by 2 grid.
-  There is no visible status line beside it any more: the loading bar runs
-  along the card's bottom edge (`HeaderProgress`, absolute, 2px) and the
-  engine's status reaches screen readers only (`HeaderStatus`, sr-only).
-  Loading therefore no longer moves the tabs or changes the card's height;
+  The loading bar runs along the card's bottom edge (`HeaderProgress`,
+  absolute, 2px). Since 28 Dec 2026 (on request) a status line slides open
+  under the tabs while matches load, with the current step on the left and the
+  matches so far on the right (`HeaderStatus`); it closes again when they are
+  in and screen readers get every status. Loading never moves the tabs;
   a live load checked this from the first page to the last. An underline
   style, bare pills without the bar's field and a short status at the right
   end of the row were tried the same day and rejected. A notice left after
@@ -408,7 +409,7 @@ All hand-built charts follow one system, checked against the dataviz method:
   Keyboard focus and the other charts keep the old placement (right,
   flipping left near the right edge). The payout chart has no hover
   readout (removed on request); its curve points keep their aria-labels. The
-  score-margin chart has no tooltip either (removed on request); lobby
+  score-margin chart had none either from then until 28 Dec 2026; lobby
   dot-plot rows show their own tooltip. All keep their aria-labels.
 - **RR trend and Estimated RR payout** have the look of the lobby rank charts
   since 28 Dec 2026 (on request); where the older notes below differ, this
@@ -418,8 +419,8 @@ All hand-built charts follow one system, checked against the dataviz method:
   line (no rank column, right RR scale or dashed thresholds), and 20 / 30 / 50
   / All as segment buttons (`RRRangeSegments`). Payout: RR over the plot, rank
   icons below it, Win and Loss switches with their averages in place of the
-  legend and end labels, the starting rank as segment buttons (a double click
-  still works), and a tooltip on dots and curves again. The lobby charts and
+  legend and end labels, and a tooltip on dots and curves again. Zooming to one
+  rank (buttons, double click) is gone since the wheel and the strip zoom. The lobby charts and
   these two share the zoom strip and the wheel zoom (`useWheelZoom`): it zooms
   around the pointer, and scrolling down over a chart that shows everything
   scrolls the page. Switching something moves or fades the marks once
@@ -467,6 +468,13 @@ All hand-built charts follow one system, checked against the dataviz method:
   Scorelines whose winner has fewer than 13 rounds are tagged "early" and listed
   last (`buildRRScoreRows` `early`): those games ended early, a surrender or a
   remake, which HenrikDev does not tell apart.
+  Since 28 Dec 2026 (on request) "RR by result" is gone. The average RR of each
+  score margin stands below its bar in "Score-margin distribution"
+  (`rrByMargin`), faded under 3 games; games that ended early have none. That
+  chart has the bars and tooltip of the average lobby rank. It has no
+  description, no RR averages of the act (the table above has them) and no count
+  axis, because every bar carries its count. The tooltip is back, with the exact
+  scorelines and their RR; phones leave out the RR row and show it on a tap.
 
 ## Intentional differences
 
@@ -606,7 +614,7 @@ All hand-built charts follow one system, checked against the dataviz method:
   `aria-labelledby` name and the focus target after a page switch. The
   replay page's note about sandboxed parsing moved into its footnote.
   Cards whose title says it all have no description line either (Act stats,
-  both RR trends, Recent matches, Top teammates, RR by result). Encounters
+  both RR trends, Recent matches, Top teammates). Encounters
   and Wintrading signals keep theirs (who counts, and the "heuristic, not
   proof" caveat), and Clutch stats keeps its won-of-opportunities figure.
 - Encounters (24 Nov 2026, on request): the same-team / opposing filter is

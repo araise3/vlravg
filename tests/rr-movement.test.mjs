@@ -8,7 +8,7 @@ after(closeRenderer);
 
 const html=readFileSync(new URL('../src/engine/core.mjs',import.meta.url),'utf8');
 const start=html.indexOf('function isRREligible(');
-const end=html.indexOf('\nfunction setRRMovementZoomTier(',start);
+const end=html.indexOf('\n// Match range per RR page card',start);
 assert.ok(start>0&&end>start);
 const {rrPayoutEstimates:estimates,rrPayoutSegments:segments,rrMovementXAxis:axis,rrMovementRows,rrMarginAdjusted:adjusted,RR_MARGIN_REFERENCE}=runInNewContext(
   html.slice(start,end)+'\n({rrPayoutEstimates,rrPayoutSegments,rrMovementXAxis,rrMovementRows,rrMarginAdjusted,RR_MARGIN_REFERENCE})',{avgLabelShort:()=>''});
@@ -92,15 +92,10 @@ test('chart excludes five-stacks and does not add refunds to match payouts',()=>
   assert.deepEqual(Array.from(rows,row=>row.net),[17,-20]);
 });
 
-test('zoom uses displayed RR from zero and keeps higher Immortal RR',()=>{
-  const sample=[21,70].map(rr=>({m:{myPreRR:2100+rr,myPreTierId:24,myTierId:24}}));
-  const zoom=axis(sample,24);
-  assert.deepEqual(Array.from(zoom.positions),[21,70]);
-  assert.equal(zoom.min,0);
-  assert.equal(zoom.max,100);
-  assert.equal((zoom.positions[0]-zoom.min)/(zoom.max-zoom.min),.21);
-  assert.equal(axis(sample,null).positions[0],2121);
-  assert.equal(axis([{m:{myPreRR:2250,myPreTierId:24,myTierId:24}}],24).max,200);
+test('the axis keeps a little room around the starting ranks played',()=>{
+  const wide=axis([2121,2170].map(myPreRR=>({m:{myPreRR}})));
+  assert.deepEqual([...wide.positions,wide.min,wide.max],[2121,2170,2096,2195]);
+  assert.equal(axis([{m:{myPreRR:10}}]).min,0);
 });
 
 test('full chart labels Immortal RR over the plot',async()=>{
@@ -108,21 +103,20 @@ test('full chart labels Immortal RR over the plot',async()=>{
     myPreRR:2100+rr,myPreTierId:rr<200?25:26,myTierId:26,
     myRR:18,partySize:1,won:true,
   }));
-  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:null});
+  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches});
   const labels=[...svg.matchAll(/<text[^>]*class="tick-label"[^>]*>([^<]*)<\/text>/g)].map(match=>match[1]);
   assert.deepEqual(labels,['100 RR','150 RR','200 RR','250 RR','300 RR','350 RR','400 RR','450 RR']);
 });
 
-test('zooming a rank keeps only that rank and labels its RR from zero',async()=>{
+test('the header counts all games and averages wins, without rank buttons',async()=>{
   const matches=[[24,30],[24,60],[24,80],[25,150]].map(([tier,rr])=>({
     myPreRR:2100+rr,myPreTierId:tier,myTierId:tier,myRR:18,partySize:1,won:true,
   }));
-  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:24});
-  assert.match(svg,/class="chart-svg lobby-chart rr-movement-svg[^"]*zoomed/);
-  assert.match(svg,/>3 games</);
-  assert.match(svg,/aria-pressed="true">Immo 1</);
-  assert.match(svg,/class="tick-label">0 RR</);
+  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches});
+  assert.match(svg,/>4 games</);
   assert.match(svg,/role="checkbox"[^>]*>.*?Win \+18\.0/);
+  // The wheel and the strip zoom; the rank buttons went on 28 Dec 2026 (on request).
+  assert.doesNotMatch(svg,/aria-pressed|Starting rank"/);
 });
 
 const {rrPayoutEvenPoint:evenPoint}=runInNewContext(html.slice(start,end)+'\n({rrPayoutEvenPoint})',{avgLabelShort:()=>''});
@@ -167,20 +161,17 @@ test('even point leaves party-penalized games out',()=>{
   assert.equal(mixed.position,clean.position);
 });
 
-test('chart draws the even line with its explanation, and hides it when zoomed to another rank',async()=>{
+test('chart draws the even line with its explanation, and none without an even stretch',async()=>{
   const matches=fixture.games.map(([pre,net,tier])=>({myPreRR:pre,myPreTierId:tier,myTierId:tier,myRR:net,partySize:1,won:net>0?true:net<0?false:null}));
-  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:null});
+  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches});
   assert.match(svg,/class="even-line"/);
   // Tooltips and the footnote say the line is at a typical 4-round margin; the dots stay actual payouts.
   assert.match(svg,/aria-label="Estimated RR \/ (win|loss) at a 4-round margin: /);
-  assert.match(svg,/evened out to a 4-round margin\. Faint dots are your actual payouts; gaps mean too few games\. The even point marks a stretch of games where wins and losses paid the same/);
+  assert.match(svg,/Faint dots are your actual payouts\. At the even point, a win gains as much as a loss costs\./);
   assert.match(svg,/>Even at 670 RR</);
   // The explanation is the even line's accessible label; no paragraph above the chart (removed on request).
   assert.match(svg,/aria-label="Wins and losses paid about the same over 34 games in a row \(20 wins at \+18\.9 RR, 14 losses at −18\.7 RR, evened out to a 4-round margin\), starting between [^"]*588 RR and [^"]*774 RR\. The line is at the stretch&#x27;s middle starting rank, [^"]*670 RR\./);
   assert.doesNotMatch(svg,/data-even-point/);
-  const evenTier=fixture.games.reduce((a,b)=>Math.abs(b[0]-2770)<Math.abs(a[0]-2770)?b:a)[2];
-  assert.match(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:evenTier}),/class="even-line"/);
-  assert.doesNotMatch(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:25}),/class="even-line"/);
   const apartMatches=apartRows.map(row=>({...row.m,myTierId:row.m.myPreTierId,myRR:row.net,partySize:1}));
-  assert.doesNotMatch(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches:apartMatches,zoomTier:null}),/even-line|Estimated even point/);
+  assert.doesNotMatch(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches:apartMatches}),/even-line|Estimated even point/);
 });

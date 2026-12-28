@@ -74,12 +74,6 @@ test('show-all, sort direction and Tracker.gg links are shadcn Buttons; the sort
   assert.match(source('app/MobileShell.jsx'),/<Button variant="outline" size="sm" asChild className="[^"]*">\s*<a href=\{info\.trackerHref\}/);
 });
 
-test('the payout chart picks its rank with the lobby charts\u2019 segment buttons; All shows every rank',()=>{
-  const rr=source('app/pages/RR.jsx');
-  assert.match(rr,/<Segments value=\{tier==null\?'all':String\(tier\)\}/);
-  assert.match(rr,/onChange=\{value=>setRRMovementZoomTier\(value==='all'\?null:Number\(value\)\)\}/);
-});
-
 test('list rows are shadcn Items: pro players with an avatar initial, the More sheet, replay rows',async()=>{
   const shell=source('app/MobileShell.jsx');
   assert.match(shell,/<Item asChild size="sm"[^>]*>\s*<button type="button"/);

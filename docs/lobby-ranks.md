@@ -39,7 +39,7 @@ is compared with the archived HenrikDev match:
 | Differs | Result |
 | --- | --- |
 | Mode, players or teams | The whole upload is rejected |
-| A player's rank | That player's rank and RR are withheld, and the difference is saved in `differences` |
+| A player's rank | That player's rank and RR are withheld, and the difference is saved in `differences`. Someone who is unranked in the match counts as unranked |
 | No archived match yet | The upload waits. It is checked when it is sent again or somebody asks for that match |
 
 RR itself can't be proven, because no match data has it, so people with
@@ -76,7 +76,8 @@ and side, are ignored. There are no names.
 | 503 `unavailable` | Switched off, or a storage error | Later |
 
 `GET /api/lobby-ranks?ids=<match>,<match>` (60 at most) returns the verified
-ranks by match: `{id, tier, rr}` per player. It doesn't say who sent them.
+ranks by match: `{id, tier, rr}` per player. It doesn't say who sent them. Ranks
+of matches that Vesper missed come from RR histories ([rank-healing.md](rank-healing.md)).
 
 ## On the site
 
@@ -97,8 +98,9 @@ needs 7 ranked players, and otherwise the estimate from the ranks stays. All oth
 matches look as before.
 
 The averages over many matches have RR too since the same day, on request: the
-Overview card with its party sizes, the Duos and Servers tables, and the Lobby
-Rank table with its team and enemy ranks. The engine asks for every match of the
+Overview card with its party sizes, the Duos and Servers tables, and the team and
+enemy ranks on the Lobby Rank page. Its performance table is grouped by rank, so an
+average RR inside a rank said nothing there and was removed. The engine asks for every match of the
 act (`applyExactRanks` in `core.mjs`) and works the statistics out again when
 ranks arrive. `exactOver` averages only the exact lobbies, so the rank and its RR
 come from the same matches, and needs at least a third of the rated ones.

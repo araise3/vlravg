@@ -17,7 +17,7 @@ only the chrome around them and the way some data is drawn differ.
   the search sheet. A second row holds the act picker and the Tracker.gg link
   (shown once a search has started). Loading shows a 2px progress line along
   the bar's bottom edge; the status text sits under the bar without a second
-  progress bar.
+  progress bar, with the number of matches so far at its right end.
 - **Search sheet** (`MobileSearchSheet`, full screen from the top so the
   keyboard does not cover it): one field for Riot ID, PUUID or pro name, a
   clear button, the act picker and a Search button. Pro players matching the
@@ -81,12 +81,9 @@ only the chrome around them and the way some data is drawn differ.
   (A combined hero card was tried first and replaced when the cards were
   reworked around the per-party-size lobby ranks.) A skeleton fills the page
   while matches load. Act stats use tighter cells.
-- **RR Breakdown**: the payout and score-margin charts draw a narrow viewBox
-  (360 wide) with larger type instead of a sideways-scrolling 900-wide one.
-  Axis ticks thin out to at least 44px apart, and the score-margin chart
-  labels every 1st, 2nd or 4th margin so labels stay about 30px apart. The payout chart gets rank
-  chips ("All ranks", "Dia 1", …) for zooming, since double-click is not a
-  phone gesture. The RR trend crosshair follows horizontal drags
+- **RR Breakdown**: the charts draw at the card's own width with fewer
+  ticks and shorter labels. The score-margin chart labels every 2nd or 4th
+  margin there so labels stay about 30px apart. The RR trend crosshair follows horizontal drags
   (`touch-action: pan-y`) and taps.
 - **Name History**: a timeline of cards (name, current marker, date range,
   act) instead of the four-column table.

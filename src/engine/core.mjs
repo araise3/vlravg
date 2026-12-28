@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import {validateCompact,COMPACT_MAX_JSON_BYTES} from '../../lib/replay-compact.mjs';
-import {exactMatch,exactOver,exactRanks,rankPoints,subscribeExactRanks,wantExactRanks} from './exact-ranks.mjs';
+import {exactMatch,exactOver,exactRanks,healExactRanks,rankPoints,subscribeExactRanks,wantExactRanks} from './exact-ranks.mjs';
 import {replayClutches,alignReplayKills,sameClutches} from './replay-clutches.mjs';
 
 /* ── UI STATE ────────────────────────────────────────────── */
@@ -310,7 +310,7 @@ function rrActDodges(){
 // reading only their badge can be sitting on more losses than it shows.
 // Surfaced on each match as myDerankProtected.
 let _derankProtectedByMatchId={};
-let allTeammates=[],allEncounters=[],serverData=[],serverPartySize=0,serverFilteredMatchCount=0,lobbyRankPartySize=0,lobbyRankFilteredMatchCount=0,rrMovementZoomTier=null;
+let allTeammates=[],allEncounters=[],serverData=[],serverPartySize=0,serverFilteredMatchCount=0,lobbyRankPartySize=0,lobbyRankFilteredMatchCount=0;
 
 // ── SHARED MATCH ARCHIVE ──────────────────────────────────────────────────
 // Trusted full matches are kept in APP_DB by the proxy. Browser tabs and
@@ -1419,7 +1419,7 @@ function runAnalysis(searchOverride,{fromUrl=false,initialAct=null}={}){
   CURRENT_RR=null;
   allMatches=[];statMatches=[];mhVisible=PER_PAGE;mhData=[];mhDayStats={};replayImport.status.clear();replayImport.notes.clear();replayImport.clutches.clear();
   _rrChangeByMatchId={};_rrDetailsByMatchId={};_preRRByMatchId={};_preTierByMatchId={};_postRRByMatchId={};_postTierByMatchId={};_refundedRRByMatchId={};_derankProtectedByMatchId={};_rrDodges=[];
-  allTeammates=[];allEncounters=[];serverData=[];serverPartySize=0;serverFilteredMatchCount=0;lobbyRankPartySize=0;lobbyRankFilteredMatchCount=0;rrMovementZoomTier=null;
+  allTeammates=[];allEncounters=[];serverData=[];serverPartySize=0;serverFilteredMatchCount=0;lobbyRankPartySize=0;lobbyRankFilteredMatchCount=0;
   lobbyRankData=[];partySizeData=[];overviewStats=null;
   rrRanges=rrDefaultRanges();
   // If the season dropdown's prefetch already fetched this exact player (the
@@ -3006,7 +3006,7 @@ async function recoverStoredSeasonMatches(collected,alreadySaved,myGen,onRateLim
   let failures=0;
   for(let i=0;i<missing.length;i++){
     if(myGen!==_analysisGen)return false;
-    setStatus(`Adding older games (${i+1} of ${missing.length})…`,true);
+    setStatus(`Adding older matches (${i+1} of ${missing.length})…`,true);
     try{
       const {id,region:matchRegion}=missing[i];
       const {j}=await apiGet(`${API_BASE}/match-detail/${encodeURIComponent(matchRegion)}/${encodeURIComponent(id)}${scanQuery?`?${scanQuery.slice(1)}`:''}`,{...opts,onRateLimit});
@@ -3213,16 +3213,16 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     renderAll(true);
     if(settledCount)return;
     void refreshTeammateNames(lookupTeammateRows(allMatches));
-    setStatus(`Showing ${allMatches.length} games. Checking for more matches…`,true);
+    setStatus('Checking for more matches…',true);
   };
   const onRateLimit=seconds=>{
     if(myGen===_analysisGen&&allMatches.length)
-      return `Showing ${allMatches.length} games. API rate limit reached; loading resumes automatically in about ${Math.ceil(seconds/5)*5}s.`;
+      return `Too many requests right now. Loading goes on by itself in about ${Math.ceil(seconds/5)*5}s…`;
   };
   try{
     // Step 0: resolve PUUID so we can find the player in historical matches
     // regardless of name changes over time
-    setStatus('Resolving player…',true);
+    setStatus('Finding the player…',true);
     // A PUUID search has no name/tag yet, so this lookup is the only way to
     // get them — unlike a name#tag search, it can't be skipped past on error.
     const byPuuid=!PLAYER&&!!PUUID;
@@ -3608,9 +3608,7 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
     let lookAhead=true;
     while(true){
       if(start>=MAX_HISTORY_OFFSET||++guardPages>MAX_PAGES){scanStoppedEarly=true;break;}
-      setStatus(allMatches.length
-        ?`Showing ${allMatches.length} matches, checking the rest of this act…`
-        :'Checking competitive match history…',true);
+      setStatus(allMatches.length?'Checking the rest of this act…':'Loading competitive matches…',true);
 
       const page=requestPage(start);
       // Verified coverage usually ends after two pages, so it looks one page
@@ -3713,8 +3711,12 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
       setStatus(`Showing ${allMatches.length} games. The live match scan stopped early; search again later to load more.`);
     // Older RR HenrikDev stores is fetched last, once per player, so it never
     // competes with this search's own requests (docs/rr-backfill.md).
-    if(rrBackfillDue&&PUUID)void backfillRRHistory(PUUID,myGen,requestOpts).then(added=>
-      added&&myGen===_analysisGen?loadRRHistory(rrRegion,()=>true):null).catch(()=>{});
+    // After it come the ranks of the matches Vesper missed (docs/rank-healing.md).
+    const alive=()=>myGen===_analysisGen,older=rrBackfillDue&&PUUID
+      ?backfillRRHistory(PUUID,myGen,requestOpts).then(added=>added&&alive()?loadRRHistory(rrRegion,()=>true):null).catch(()=>{})
+      :Promise.resolve();
+    void older.then(()=>PUUID&&alive()?healExactRanks(PUUID,allMatches.map(m=>m.matchId),
+      {alive,get:path=>apiGet(API_BASE+path,{...requestOpts,quiet:true,cache:'no-store'})}):null).catch(()=>{});
     // Certifying coverage only helps the next search, so the finished
     // results are shown first (23 Nov 2026).
     if(recoveryComplete&&!scanStoppedEarly&&!liveHistoryError)
@@ -4326,18 +4328,9 @@ function rrPositionFromElo(elo,tierHint=null){
   return{tier,rr,label:`${avgLabelShort(tier)}, ${rr} RR`};
 }
 
-function rrMovementXAxis(rows,zoomTier){
-  const positions=rows.map(row=>zoomTier==null?row.m.myPreRR:
-    rrPositionFromElo(row.m.myPreRR,row.m.myPreTierId??row.m.myTierId).rr);
+function rrMovementXAxis(rows){
+  const positions=rows.map(row=>row.m.myPreRR);
   const observedMin=Math.min(...positions),observedMax=Math.max(...positions);
-  if(zoomTier!=null){
-    // Keep ordinary ranks on 0–100 RR. At Immortal+, RR is cumulative;
-    // show only the hundred-RR intervals containing this tier's matches.
-    // This centers 150 in a 100–200 view instead of leaving an empty 0–100.
-    const min=zoomTier<24?0:Math.floor(observedMin/100)*100;
-    const max=zoomTier<24?100:Math.max(min+100,Math.ceil(observedMax/100)*100);
-    return{positions,observedMin,observedMax,min,max};
-  }
   const span=Math.max(1,observedMax-observedMin);
   const pad=Math.max(25,span*.06);
   return{positions,observedMin,observedMax,min:Math.max(0,observedMin-pad),max:observedMax+pad};
@@ -4524,11 +4517,6 @@ function rrPayoutEvenPoint(rows){
   return{position,games:stretch.length,wins:wins.length,losses:losses.length,winPayout:mean(wins),lossPayout:mean(losses),
     minRR:starts[0],maxRR:starts.at(-1),minTier:byStart[0].myPreTierId??byStart[0].myTierId,maxTier:byStart.at(-1).myPreTierId??byStart.at(-1).myTierId,startMs:stretch[0].row.m.startedAtMs??null,endMs:stretch.at(-1).row.m.startedAtMs??null,
     tier:nearest.myPreTierId??nearest.myTierId};
-}
-
-function setRRMovementZoomTier(tier){
-  rrMovementZoomTier=tier;
-  emit();
 }
 
 // Match range per RR page card (all time or the 50/30/20 most recent): each
@@ -5059,7 +5047,7 @@ function getSnapshot(){
     lobbyRankData,lobbyRankMatches,partySizeData,lobbyRankPartySize,lobbyRankFilteredMatchCount,
     partySizeAvailability:{...partySizeAvailability},
     allTeammates,allEncounters,
-    rrRanges,rrMovementZoomTier,rrDodges:rrActDodges(),
+    rrRanges,rrDodges:rrActDodges(),
     nameHistoryRows,nameHistoryState,nameHistoryBackfill,nameBackfillBusy,nameBackfillError,
     nameBackfillStopRequested,nameBackfillStopped,nameBackfillPages,
     proLibraryState,proLibraryCount:proLibraryRows.length,
@@ -5074,7 +5062,7 @@ export {
   setSearchText,submitSearch,runAnalysis,requestSeasonDropdown,selectSeasonOption,
   analyzeProAccount,proSearchResults,navigateToPage,pageHref,
   toggleIncludeReset,setServerPartySize,setLobbyRankPartySize,
-  setRRRange,setRRMovementZoomTier,loadMoreMatches,loadOlderNames,loadNameHistory,
+  setRRRange,loadMoreMatches,loadOlderNames,loadNameHistory,
   watchReplay,uploadReplay,toggleReplaySteps,replayRowView,replayClutchView,
   // presentation helpers
   overviewStatValues,PARTY_LABELS,PER_PAGE,MIN_RATED,RANK_MAP,rName,rColor,rClass,avgLabel,avgLabelShort,tierRR,lobbyRankText,hexToRgb,

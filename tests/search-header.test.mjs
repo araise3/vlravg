@@ -239,8 +239,14 @@ test('desktop page tabs are the search card bottom row, as wide as the search ro
   const header=src('app/SearchHeader.jsx');
   assert.match(header,/<Card className="relative mb-8 gap-3 overflow-hidden py-4" data-slot="search-card">/);
   assert.match(header,/<div data-slot="header-nav">\{nav\}<\/div>\n\s*<HeaderStatus\/>\n\s*<\/CardContent>\n\s*<HeaderProgress\/>/);
-  // No visible status line: the loading bar rides the card's bottom edge and
-  // takes no space; the status still reaches screen readers.
+  // The loading bar rides the card's bottom edge and takes no space; every
+  // status reaches screen readers.
   assert.match(header,/className="absolute inset-x-0 bottom-0 h-0\.5 rounded-none bg-white\/\[0\.06\]"/);
   assert.match(header,/<span role="status" aria-live="polite" className="sr-only" data-slot="header-status">\{s\.statusText\}<\/span>/);
+  // Below the tabs a line with the step and the matches so far opens only while
+  // matches load (28 Dec 2026, on request); closed it takes no room.
+  assert.match(header,/const open=!!\(s\.statusSpin&&s\.statusText\)/);
+  assert.match(header,/data-slot="header-loading" data-open=\{open\|\|undefined\} aria-hidden="true"\s+className="-mt-3 grid grid-rows-\[0fr\] opacity-0 [^"]*data-open:mt-0 data-open:grid-rows-\[1fr\]/);
+  // The step's text leaves the count to the right end of the line.
+  assert.doesNotMatch(src('engine/core.mjs'),/setStatus\([^\n]*Showing[^\n]*,true\)/);
 });
