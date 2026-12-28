@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { onRequest as lobbyRanks } from '../functions/api/lobby-ranks/[[path]].js';
 import { onRequestGet } from '../functions/api/[[path]].js';
 import { HEAL } from '../lib/rank-heal.mjs';
+import { loadRankHeals, runCollector } from '../.github/scripts/collect-rr-corpus.mjs';
+import { createRequestScheduler } from '../.github/scripts/request-scheduler.mjs';
 import { exactRanks, healExactRanks, putExactRanks, subscribeExactRanks } from '../src/engine/exact-ranks.mjs';
 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -170,6 +172,34 @@ test('what Vesper sent stays, healing only adds to it', async t => {
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM lobby_rank_heals').get().n, 1);
 });
 
+test('after the tab closes the workflow recovers due ranks only, using its own pool', async t => {
+  const f = await fixture(t);
+  f.sent(first);
+  await f.plan();
+  f.db.prepare('UPDATE lobby_rank_heals SET next_try=? WHERE player<>? AND next_try IS NOT NULL').run(Date.now()+DAY, me);
+  const loadRanks = () => loadRankHeals({}, async (_, sql, args) => f.db.prepare(sql).all(...args));
+  assert.deepEqual((await loadRanks()).map(r => r.player), [me]);
+  f.answer(() => [entry(missed, 1, f.started)]);
+  const origin = 'https://t', workflowKey = 'test-workflow';
+  f.env.HENRIK_WORKFLOW_KEY = workflowKey;
+  delete f.env.HENRIK_KEY;
+  const fetchImpl = createRequestScheduler({ origin, workflowKey, fetchImpl: async (url, opts) => {
+    if (url.endsWith('/calib-model')) return new Response(null, { headers: { 'X-Workflow-Pacing': 'upstream-v1' } });
+    const jobs = [];
+    const response = await onRequestGet({ request: new Request(url, opts), env: f.env, waitUntil: p => jobs.push(p) });
+    await Promise.all(jobs);
+    return response;
+  } });
+  let time = Date.now();
+  const report = await runCollector({ origin, fetchImpl, loadRanks, concurrency: 1, now: () => time, deadline: time+60000,
+    sleep: async ms => { time += ms; }, sleepImpl: async ms => { time += ms; }, log: () => {},
+    loadPlayers: async () => [], loadGaps: async () => [] });
+  assert.deepEqual(report.ranks, { pages: 1, recovered: 1, failed: 0 });
+  assert.deepEqual(fetchImpl.pools, { workflow: 1, public: 0 });
+  assert.deepEqual(await loadRanks(), []);
+  assert.equal((await f.read(missed)).find(p => p.id === me).rr, 11);
+});
+
 test('before migration 0026 the sent ranks are still served', async t => {
   const f = await fixture(t);
   f.sent(first); f.db.exec('DROP TABLE lobby_rank_heals');
@@ -188,6 +218,16 @@ test('the site plans the incomplete matches, asks for one player after the other
   await healExactRanks(me, [id(61)], { get, alive: () => true });
   assert.equal(posts.length, 0);
   putExactRanks(id(60), whole);
+  // Persist the plan even if RR backfill never finishes before the tab closes.
+  const backfill = Promise.withResolvers();
+  let active = true;
+  const pending = healExactRanks(me, [id(60), id(61)], { get, alive: () => active, older: backfill.promise });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(posts.splice(0), [{ player: me, ids: [id(61)] }]);
+  active = false;
+  backfill.resolve();
+  await pending;
+  assert.deepEqual(asked, []);
   let told = 0; t.after(subscribeExactRanks(() => told++));
   await healExactRanks(me, [id(60), id(61), 'x'], { get, alive: () => true });
   assert.deepEqual(posts, [{ player: me, ids: [id(61)] }]);

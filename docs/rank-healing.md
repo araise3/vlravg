@@ -25,17 +25,34 @@ game, not because of a rule here.
 
 ## How it works
 
-1. When a search has finished, and after the RR backfill, the browser sends the
+1. When a search has finished, alongside the RR backfill, the browser sends the
    matches of the act that still miss a rank to `POST /api/lobby-ranks/heal`,
    newest first, 10 at a time. Only if the act has a match from Vesper.
 2. The site refuses accounts that Vesper has never sent ranks for. For the rest
    it plans each match once: a row in `lobby_rank_heals` for every player whose
    rank is missing. Players who are unranked in the match, and those in the RR
    histories saved here, are filled in at once. This costs no HenrikDev request.
-3. The browser then calls `GET /api/rank-heal/<player>` for the others, one after
-   the other. Each call reads one page and fills every planned match in it.
-4. The numbers appear on the page as they arrive. A closed tab goes on at the
-   next visit.
+3. Each saved batch can now finish with the tab closed. The RR collector
+   calls `GET /api/rank-heal/<player>` for due players. Each call reads one
+   page and fills every planned match in it. The browser can also help after
+   RR backfill finishes and display its own results immediately.
+4. Reload the player to see results saved by the collector. Closing the tab
+   before a batch reaches D1 leaves that batch for the next search.
+
+## Background processing
+
+The continuous GitHub Actions collector reads up to 500 distinct due players
+from the existing open index, newest matches first. When the queue drains,
+it checks again at most once every five minutes. A player with another page
+goes to the back. One request at a time uses the authenticated workflow
+pool, with one page per 20 polls while polls are due and spare capacity before
+match features otherwise. The workflow summary counts requests, recovered
+player ranks and errors. A recovered rank need not complete a lobby.
+
+The proxy rechecks what is due before spending quota. Completed, exhausted
+and delayed rows stay out of the queue until eligible. A stopped run leaves
+progress in D1 for the next run. No new migration or secrets are needed
+after 0026. The first run with the updated script picks up existing work.
 
 Matches younger than 3 days are looked for in the live window first, then in the
 stored history, and twice more after 6 hours each. Older ones are looked for in
@@ -48,7 +65,7 @@ the stored history, up to 5 pages of 100 games. After that the gap stays.
 - An average has RR only if every ranked player in it is known, as before.
 - Region, page and player come from the site's own rows, never from the caller.
   A player of no planned match costs no request.
-- Requests wait until 40 units of the public key's window are free, like the RR
+- Browser requests wait until 40 units of the public key's window are free, like the RR
   backfill, so searches come first.
 - Other players' histories aren't saved, only the ranks around the planned match.
   Rank and RR after the match are saved too (`tier_after`, `rr_after`), but

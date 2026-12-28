@@ -26,7 +26,7 @@
 import {pathToFileURL} from 'node:url';
 import {mkdir,writeFile,appendFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {refreshPlayer,requestJSON} from './refresh-rr-history.mjs';
+import {refreshPlayer,requestJSON,createStorageBreaker} from './refresh-rr-history.mjs';
 import {createRequestScheduler} from './request-scheduler.mjs';
 import {d1Query,retryOnD1Overload,assertD1Headroom,pacedQuery,PACE_FACTOR,d1Governor,forEachPuuidRange,SLICE_TARGET_MS} from './d1-query.mjs';
 import {readQuotaAudit,quotaCheckReport} from './workflow-quota-check.mjs';
@@ -206,9 +206,17 @@ async function collectFeature(row,{origin,fetchImpl,deadline,now,discover}){
 }
 
 // The scheduler. All D1 reads are injected so tests can run it offline.
+// The browser persists the plan. Only the proxy advances a page or closes
+// a lookup, so an interrupted workflow can resume from this same index.
+export async function loadRankHeals(env,query=retryOnD1Overload(d1Query)){
+  return query(env,`SELECT player FROM lobby_rank_heals
+    WHERE next_try IS NOT NULL AND next_try<=?1
+    GROUP BY player ORDER BY MAX(started) DESC,player LIMIT 500`,[Date.now()]);
+}
+
 export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=console.log,
   sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),concurrency=4,
-  loadPlayers,loadGaps,loadFeatures=async()=>[],loadCandidates:loadProbes=async()=>[],
+  loadPlayers,loadGaps,loadRanks=async()=>[],loadFeatures=async()=>[],loadCandidates:loadProbes=async()=>[],
   featureLimit=FEATURE_BATCH,discoveryLimit=DISCOVERY_LIMIT,reloadMs=RELOAD_MS,sleepImpl}){
   const stats={
     polls:{done:0,failed:0,unavailable:0,newGames:0,gapsFound:0},
@@ -216,6 +224,7 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
     // window by reason, and the live checks of stored answers.
     stored:{done:0,fallbacks:{},audits:0,auditsFailed:0,auditsMissed:0,missedGames:0,stopped:false},
     heals:{done:0,failed:0,recovered:0,healed:0,connected:0,incomplete:0,unresolved:0,gone:0},
+    ranks:{pages:0,recovered:0,failed:0},
     features:{saved:0,shared:0,deferred:0,failed:0},
     discovery:{probed:0,enrolled:0,failed:0},
     reloads:0,failures:[],
@@ -223,6 +232,8 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
   const players=new Map();
   let gaps=[],features=[],probes=null,due=[],planned=0,loaded=0,reloading=false,featuresLoadedAt=-Infinity;
   const busy=new Set(),healing=new Set(),cooling=new Map();
+  let ranks=[],readRanksAt=0,rankBusy=false,pollsSinceRank=0;
+  const rankStorage=createStorageBreaker();
   let sinceHeal=0,sinceAudit=0;
   const keep=list=>stats.failures.length<200&&stats.failures.push(list);
 
@@ -270,7 +281,19 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
       finally{reloading=false;}
     }
     if(t-planned>=PLAN_MS)plan();
-    const healDue=()=>{const i=gaps.findIndex(g=>(cooling.get(`gap:${g.puuid}:${g.after_match_id}`)||0)<=t&&!busy.has(g.puuid));
+    if(!rankBusy&&!ranks.length&&t>=readRanksAt){
+      readRanksAt=t+5*MINUTE;
+      try{ranks=(await loadRanks()).map(row=>row.player);}
+      catch(error){log(`::warning::Lobby rank queue unavailable: ${error.message}`);}
+    }
+    // At most one page per 20 polls while busy. Spend spare slots before
+    // feature work. Keep one rank request in flight across all workers.
+    const gapReady=g=>(cooling.get(`gap:${g.puuid}:${g.after_match_id}`)||0)<=t&&!busy.has(g.puuid);
+    if(!rankBusy&&ranks.length&&(pollsSinceRank>=20||(!due.length&&!gaps.some(gapReady)))){
+      rankBusy=true;pollsSinceRank=0;
+      return {type:'rank',id:ranks.shift()};
+    }
+    const healDue=()=>{const i=gaps.findIndex(gapReady);
       return i<0?null:gaps.splice(i,1)[0];};
     if(due.length&&sinceHeal<HEAL_EVERY-1){
       while(due.length){const p=due.shift();if(!busy.has(p.puuid)){sinceHeal++;return {type:'poll',player:players.get(p.puuid)||p};}}
@@ -293,7 +316,27 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
     return null;
   }
 
+  async function rankPage(id){
+    try{
+      const {ok,data,reason,storage}=await requestJSON(`${origin}/api/rank-heal/${encodeURIComponent(id)}`,fetchImpl,sleepImpl,
+        {deadline,now,storageBreaker:rankStorage});
+      if(!ok||typeof data.open!=='boolean'||!data.matches){
+        stats.ranks.failed++;
+        keep({type:'rank',reason:reason||'invalid rank response'});
+        if(storage===false){
+          // Includes LOBBY_RANKS_DISABLED. Leave other collection running.
+          ranks=[];readRanksAt=now()+RETRY_MS;rankStorage.ok();
+        }
+        return;
+      }
+      stats.ranks.pages++;
+      stats.ranks.recovered+=Object.keys(data.matches).length;
+      if(data.open)ranks.push(id);
+    }finally{rankBusy=false;}
+  }
+
   async function poll(player){
+    pollsSinceRank++;
     // Never polled, or missing at its last live poll: only the live window
     // (and the region check behind it) can tell.
     const stored=!stats.stored.stopped&&Date.parse(player.checked_at)>(Date.parse(player.failed_probe_at)||0);
@@ -379,11 +422,12 @@ export async function runCollector({origin,fetchImpl,deadline,now=Date.now,log=c
       let task;
       try{task=await next();}catch(error){stop=error;break;}
       if(!task){await sleep(Math.min(30000,Math.max(0,deadline-now())));continue;}
-      const owner=task.player?.puuid||task.gap?.puuid||task.row?.puuid;
+      const owner=task.player?.puuid||task.gap?.puuid||task.row?.puuid||`rank:${task.id}`;
       busy.add(owner);
       try{
         if(task.type==='poll')await poll(task.player);
         else if(task.type==='heal')await heal(task.gap);
+        else if(task.type==='rank')await rankPage(task.id);
         else if(task.type==='feature')await feature(task.row,task.others);
         else await probe(task.player);
       }catch(error){
@@ -549,7 +593,7 @@ export async function main(env=process.env){
   let fatalError=null;
   try{
     Object.assign(report,await runCollector({origin,fetchImpl,deadline,
-      loadPlayers:()=>tracked.load(),loadGaps:()=>loadOpenGaps(env),
+      loadPlayers:()=>tracked.load(),loadGaps:()=>loadOpenGaps(env),loadRanks:()=>loadRankHeals(env),
       loadFeatures:limit=>loadFeatureQueue(env,limit),loadCandidates:()=>loadCandidates(env),featureLimit}));
   }catch(error){
     if(!fatal(error))throw error;
@@ -593,6 +637,7 @@ export function stepSummary(r){
       `${s.stopped?' **Stored polls were stopped for this run.**':''}\n\n`:'')+
     `Gap heals: ${h.done??0} finished (${h.healed??0} healed, ${h.connected??0} had no missing games, ${h.incomplete??0} retry later, ${h.unresolved??0} unresolved), `+
     `${h.recovered??0} payouts recovered from stored history, ${h.failed??0} failed and retried.\n\n`+
+    `Lobby ranks: ${r.ranks?.pages??0} requests completed, ${r.ranks?.recovered??0} ranks recovered, ${r.ranks?.failed??0} errors.\n\n`+
     `Match features: ${f.saved??0} saved, ${f.shared??0} more from the same matches, ${f.deferred??0} deferred by upstream, ${f.failed??0} errors. Discovery: ${r.discovery?.enrolled??0} of ${r.discovery?.probed??0} probes enrolled.\n\n`+
     `Next run starts with ${b.due??'?'} polls due (${b.overdue2x??'?'} over twice their interval) and ${b.gapsQueued??'?'} gaps queued, of ${r.tracked??'?'} tracked accounts.\n\n`+
     `All gaps: ${g.total??'?'} (${JSON.stringify(g.byStatus||{})}); ${g.recovered??'?'} payouts recovered in total.\n\n`+

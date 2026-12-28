@@ -65,7 +65,7 @@ async function ask(ids){
 // asks the proxy and waits while other searches need its quota.
 const HEAL_IDS=10,HEAL_STEPS=12,HEAL_FAILURES=3; // ids: HEAL.matches in lib/rank-heal.mjs
 const isWhole=ranks=>ranks?.size===10&&[...ranks.values()].every(r=>r.tier!=null&&(r.tier<3||r.rr!=null));
-export async function healExactRanks(player,matchIds,{get,alive}){
+export async function healExactRanks(player,matchIds,{get,alive,older}){
   while(timer||running.size)await(running.size?Promise.all(running):new Promise(done=>setTimeout(done,GATHER_MS)));
   if(!matchIds.some(exactRanks))return;
   const missing=matchIds.map(keyOf).filter(id=>UUID.test(id)&&!isWhole(known.get(id))),open=new Set();
@@ -77,6 +77,7 @@ export async function healExactRanks(player,matchIds,{get,alive}){
     for(const [id,players] of Object.entries(data.matches))putExactRanks(id,players);
     data.open.forEach(id=>open.add(id));
   }
+  await older;
   let failures=0;
   for(const id of open){
     try{

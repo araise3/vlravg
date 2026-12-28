@@ -3711,12 +3711,13 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
       setStatus(`Showing ${allMatches.length} games. The live match scan stopped early; search again later to load more.`);
     // Older RR HenrikDev stores is fetched last, once per player, so it never
     // competes with this search's own requests (docs/rr-backfill.md).
-    // After it come the ranks of the matches Vesper missed (docs/rank-healing.md).
+    // Queue missed ranks immediately. Only the browser's upstream lookups
+    // wait for backfill. The collector can continue if this tab closes.
     const alive=()=>myGen===_analysisGen,older=rrBackfillDue&&PUUID
       ?backfillRRHistory(PUUID,myGen,requestOpts).then(added=>added&&alive()?loadRRHistory(rrRegion,()=>true):null).catch(()=>{})
       :Promise.resolve();
-    void older.then(()=>PUUID&&alive()?healExactRanks(PUUID,allMatches.map(m=>m.matchId),
-      {alive,get:path=>apiGet(API_BASE+path,{...requestOpts,quiet:true,cache:'no-store'})}):null).catch(()=>{});
+    void Promise.resolve().then(()=>PUUID&&alive()?healExactRanks(PUUID,allMatches.map(m=>m.matchId),
+      {alive,older,get:path=>apiGet(API_BASE+path,{...requestOpts,quiet:true,cache:'no-store'})}):null).catch(()=>{});
     // Certifying coverage only helps the next search, so the finished
     // results are shown first (23 Nov 2026).
     if(recoveryComplete&&!scanStoppedEarly&&!liveHistoryError)

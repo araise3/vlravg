@@ -36,6 +36,27 @@ function harness({players,gaps=[],features=[],respond={}}={}){
   return {run,calls,clock};
 }
 
+test('background lobby ranks interleave with polls, resume pages and pick up new jobs',async()=>{
+  let loads=0,pages=0;
+  const h=harness({players:Array.from({length:24},(_,i)=>heavy(i+1,36)),respond:{
+    'rank-heal':()=>Response.json({data:{open:++pages===1,matches:{a:{}}}})
+  }});
+  const report=await h.run({loadRanks:async()=>++loads<=2?[{player:uuid(100+loads)}]:[]});
+  assert.equal(h.calls.indexOf('rank-heal:'+uuid(101)),20);
+  assert.deepEqual(h.calls.filter(c=>c.startsWith('rank-heal')), [101,101,102].map(i=>'rank-heal:'+uuid(i)));
+  assert.equal(report.polls.done,24);
+  assert.deepEqual(report.ranks,{pages:3,recovered:3,failed:0});
+});
+
+test('disabled rank healing pauses only that queue',async()=>{
+  const h=harness({players:[],features:[{puuid:uuid(1),match_id:'m',region:'eu'}],respond:{
+    'rank-heal':()=>Response.json({storage:'unavailable'},{status:503})
+  }});
+  const report=await h.run({loadRanks:async()=>[{player:uuid(100)}]});
+  assert.equal(report.features.saved,1);
+  assert.equal(report.ranks.failed,6);
+});
+
 test('due polls go most overdue first, heals interleave, spare calls fill features, nothing else is polled',async()=>{
   const players=[heavy(1,13),heavy(2,36),heavy(3,24),...Array.from({length:8},(_,i)=>heavy(10+i,14)),heavy(9,1)];
   const gap={puuid:uuid(1),after_match_id:'gap-1',after_date:ago(30),before_date:ago(13),region:'eu',platform:'pc',status:'open',attempts:0,recovered:0};
