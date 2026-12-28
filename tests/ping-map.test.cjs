@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const d3=require('../assets/ping-map/d3.min.js');
 const root=path.join(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'assets/ping-map/map.js'),'utf8');
-// data.js is the committed snapshot of araise3/valorant-ping-map-data.
+// data.js is the committed snapshot of araise3/pingmap.
 const context=vm.createContext({d3});
 vm.runInContext(fs.readFileSync(path.join(root,'assets/ping-map/data.js'),'utf8'),context);
 const reading=city=>context.PING_MAP_DATA.observations.find(o=>o.city===city);

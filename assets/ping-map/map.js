@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-// Readings come from araise3/valorant-ping-map-data via data.js, which loads
+// Readings come from araise3/pingmap via data.js, which loads
 // before this script and sets globalThis.PING_MAP_DATA (the newest release at
 // build time, else the committed snapshot; scripts/ping-map-source.mjs).
 // Each server has its own smooth routing correction fitted to its region's readings.

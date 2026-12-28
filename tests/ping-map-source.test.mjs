@@ -18,7 +18,7 @@ const respond = (body, status = 200) => async url => {
   return new Response(JSON.stringify(body), { status });
 };
 
-test('the build serves the newest valorant-ping-map-data release as data.js', async () => {
+test('the build serves the newest pingmap release as data.js', async () => {
   const resolved = await resolvePingData({ env: {}, fetchImpl: respond(release()), log: quiet });
   assert.equal(resolved.source, 'release');
   assert.equal(resolved.version, 'v2026.12.06');

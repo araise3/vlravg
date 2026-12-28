@@ -30,7 +30,7 @@ function copyStaticFiles(){
       // committed snapshot when that cannot be fetched.
       const pros=await resolveProPlayers();
       fs.writeFileSync(path.join('dist','pro-players.json'),pros.text);
-      // Likewise the ping map's readings (valorant-ping-map-data), as the
+      // Likewise the ping map's readings (pingmap), as the
       // data.js the map loads before map.js.
       const pings=await resolvePingData();
       fs.writeFileSync(path.join('dist','assets','ping-map','data.js'),pings.text);

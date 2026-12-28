@@ -4,7 +4,7 @@
 
 On request, the servers and readings moved out of `map.js` into their own
 public repository,
-[araise3/valorant-ping-map-data](https://github.com/araise3/valorant-ping-map-data)
+[araise3/pingmap](https://github.com/araise3/pingmap)
 (local checkout `../valorant-ping-map-data`), so people can add readings. Its
 `servers.json` and `observations.json` hold exactly the values below; each
 reading has a city, a three-letter country code, `[longitude, latitude]`, a

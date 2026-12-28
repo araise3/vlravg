@@ -136,7 +136,7 @@ Two research tracks live next to the site and are not part of it:
 ## Related repositories
 
 - [araise3/valorant-pro-players](https://github.com/araise3/valorant-pro-players): the pro-player search index. Add or fix a player by pull request or issue form.
-- [araise3/valorant-ping-map-data](https://github.com/araise3/valorant-ping-map-data): servers and ping readings behind the ping map.
+- [araise3/pingmap](https://github.com/araise3/pingmap): servers and ping readings behind the ping map.
 
 ## Credits
 
