@@ -323,6 +323,49 @@
 .lobby-teams-svg .row:focus-visible .row-hit { fill: rgb(255 255 255 / .04); }
 .lobby-teams-svg .label { fill: var(--foreground); font-weight: 600; font-size: 13px; }
 .lobby-teams-svg .count { font-size: 11px; }
+/* The two charts of exact lobby ranks (LobbyCharts.jsx), with the colours and
+   sizes of the user's Ascend. */
+:root { --lobby-win: #10b981; --lobby-loss: #f43f5e; --lobby-draw: #71717a; --lobby-line-all: #c084fc; --lobby-line-win: #34d399; --lobby-line-loss: #fb7185; }
+.lobby-chart text { fill: rgb(255 255 255 / .5); }
+.lobby-chart .split { stroke: rgb(255 255 255 / .05); stroke-width: 1; shape-rendering: crispEdges; }
+.lobby-chart .pointer { stroke: rgb(255 255 255 / .14); stroke-width: 1; pointer-events: none; }
+.lobby-chart .ringed { stroke: #111216; stroke-width: 1.25; pointer-events: none; }
+.lobby-chart .average-line { fill: none; stroke: #e0e7ff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.lobby-chart .area-line { fill: none; stroke: #2dd4bf; stroke-width: 1.75; stroke-linejoin: round; }
+.lobby-chart .match-dot { stroke: #111216; stroke-width: 1; opacity: .95; }
+.lobby-chart.with-trend .match-dot { stroke-width: .6; opacity: .4; }
+.lobby-chart .match-dot.active { opacity: 1; }
+.lobby-chart .win { fill: var(--lobby-win); }
+.lobby-chart .loss { fill: var(--lobby-loss); }
+.lobby-chart .draw { fill: var(--lobby-draw); }
+.lobby-chart .trend { fill: none; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.lobby-chart .trend.win { stroke: var(--lobby-line-win); }
+.lobby-chart .trend.loss { stroke: var(--lobby-line-loss); }
+.lobby-chart .trend.all { stroke-width: 2.2; }
+.zoom-strip .track { fill: rgb(255 255 255 / .03); }
+.zoom-strip .mini { fill: none; stroke: rgb(129 140 248 / .5); stroke-width: 1; }
+.zoom-strip .window { fill: rgb(129 140 248 / .14); cursor: grab; }
+.zoom-strip .handle { cursor: ew-resize; }
+.zoom-strip .handle:focus-visible { outline-offset: 0; }
+.zoom-strip .grip { fill: rgb(255 255 255 / .45); }
+.zoom-strip .handle:hover .grip { fill: rgb(255 255 255 / .8); }
+.lobby-seg { display: inline-flex; max-width: 100%; align-items: center; gap: 2px; padding: 2px; border: 1px solid rgb(255 255 255 / .08); border-radius: 8px; background: rgb(255 255 255 / .02); }
+.lobby-seg button { padding: 4px 9px; border-radius: 6px; font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); cursor: pointer; transition: background-color .14s, color .14s; }
+.lobby-seg button:hover { color: rgb(255 255 255 / .88); }
+.lobby-seg button[aria-pressed="true"] { background: rgb(255 255 255 / .09); color: #f4f4f5; }
+.lobby-seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.lobby-seg.checks { gap: 10px; padding: 2px 10px; }
+.lobby-seg.checks button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; }
+.lobby-seg.checks button[aria-checked="true"] { color: var(--line); }
+.lobby-seg .box { display: inline-flex; width: 13px; height: 13px; align-items: center; justify-content: center; border: 1px solid rgb(255 255 255 / .22); border-radius: 3.5px; background: rgb(255 255 255 / .03); }
+.lobby-seg .box path { fill: none; stroke: #0b0c0f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.lobby-seg [aria-checked="true"] .box { border-color: var(--line); background: var(--line); }
+.lobby-seg [aria-checked="true"] .box path { opacity: 1; }
+@media (max-width: 600px) { .lobby-seg button { padding-inline: 7px; } }
+.lobby-tip { min-width: 176px; }
+.lobby-tip-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 3px; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); }
+.lobby-tip-row.main { margin-top: 0; font-size: 12px; font-weight: 500; color: #f4f4f5; }
+.lobby-tip-row.main > span { display: inline-flex; align-items: center; gap: 6px; }
 .lobby-teams-svg .gap { stroke: var(--chart-axis); stroke-width: 2; stroke-linecap: round; }
 .lobby-teams-svg .dot { stroke: var(--card); stroke-width: 2; }
 .lobby-teams-svg .dot.team { fill: var(--series-1); }

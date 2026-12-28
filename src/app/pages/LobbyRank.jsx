@@ -4,6 +4,7 @@ import {useRef,useState} from 'react';
 import {useEngine} from '@/app/hooks.js';
 import {ChartFrame,ChartTooltip,EmptyState,PageHeading,PartySizeFilter,PlacementToggle,TableSection} from '@/app/shared.jsx';
 import {PerformanceTable} from '@/app/pages/Duos.jsx';
+import {LobbyCharts} from '@/app/pages/LobbyCharts.jsx';
 import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
 
 // Dot plot: one row per lobby-rank group on a shared rank axis, your team's and
@@ -23,7 +24,8 @@ function LobbyTeamsSvg({data,compact}){
   const ticks=[];
   for(let tier=Math.ceil(lo);tier<=hi;tier++)if(!(tier%every))ticks.push(tier);
   const rankText=v=>lobbyRankText(v);
-  const gapText=r=>r.gap===0?'Both teams even':`${r.gap>0?'Enemy':'Your team'} higher`;
+  const side=(r,key)=>r[key+'Exact']?`${avgLabel(r[key+'Exact'].tier)}, ${r[key+'Exact'].rr} RR`:rankText(r[key]);
+  const gapText=r=>r.gap===0?'Both teams even':`${r.gap>0?'Enemy':'Your team'} ${r.gapRR!=null?`${Math.abs(r.gapRR)} RR `:''}higher`;
   const scale=()=>{const box=boxRef.current?.querySelector('svg')?.getBoundingClientRect();return box?box.width/width:1;};
   const tip=active!=null?data[active]:null;
   const tipMid=tip?(compact?top+active*rowHeight+40:top+active*rowHeight+rowHeight/2):0;
@@ -42,7 +44,7 @@ function LobbyTeamsSvg({data,compact}){
         const rowTop=top+i*rowHeight,mid=compact?rowTop+40:rowTop+rowHeight/2,labelY=compact?rowTop+17:mid-2;
         const matches=`${r.total} ${r.total===1?'match':'matches'}`;
         const detail=`${avgLabel(r.tier)} lobbies, ${matches}. `+
-          `Your team: ${r.team==null?'no rated data':rankText(r.team)}. Enemy team: ${r.enemy==null?'no rated data':rankText(r.enemy)}. `+
+          `Your team: ${r.team==null?'no rated data':side(r,'team')}. Enemy team: ${r.enemy==null?'no rated data':side(r,'enemy')}. `+
           (r.gap==null?'':gapText(r)+'.');
         const icon=RANK_ICONS[r.tier<=2?0:r.tier],size=compact?18:24,iconX=compact?2:4,textX=iconX+size+8;
         return (
@@ -55,7 +57,7 @@ function LobbyTeamsSvg({data,compact}){
             {r.team!=null&&r.enemy!=null&&<line x1={x(r.team)} y1={mid} x2={x(r.enemy)} y2={mid} className="gap"/>}
             {r.team!=null&&<circle cx={x(r.team)} cy={mid} r={6} className="dot team"/>}
             {r.enemy!=null&&<circle cx={x(r.enemy)} cy={mid} r={6} className="dot enemy"/>}
-            <text x={width-4} y={compact?labelY:mid+4} textAnchor="end" className="diff">{lobbyTeamsGapLabel(r.gap)}</text>
+            <text x={width-4} y={compact?labelY:mid+4} textAnchor="end" className="diff">{lobbyTeamsGapLabel(r.gap,r.gapRR)}</text>
           </g>
         );
       })}
@@ -63,8 +65,8 @@ function LobbyTeamsSvg({data,compact}){
     {tip&&(
       <ChartTooltip x={tipX} y={Math.max(0,tipMid*scale()-28)} width={boxRef.current?.clientWidth}>
         <div className="tt-muted">{avgLabel(tip.tier)} lobbies ({tip.total} {tip.total===1?'match':'matches'})</div>
-        <div className="tt-row"><span className="tt-key" style={{background:'var(--series-1)'}}/><span className="tt-value">{tip.team==null?'—':rankText(tip.team)}</span> your team</div>
-        <div className="tt-row"><span className="tt-key" style={{background:'var(--chart-loss)'}}/><span className="tt-value">{tip.enemy==null?'—':rankText(tip.enemy)}</span> enemy</div>
+        <div className="tt-row"><span className="tt-key" style={{background:'var(--series-1)'}}/><span className="tt-value">{tip.team==null?'—':side(tip,'team')}</span> your team</div>
+        <div className="tt-row"><span className="tt-key" style={{background:'var(--chart-loss)'}}/><span className="tt-value">{tip.enemy==null?'—':side(tip,'enemy')}</span> enemy</div>
         {tip.gap!=null&&<div className="tt-muted">{gapText(tip)}</div>}
       </ChartTooltip>
     )}
@@ -93,6 +95,7 @@ export function LobbyRankPage(){
         </div>
       )}
       {hasRanks&&<TableSection label="Performance by lobby rank"><PerformanceTable id="sg-rank-overview" rows={s.lobbyRankData}/></TableSection>}
+      {hasRanks&&<LobbyCharts s={s}/>}
       {hasRanks&&chartRows.length>0&&(
         <section aria-labelledby="lobby-teams-title">
           <Card>

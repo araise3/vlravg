@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
+import {exactOver} from '@/engine/exact-ranks.mjs';
 import {avgLabel,lobbyRankText,navigateToPage,pageHref,PARTY_LABELS,rColor,tierRR,toggleIncludeReset} from '@/engine/core.mjs';
 import {useEngine,useIsMobile} from '@/app/hooks.js';
 import {Card,CardContent} from '@/components/ui/card';
@@ -93,15 +94,30 @@ export function LobbyRankText({tier,className,children}){
 // once their headers' sort arrows stopped taking width (data-table.jsx).
 export const STAT_TABLE_WIDTHS=['31%','9%','21%','7%','7%','7%','9%','9%'];
 
-export function LobbyValue({sum,count}){
+// `exact`: the exact lobbies among them (exact-ranks.mjs). With enough of them
+// the average is theirs and has RR (28 Dec 2026, on request).
+export function LobbyValue({sum,count,exact}){
   if(!count)return '—';
-  const lobby=tierRR(sum/count);
+  const known=exactOver(exact,count),lobby=known||tierRR(sum/count);
   return (
-    <span className="flex items-center gap-2 whitespace-nowrap" title={lobbyRankText(sum/count)}>
+    <span className="flex items-center gap-2 whitespace-nowrap" title={known?exactLobbyTitle(known):lobbyRankText(sum/count)}>
       <RankIcon tier={lobby.tier} size={22}/>
-      <LobbyRankText tier={lobby.tier}/>
+      <LobbyRankText tier={lobby.tier}/><ExactRR rank={known}/>
     </span>
   );
+}
+// The RR after an average lobby rank, grey like on the match cards.
+export function ExactRR({rank,className}){
+  return rank?<span className={cn('-ml-0.5 font-normal text-muted-foreground tabular-nums',className)} data-slot="exact-rr">{rank.rr} RR</span>:null;
+}
+export function exactLobbyTitle(rank){
+  return `${avgLabel(rank.tier)}, ${rank.rr} RR`+(rank.from<rank.count?`, from the ${rank.from} of ${rank.count} lobbies with exact ranks`:'');
+}
+// Sorts by what LobbyValue shows: the rank, then its RR.
+export function lobbySortValue({sum,count,exact}){
+  if(!count)return null;
+  const {tier,rr}=exactOver(exact,count)||tierRR(sum/count);
+  return tier+rr/1e4;
 }
 
 export function PlayerLink({href,name,tag,className}){

@@ -1,6 +1,6 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {exactAverage,exactDay,exactMatch,exactRanks,putExactRanks,wantExactRanks} from '../src/engine/exact-ranks.mjs';
+import {exactAverage,exactDay,exactMatch,exactOver,exactRanks,putExactRanks,rankPoints,wantExactRanks} from '../src/engine/exact-ranks.mjs';
 import {closeRenderer,load,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -58,6 +58,9 @@ test('a card shows the exact averages and every player’s RR, and without them 
   assert.match(html,/title="Ascendant 3, 0 RR"/);
   assert.equal((html.match(/data-slot="exact-rr"/g)||[]).length,13);
   assert.match(html,/Average lobby Immortal 1, 10 RR\./);
+  // A column each for rank and RR, so every rank starts at the same place.
+  assert.equal((html.match(/min-w-\[3\.05rem\]/g)||[]).length,12);
+  assert.equal((html.match(/"w-\[3\.25rem\]/g)||[]).length,12);
   const phone=await render('MobileMatchCard');
   assert.match(text(phone),/Win 13 : 5 Immo 1 10 RR \+19/);
   assert.match(text(phone),/Your team KD PS Asc 3 88 RR/);
@@ -87,6 +90,49 @@ test('a day shows its exact average lobby only if every rated match of it is exa
   assert.deepEqual([lobby(null).value,lobby(null).rr],['Immortal 1',null]);
   assert.deepEqual([lobby(r(23,56)).value,lobby(r(23,56)).short,lobby(r(23,56)).rr],['Ascendant 3','Asc 3',56]);
   assert.equal(lobby(r(23,56)).hint,'Average lobby: Ascendant 3, 56 RR');
+});
+
+test('an average over many matches is exact from a third of its lobbies on, and only from those',async()=>{
+  const some=[r(23,80),r(24,60),r(25,130)];
+  // 2380, 2460 and 2530 points.
+  assert.deepEqual(exactOver(some,9),{...r(24,57),from:3,count:9});
+  assert.equal(exactOver(some,10),null);
+  assert.equal(exactOver([],0),null);
+  assert.equal(exactOver(undefined,4),null);
+  assert.deepEqual([rankPoints(r(23,99)),rankPoints(r(24,0)),rankPoints(r(26,250))],[2399,2400,2650]);
+  const cell=exact=>renderHtml('/src/app/shared.jsx','LobbyValue',{sum:210,count:9,exact});
+  const html=await cell(some);
+  assert.equal(text(html),'Immortal 1 57 RR');
+  assert.match(html,/title="Immortal 1, 57 RR, from the 3 of 9 lobbies with exact ranks"/);
+  assert.equal(text(await cell(some.slice(1))),'Ascendant 3');
+  const {lobbySortValue}=await load('/src/app/shared.jsx');
+  assert.ok(lobbySortValue({sum:210,count:9,exact:some})<lobbySortValue({sum:210,count:9,exact:[r(24,58),r(24,58),r(24,58)]}));
+  assert.equal(lobbySortValue({sum:0,count:0}),null);
+});
+
+test('the Overview card shows the exact average with its RR, in total and by party size',async()=>{
+  const card=(statMatches,overallExact)=>renderHtml('/src/app/pages/Overview.jsx','LobbyRankCard',{s:{statMatches,overviewStats:{overall:24,overallRR:{tier:24,rr:50},overallExact}}});
+  const m=(partySize,lobby)=>({partySize,avgRank:24,exact:lobby&&{lobby}});
+  const list=[m(1,r(25,120)),m(1,null),m(2,null),m(2,null)];
+  const html=text(await card(list,{...r(25,120),from:1,count:4}));
+  assert.match(html,/Immortal 2 120 RR Across 1 of 4 rated lobbies/);
+  assert.match(html,/Solo 2 lobbies Immortal 2 Immo 2 120 RR 2 .*Duo 2 lobbies Immortal 1 Immo 1 2/);
+});
+
+test('the engine works its averages out again when exact ranks arrive',async()=>{
+  const {loadFixture}=await load('/src/dev/fixtures.mjs'),core=await load('/src/engine/core.mjs'),store=await load('/src/engine/exact-ranks.mjs');
+  loadFixture('demo');
+  await sleep(0);
+  const before=core.getSnapshot(),matches=before.statMatches.filter(m=>m.avgRank!=null);
+  assert.equal(before.overviewStats.overallExact,null);
+  for(const m of matches)store.putExactRanks(m.matchId,m.players.map(p=>({id:p.puuid,tier:20,rr:40})));
+  await sleep(20);
+  const after=core.getSnapshot();
+  assert.deepEqual(after.overviewStats.overallExact,{...r(20,40),from:matches.length,count:matches.length});
+  assert.deepEqual(after.lobbyRankData.map(b=>b.tier),[20]);
+  assert.equal(after.lobbyRankData[0].exactLobbies.length,matches.length);
+  assert.equal(after.serverData.reduce((sum,row)=>sum+row.exactLobbies.length,0),matches.length);
+  for(const m of matches)store.putExactRanks(m.matchId,null);
 });
 
 test('cards share requests, ask once, and ask again after a failure',async()=>{

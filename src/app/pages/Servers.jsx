@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {PARTY_LABELS,rrSigned,setServerPartySize,winRateLabel,winRateTone} from '@/engine/core.mjs';
 import {useEngine} from '@/app/hooks.js';
-import {EmptyState,Hint,LobbyValue,PageHeading,PartySizeFilter,PlacementToggle,SortableTable,STAT_TABLE_WIDTHS,TableSection,toneClass} from '@/app/shared.jsx';
+import {EmptyState,Hint,lobbySortValue,LobbyValue,PageHeading,PartySizeFilter,PlacementToggle,SortableTable,STAT_TABLE_WIDTHS,TableSection,toneClass} from '@/app/shared.jsx';
 import {Card} from '@/components/ui/card';
 
 // The ping map (assets/ping-map) is a standalone D3 script that binds to the
@@ -56,7 +56,7 @@ export function ServersTable({rows}){
       ?<span className="text-muted-foreground"><Hint content="HenrikDev returned no server for these matches, so they are not assigned to one">{row.name}</Hint></span>
       :<span className="block max-w-48 truncate" title={row.name}>{row.name}</span>,
     row.games,
-    <LobbyValue sum={row.lobbySum} count={row.lobbyCount}/>,
+    <LobbyValue sum={row.lobbySum} count={row.lobbyCount} exact={row.exactLobbies}/>,
     row.kd==null?'—':row.kd.toFixed(2),
     row.acs==null?'—':Math.round(row.acs),
     row.performanceScore==null?'—':Math.round(row.performanceScore),
@@ -67,7 +67,7 @@ export function ServersTable({rows}){
     {className:winRateTone(row.winRate)==='rank-positive'?'text-positive':winRateTone(row.winRate)==='rank-negative'?'text-negative':''},
     {className:row.rrCount&&row.rrTotal?(row.rrTotal>0?'text-positive':'text-negative'):'',title:`${row.rrCount} of ${row.games} matches have a recorded RR change`},
   ]}));
-  const values=rows.map(row=>[row.name,row.games,row.avgLobby,row.kd,row.acs,row.performanceScore,row.winRate,row.rrCount?row.rrTotal:null]);
+  const values=rows.map(row=>[row.name,row.games,lobbySortValue({sum:row.lobbySum,count:row.lobbyCount,exact:row.exactLobbies}),row.kd,row.acs,row.performanceScore,row.winRate,row.rrCount?row.rrTotal:null]);
   return (
     // Same columns and fixed widths as the Duos tables (STAT_TABLE_WIDTHS).
     <SortableTable id="servers-table" standalone rows={tableRows} values={values} widths={STAT_TABLE_WIDTHS}

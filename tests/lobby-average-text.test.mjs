@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {lobbyRankText,lobbyTeamsChartRows,lobbyTeamsGapLabel,tierRR} from '../src/engine/core.mjs';
 import {closeRenderer,renderHtml} from './helpers/react-render.mjs';
 
-// Lobby averages come from tier ids only, so an RR beside them would only be
-// the average's decimal part. None is shown anywhere (28 Dec 2026, on request;
-// from Immortal 1 up there was none since 20 Nov 2026).
+// Lobby averages from tier ids have no RR: it would only be the average's
+// decimal part (28 Dec 2026, on request; from Immortal 1 up there was none since
+// 20 Nov 2026). With exact ranks from Vesper for enough lobbies they have it.
 
 after(closeRenderer);
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');

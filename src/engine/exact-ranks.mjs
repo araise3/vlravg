@@ -1,8 +1,9 @@
 // Exact ranks and RR from Vesper, for the matches it has them for
 // (docs/lobby-ranks.md). Match data has every player's rank but no RR, so the
-// averages in core.mjs are estimates. This is a small store of its own: a card
-// asks for its match when it mounts, cards that mount together share a request,
-// and an answer re-renders only the card it belongs to.
+// averages in core.mjs are estimates. This is a small store of its own. The
+// engine asks for every match of the act, for the averages on the other pages.
+// A card also asks for its match when it mounts, and an answer re-renders only
+// the card it belongs to.
 const IDS_PER_REQUEST=60;     // LOBBY_RANK_LIMITS.ids in lib/lobby-ranks.mjs
 const GATHER_MS=30;
 // A match that has just ended may still be on its way to the archive that the
@@ -31,7 +32,7 @@ export function wantExactRanks(matchId,startedAtMs=null){
   const first=!askedAt.has(id);
   askedAt.set(id,now);
   add(id);
-  if(first&&startedAtMs!=null&&now-startedAtMs<RECENT_MS)setTimeout(()=>{if(!known.get(id))add(id);},AGAIN_MS);
+  if(first&&startedAtMs!=null&&now-startedAtMs<RECENT_MS)setTimeout(()=>{if(!known.get(id))add(id);},AGAIN_MS).unref?.();
 }
 function add(id){
   queue.add(id);
@@ -70,6 +71,19 @@ function exactLobby(m,ranks){
   const list=m.players.map(p=>ranks?.get(keyOf(p.puuid)));
   return list.filter(r=>r?.tier>=3).length>=MIN_RATED?exactAverage(list):null;
 }
+// Exact averages over many matches (28 Dec 2026, on request): `ranks` are the
+// exact lobbies among `count` rated ones. Only exact lobbies count, so the rank
+// and its RR come from the same matches. Below a third of the lobbies there is
+// none, because the few could be quite unlike the rest.
+const MIN_SHARE=1/3;
+export function exactOver(ranks,count){
+  if(!ranks?.length||ranks.length<count*MIN_SHARE)return null;
+  const average=exactAverage(ranks);
+  return average&&{...average,from:ranks.length,count};
+}
+// One scale for charts and sorting: 100 RR per rank, open-ended from Immortal 1.
+export const rankPoints=({tier,rr})=>Math.min(tier,IMMORTAL)*100+rr;
+
 // The average lobby of a day, from its matches that have a lobby average. Null
 // unless every one of them is exact: RR beside a partly estimated rank would
 // describe neither.

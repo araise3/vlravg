@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {rrRankRows} from '../src/engine/core.mjs';
+import {exactOver,rankPoints} from '../src/engine/exact-ranks.mjs';
 import {closeRenderer,load,renderHtml,settle} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -71,7 +72,7 @@ test('result table keeps regulation and overtime separate with eligible actual p
 
 test('team/enemy rank chart rows name the higher team and keep one-sided data',()=>{
   const source=html.slice(html.indexOf('function lobbyTeamsChartRows('),html.indexOf('/* ── STATUS'));
-  const {lobbyTeamsChartRows,lobbyTeamsGapLabel}=runInNewContext(source+'\n({lobbyTeamsChartRows,lobbyTeamsGapLabel})');
+  const {lobbyTeamsChartRows,lobbyTeamsGapLabel}=runInNewContext(source+'\n({lobbyTeamsChartRows,lobbyTeamsGapLabel})',{exactOver,rankPoints});
   const rows=lobbyTeamsChartRows([
     {tier:13,total:4,teamRankSum:52.4,teamRankCount:4,enemyRankSum:53.48,enemyRankCount:4},
     {tier:20,total:2,teamRankSum:41,teamRankCount:2,enemyRankSum:0,enemyRankCount:0},
@@ -82,6 +83,14 @@ test('team/enemy rank chart rows name the higher team and keep one-sided data',(
   assert.equal(lobbyTeamsGapLabel(0),'Even');
   assert.equal(rows[1].enemy,null);assert.equal(rows[1].gap,null);
   assert.equal(lobbyTeamsGapLabel(null),'—');
+  // With exact ranks for a third of the group, both sides and the gap have RR.
+  const exact=(total,extra)=>lobbyTeamsChartRows([{tier:24,total,teamRankSum:48,teamRankCount:2,enemyRankSum:48,enemyRankCount:2,
+    exactTeams:[{tier:23,rr:90}],exactEnemies:[{tier:24,rr:20}],...extra}])[0];
+  const row=exact(3);
+  assert.deepEqual([row.team,row.enemy,row.gapRR],[23.4,23.7,30]);
+  assert.equal(lobbyTeamsGapLabel(row.gap,row.gapRR),'Enemy +30 RR');
+  assert.equal(lobbyTeamsGapLabel(-6,-6),'Team +6 RR');
+  assert.equal(exact(4).gapRR,undefined);
 });
 
 test('win rates show one decimal and colour by the shown value',()=>{

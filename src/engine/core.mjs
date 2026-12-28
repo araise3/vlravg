@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import {validateCompact,COMPACT_MAX_JSON_BYTES} from '../../lib/replay-compact.mjs';
+import {exactMatch,exactOver,exactRanks,rankPoints,subscribeExactRanks,wantExactRanks} from './exact-ranks.mjs';
 import {replayClutches,alignReplayKills,sameClutches} from './replay-clutches.mjs';
 
 /* ── UI STATE ────────────────────────────────────────────── */
@@ -3744,7 +3745,22 @@ async function loadAll(prefetchSnapshot=null,pendingRoutePush=false){
 // recalibrates during placements. The Stats panel (K/D, ACS, Games, Win Rate)
 // always counts placement games regardless, since those raw results are real.
 let overviewStats=null;
+// Each match's exact averages from Vesper ({lobby,team,enemy}), or null
+// (exact-ranks.mjs). When some arrive, the statistics are worked out again.
+function applyExactRanks(){
+  allMatches.forEach(m=>{
+    wantExactRanks(m.matchId,m.startedAtMs);
+    const ranks=exactRanks(m.matchId);
+    m.exact=ranks?exactMatch(m,ranks,m.players.find(p=>p.puuid===PUUID)?.team_id):null;
+  });
+}
+let _exactTimer=null;
+subscribeExactRanks(()=>{
+  _exactTimer??=setTimeout(()=>{_exactTimer=null;if(allMatches.length&&overviewStats)renderStats(true);},0);
+});
+
 function renderStats(skipPlaytime){
+  applyExactRanks();
   statMatches=mhIncludeReset?allMatches:allMatches.filter(m=>!m.postReset);
   const statsPanelMatches=allMatches;
   const resetCount=allMatches.filter(m=>m.postReset).length;
@@ -3752,6 +3768,7 @@ function renderStats(skipPlaytime){
   // Average rated lobbies across every queue size, including full 5-stacks.
   const avgs=statMatches.map(m=>m.avgRank).filter(v=>v!=null);
   const overall=avgs.length?avgs.reduce((a,b)=>a+b,0)/avgs.length:null;
+  const overallExact=exactOver(statMatches.map(m=>m.exact?.lobby).filter(Boolean),avgs.length);
 
   // Theme the whole UI from the player's own current rank — falls back to the
   // avg lobby rank (then all matches) if current rank never resolved, e.g.
@@ -3764,7 +3781,7 @@ function renderStats(skipPlaytime){
   if(accentTier!=null)accentColor=rColor(accentTier);
 
   overviewStats={
-    resetCount,overall,overallRR:overall!=null?tierRR(overall):null,
+    resetCount,overall,overallRR:overall!=null?tierRR(overall):null,overallExact,
     ...overviewStatValues(statsPanelMatches),
     playtime:skipPlaytime&&overviewStats?overviewStats.playtime:computePlaytime(),
   };
@@ -3856,7 +3873,7 @@ function renderServers(matches){
   const groups=new Map();
   selectedMatches.forEach(m=>{
     const key=m.serverName?m.serverName.toLocaleLowerCase():'\u0000unidentified';
-    if(!groups.has(key))groups.set(key,{name:m.serverName||UNIDENTIFIED_SERVER,unidentified:!m.serverName,games:0,wins:0,losses:0,draws:0,kills:0,deaths:0,combatGames:0,score:0,rounds:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,rrTotal:0,rrCount:0});
+    if(!groups.has(key))groups.set(key,{name:m.serverName||UNIDENTIFIED_SERVER,unidentified:!m.serverName,games:0,wins:0,losses:0,draws:0,kills:0,deaths:0,combatGames:0,score:0,rounds:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,exactLobbies:[],rrTotal:0,rrCount:0});
     const row=groups.get(key);
     row.games++;
     if(m.won===true)row.wins++;
@@ -3878,6 +3895,7 @@ function renderServers(matches){
     if(m.avgRank!=null){
       row.lobbySum+=m.avgRank;
       row.lobbyCount++;
+      if(m.exact?.lobby)row.exactLobbies.push(m.exact.lobby);
     }
   });
   const knownMatches=[...groups.values()].filter(row=>!row.unidentified).reduce((sum,row)=>sum+row.games,0);
@@ -4032,7 +4050,7 @@ function buildTeammates(){
       // Only count players who were in the same party (duo/trio/5-stack)
       if(!m.myPartyId||p.party_id!==m.myPartyId)return;
       const key=p.puuid||`${p.name}#${p.tag}`;
-      if(!tmap[key])tmap[key]={name:p.name,tag:p.tag,key,lastSeen:-1,games:0,wins:0,decided:0,kills:0,deaths:0,rankSum:0,rankCount:0,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,placeSum:0,placeCount:0,rrTotal:0,rrCount:0,
+      if(!tmap[key])tmap[key]={name:p.name,tag:p.tag,key,lastSeen:-1,games:0,wins:0,decided:0,kills:0,deaths:0,rankSum:0,rankCount:0,exactLobbies:[],acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,placeSum:0,placeCount:0,rrTotal:0,rrCount:0,
         myKills:0,myDeaths:0,myAcsSum:0,myAcsCount:0,myPerformanceSum:0,myPerformanceCount:0};
       if((m.startedAtMs||0)>tmap[key].lastSeen){
         const identity=currentTeammateIdentity(p);
@@ -4045,7 +4063,7 @@ function buildTeammates(){
       if(Number.isFinite(m.myRR)){tmap[key].rrTotal+=m.myRR;tmap[key].rrCount++;}
       tmap[key].kills+=p._kills||0;
       tmap[key].deaths+=p._deaths||0;
-      if(m.avgRank!=null){tmap[key].rankSum+=m.avgRank;tmap[key].rankCount++;}
+      if(m.avgRank!=null){tmap[key].rankSum+=m.avgRank;tmap[key].rankCount++;if(m.exact?.lobby)tmap[key].exactLobbies.push(m.exact.lobby);}
       if(Number.isFinite(p._performanceScore)){tmap[key].performanceSum+=p._performanceScore;tmap[key].performanceCount++;}
       if(p._acs!=null){
         tmap[key].acsSum+=p._acs;tmap[key].acsCount++;
@@ -4184,7 +4202,7 @@ function computePlaytime(){
 }
 
 /* ── K/D BY RANK (Player / Lobby toggle) ────────────────── */
-let lobbyRankData=[],partySizeData=[];
+let lobbyRankData=[],partySizeData=[],lobbyRankMatches=[];
 
 // Aggregate the same match statistics by lobby rank or party size.
 function buildKdRankBuckets(bucketFn,{includeLobby,matches=statMatches}={}){
@@ -4193,11 +4211,13 @@ function buildKdRankBuckets(bucketFn,{includeLobby,matches=statMatches}={}){
     const info=bucketFn(m);
     if(!info)return;
     const t=info.tier;
-    if(!rb[t])rb[t]={totalKills:0,totalDeaths:0,wins:0,decided:0,total:0,label:info.label,icon:info.icon,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,teamRankSum:0,teamRankCount:0,enemyRankSum:0,enemyRankCount:0,rrTotal:0,rrCount:0,dmgSum:0,adrRounds:0,adrCount:0};
+    if(!rb[t])rb[t]={totalKills:0,totalDeaths:0,wins:0,decided:0,total:0,label:info.label,icon:info.icon,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,exactLobbies:[],exactTeams:[],exactEnemies:[],teamRankSum:0,teamRankCount:0,enemyRankSum:0,enemyRankCount:0,rrTotal:0,rrCount:0,dmgSum:0,adrRounds:0,adrCount:0};
     rb[t].total++;
     if(m.won===true||m.won===false)rb[t].decided++;
     if(Number.isFinite(m.myRR)){rb[t].rrTotal+=m.myRR;rb[t].rrCount++;}
     if(includeLobby&&m.avgRank!=null){rb[t].lobbySum+=m.avgRank;rb[t].lobbyCount++;}
+    if(m.exact?.lobby)rb[t].exactLobbies.push(m.exact.lobby);
+    if(m.exact?.team&&m.exact.enemy){rb[t].exactTeams.push(m.exact.team);rb[t].exactEnemies.push(m.exact.enemy);}
     if(m.avgTeamRank!=null){rb[t].teamRankSum+=m.avgTeamRank;rb[t].teamRankCount++;}
     if(m.avgEnemyRank!=null){rb[t].enemyRankSum+=m.avgEnemyRank;rb[t].enemyRankCount++;}
     if(m.won===true)rb[t].wins++;
@@ -4738,9 +4758,11 @@ function renderRankByRankCard(){
     ?statMatches.filter(m=>(m.partySize||1)===lobbyRankPartySize)
     :statMatches;
   lobbyRankFilteredMatchCount=lobbyMatches.length;
+  lobbyRankMatches=lobbyMatches;
   lobbyRankData=buildKdRankBuckets(m=>{
     if(m.avgRank==null)return null;
-    const tier=Math.round(m.avgRank);
+    // The rank the match card shows, exact where Vesper has it.
+    const tier=m.exact?.lobby?.tier??Math.round(m.avgRank);
     if(tier<3)return null;
     return{tier,label:avgLabel(tier)};
   },{matches:lobbyMatches});
@@ -4759,9 +4781,16 @@ function setLobbyRankPartySize(value){
 
 // Dot plot: one row per lobby-rank group on a shared rank axis, your team's and
 // the enemy team's average rated rank joined by a line, labelled with who is
-// higher. The averages have no RR (see lobbyRankText), so neither has the gap.
+// higher. With exact ranks for enough of a group's matches, both averages and the
+// gap have RR (`teamExact`, `enemyExact`, `gapRR`); otherwise only a rank
+// (see lobbyRankText). On this axis a whole number is the middle of a rank.
 function lobbyTeamsChartRows(rows){
   return rows.map(b=>{
+    const teamExact=exactOver(b.exactTeams,b.total),enemyExact=exactOver(b.exactEnemies,b.total);
+    if(teamExact&&enemyExact){
+      const at=rank=>rankPoints(rank)/100-.5,gapRR=rankPoints(enemyExact)-rankPoints(teamExact);
+      return{tier:b.tier,total:b.total,team:at(teamExact),enemy:at(enemyExact),gap:gapRR,teamExact,enemyExact,gapRR};
+    }
     const team=b.teamRankCount?b.teamRankSum/b.teamRankCount:null;
     const enemy=b.enemyRankCount?b.enemyRankSum/b.enemyRankCount:null;
     // In hundredths of a rank, so teams that differ by less count as even.
@@ -4769,9 +4798,10 @@ function lobbyTeamsChartRows(rows){
     return{tier:b.tier,total:b.total,team,enemy,gap};
   });
 }
-function lobbyTeamsGapLabel(gap){
+function lobbyTeamsGapLabel(gap,gapRR=null){
   if(gap==null)return '—';
   if(gap===0)return 'Even';
+  if(gapRR!=null)return `${gap>0?'Enemy':'Team'} +${Math.abs(gapRR)} RR`;
   return gap>0?'Enemy higher':'Team higher';
 }
 
@@ -5026,7 +5056,7 @@ function getSnapshot(){
     seasonOpenSignal,searchShakeSignal,searchFocusSignal,pageFocusSignal,scrollResultsSignal,
     allMatches,statMatches,mhIncludeReset,mhData,mhDayStats,mhVisible,
     overviewStats,serverData,serverSummary,serverPartySize,serverFilteredMatchCount,
-    lobbyRankData,partySizeData,lobbyRankPartySize,lobbyRankFilteredMatchCount,
+    lobbyRankData,lobbyRankMatches,partySizeData,lobbyRankPartySize,lobbyRankFilteredMatchCount,
     partySizeAvailability:{...partySizeAvailability},
     allTeammates,allEncounters,
     rrRanges,rrMovementZoomTier,rrDodges:rrActDodges(),

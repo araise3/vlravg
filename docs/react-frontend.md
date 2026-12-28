@@ -280,8 +280,8 @@ pickers, and every toggle.
   redesigned 20 Nov 2026) sets `--lobby-rank` to the average's rank colour
   (`rColor`), tints the card from the top-left with it and draws a hairline
   accent along its top edge. Its hero is the 64px rank badge over a soft
-  blurred glow, the division in rank colour (its RR and bar went on 28 Dec
-  2026; see "No RR on lobby averages"), and the rated-lobby
+  blurred glow, the division in rank colour (its bar went on 28 Dec
+  2026; RR only from exact ranks, see "No RR on lobby averages"), and the rated-lobby
   count (a hint explains the 7-rated-player rule). A shadcn `Separator` then
   splits off two uppercase-labelled sections. "Lobby spread" (`lobbySpread`;
   no rank range beside the heading since 22 Nov 2026, on request) appears when the lobbies cover more than one division: one slim rounded bar
@@ -681,7 +681,7 @@ whose team gap (`lobbyTeamsGapLabel`) says "Enemy higher", "Team higher" or
 "Even". They all go through `lobbyRankText` or `tierRR(v).tier` in `core.mjs`.
 
 Real RR stay: the player's own rank (app bar, RR page, pre-match rank) comes from
-the MMR history, and match cards of matches that Vesper sent exact ranks for show
-real averages with RR, also at Immortal+ ([lobby-ranks.md](lobby-ranks.md), "On
+the MMR history. Match cards of matches that Vesper sent exact ranks for, and
+averages of which at least a third of the lobbies have them, show real averages with RR, also at Immortal+ ([lobby-ranks.md](lobby-ranks.md), "On
 the site"). Averaging tier ids still treats Immortal 1 → 2 → 3 → Radiant as equal
 steps.

@@ -61,23 +61,25 @@ function rosterParties(players,myPartyId){
   return new Map(ids.map((id,i)=>[id,{index:i+1,className:PARTY_TEXT[i%PARTY_TEXT.length],members:members.get(id)}]));
 }
 // Exact RR from Vesper (28 Dec 2026, on request) stand after the rank in
-// grey like the player's own rank in the top bar, in a column of their own width so the ranks line up. Rank and RR have
-// the font and size of the other numbers, in the rows and in the header.
-// `space` keeps that column free after a rank whose RR nobody knows.
+// grey like the player's own rank in the top bar. Rank and RR have a column each,
+// as wide as "Immo 1" and "261 RR": all ranks start and all RR end at one place
+// (28 Dec 2026, on request; 261 RR used to push its rank further left than 17 RR). Rank and RR have the font and size of the
+// other numbers, in the rows and in the header.
+// `space` puts a rank whose RR nobody knows at the same place.
 const RANK_FONT='text-sm font-normal normal-case tabular-nums';
 function RankWithRR({rank,rr,space,className,slot,...props}){
-  if(rr==null)return <span className={cn('truncate text-right',RANK_FONT,className,space&&'pr-[2.9rem]')} {...props} data-slot={slot}>{rank}</span>;
+  if(rr==null)return <span className={cn('truncate',space?'w-[6.3rem] justify-self-end':'text-right',RANK_FONT,className)} {...props} data-slot={slot}>{rank}</span>;
   return (
     <span className={cn('flex items-baseline justify-end whitespace-nowrap',RANK_FONT)} {...props} data-slot={slot}>
-      <span className={className}>{rank}</span>
-      <span className="min-w-[2.9rem] pl-1 text-right text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
+      <span className={cn('min-w-[3.05rem]',className)}>{rank}</span>
+      <span className="w-[3.25rem] shrink-0 pl-1 text-right text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
     </span>
   );
 }
 // Columns: K/D, Performance Score, rank. ACS left on 28 Dec 2026 (on request).
 export function PlayersGrid({m,me,compact,agents,exact=null}){
   const wide=!!exact&&m.players.some(p=>exact.rrOf(p)!=null);
-  const cols=compact?(wide?'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_6.25rem] gap-1.5':'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_3.75rem] gap-1.5')
+  const cols=compact?(wide?'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_6.35rem] gap-1.5':'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_3.75rem] gap-1.5')
     :wide?'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_6.5rem] gap-2':'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_4rem] gap-2';
   const myTeamId=me?.team_id;
   // Best first by what decides the MVP: Performance Score, or ACS for older
@@ -125,7 +127,7 @@ export function PlayersGrid({m,me,compact,agents,exact=null}){
                 </span>
                 <span className={cn('text-right',p._kd==null&&'text-muted-foreground')}>{p._kd!=null?p._kd.toFixed(2):'—'}</span>
                 <span className={cn('text-right',p._performanceScore==null&&'text-muted-foreground')}>{Number.isFinite(p._performanceScore)?Math.round(p._performanceScore):'—'}</span>
-                <RankWithRR rank={Number.isInteger(p._tier)&&p._tier>=3?avgLabelShort(p._tier):p._label} rr={exact?.rrOf(p)} space={wide&&p._tier>=3}
+                <RankWithRR rank={Number.isInteger(p._tier)&&p._tier>=3?avgLabelShort(p._tier):p._label} rr={exact?.rrOf(p)} space={wide}
                   className={RANK_TEXT[rClass(p._tier)]} title={p._label+(exact?.rrOf(p)!=null?`, ${exact.rrOf(p)} RR`:'')} slot="player-rank"/>
               </div>
             );

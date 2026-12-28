@@ -94,8 +94,31 @@ Averages count as in Vesper: up to Ascendant 3 a rank is 100 RR wide, from
 Immortal 1 on RR go on counting whatever the rank is called. Unranked players
 don't count. Each average is exact only if nobody's RR in it is missing, a lobby
 needs 7 ranked players, and otherwise the estimate from the ranks stays. All other
-matches look as before, and so do Overview and Lobby Rank, which still use the
-estimates.
+matches look as before.
+
+The averages over many matches have RR too since the same day, on request: the
+Overview card with its party sizes, the Duos and Servers tables, and the Lobby
+Rank table with its team and enemy ranks. The engine asks for every match of the
+act (`applyExactRanks` in `core.mjs`) and works the statistics out again when
+ranks arrive. `exactOver` averages only the exact lobbies, so the rank and its RR
+come from the same matches, and needs at least a third of the rated ones.
+Otherwise the estimated rank stays, without RR. The Overview card says how many
+lobbies count ("148 of 293"), the tables say so in the tooltip. Lobbies are sorted
+into the rank their match card shows.
+
+The Lobby Rank page has two charts after Ascend's (`LobbyCharts.jsx`, the numbers
+in `src/engine/lobby-charts.mjs`). They look like the Charts
+tab of the user's Ascend, whose sizes and colours were measured in the running
+app; two looks of our own were turned down the same day. "Performance vs. lobby
+rank" has a dot per match and smooth lines for all matches, wins and losses,
+switched by the framed checkboxes. "Average lobby rank" has a bar per match in
+the colour of its rank with the average of the last ten as a line, or one area,
+for the lobby, your team or the enemy. One 20 / 50 / 100 / All choice covers
+both. A click opens the match. From 35 matches on, a strip below the average
+(`src/app/ZoomStrip.jsx`) zooms: drag an end or the middle, double-click for
+everything. "RR trend" and "Estimated RR payout by starting rank" on the RR page
+have the same strip. Both use only exact matches and are
+left out entirely for accounts with fewer than three of them (user decision).
 
 A match that began less than a day ago is asked for once more after 15 seconds,
 because its upload is only compared once the match is archived.

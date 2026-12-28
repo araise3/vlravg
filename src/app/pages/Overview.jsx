@@ -6,7 +6,8 @@ import {
 } from '@/engine/core.mjs';
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
 import {TABLE_CELL,TABLE_FRAME,TABLE_HEAD,TABLE_HEAD_ROW} from '@/app/data-table.jsx';
-import {ChartTooltip,Hint,InlineEmpty,LobbyRankText,PageHeading,PageLink,PartyIcon,PlacementToggle,RankIcon,toneClass} from '@/app/shared.jsx';
+import {exactOver} from '@/engine/exact-ranks.mjs';
+import {ChartTooltip,ExactRR,exactLobbyTitle,Hint,InlineEmpty,LobbyRankText,PageHeading,PageLink,PartyIcon,PlacementToggle,RankIcon,toneClass} from '@/app/shared.jsx';
 import {cn} from '@/lib/utils';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
@@ -36,17 +37,21 @@ function partyLobbyRanks(rated){
   const groups=new Map();
   rated.forEach(m=>{
     const size=m.partySize||1;
-    if(!groups.has(size))groups.set(size,{sum:0,count:0});
+    if(!groups.has(size))groups.set(size,{sum:0,count:0,exact:[]});
     const group=groups.get(size);group.sum+=m.avgRank;group.count++;
+    if(m.exact?.lobby)group.exact.push(m.exact.lobby);
   });
-  return [...groups].sort((a,b)=>a[0]-b[0]).map(([size,{sum,count}])=>({size,count,rank:tierRR(sum/count)}));
+  return [...groups].sort((a,b)=>a[0]-b[0]).map(([size,{sum,count,exact}])=>{
+    const known=exactOver(exact,count);
+    return {size,count,known,rank:known||tierRR(sum/count)};
+  });
 }
 
 // How many rated lobbies landed in each division, over every division from the
 // lowest to the highest seen (gaps included, so the bars share one rank axis).
 export function lobbySpread(rated){
   const counts=new Map();
-  rated.forEach(m=>{const tier=tierRR(m.avgRank).tier;counts.set(tier,(counts.get(tier)||0)+1);});
+  rated.forEach(m=>{const tier=m.exact?.lobby?.tier??tierRR(m.avgRank).tier;counts.set(tier,(counts.get(tier)||0)+1);});
   if(!counts.size)return [];
   const tiers=[...counts.keys()];
   const out=[];
@@ -95,14 +100,14 @@ function LobbySpread({spread,avgTier}){
 }
 
 // The site's namesake: the average lobby rank as a rank-tinted hero (badge,
-// division, no RR), the spread of lobbies
+// division, and RR where enough lobbies have exact ranks), the spread of lobbies
 // across divisions, then a table row per party size played. Beside the top
 // party teammates.
 export function LobbyRankCard({s}){
   const o=s.overviewStats;
   const rated=s.statMatches.filter(m=>m.avgRank!=null);
   const parties=partyLobbyRanks(rated);
-  const rank=o.overallRR;
+  const known=o.overallExact,rank=known||o.overallRR;
   const color=rank?rColor(rank.tier):null;
   const rgb=color&&hexToRgb(color).replaceAll(',',' ');
   const spread=lobbySpread(rated);
@@ -124,9 +129,12 @@ export function LobbyRankCard({s}){
               <RankIcon tier={rank.tier} size={64} className="relative drop-shadow-[0_6px_10px_rgb(0_0_0/.45)]"/>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-              <span className="truncate text-3xl leading-none font-semibold tracking-tight" style={{color}}>{avgLabel(rank.tier)}</span>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1.5 leading-none">
+                <span className="truncate text-3xl leading-none font-semibold tracking-tight" style={{color}}>{avgLabel(rank.tier)}</span>
+                <ExactRR rank={known} className="ml-0 text-lg leading-none font-medium"/>
+              </span>
               <div className="text-xs text-muted-foreground tabular-nums">
-                Across <Hint content={`Lobbies with at least ${MIN_RATED} rated players; the average counts rated players only`}>{rated.length} rated {rated.length===1?'lobby':'lobbies'}</Hint>
+                Across <Hint content={`Lobbies with at least ${MIN_RATED} rated players; the average counts rated players only${known&&known.from<rated.length?`, and only the ${known.from} lobbies with exact ranks`:''}`}>{known&&known.from<rated.length?`${known.from} of `:''}{rated.length} rated {rated.length===1?'lobby':'lobbies'}</Hint>
               </div>
             </div>
           </div>
@@ -146,8 +154,8 @@ export function LobbyRankCard({s}){
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {parties.map(({size,count,rank:r})=>(
-                    <TableRow key={size} title={`${partyName(size)}: ${avgLabel(r.tier)} across ${lobbiesText(count)}`}>
+                  {parties.map(({size,count,known:exact,rank:r})=>(
+                    <TableRow key={size} title={`${partyName(size)}: ${exact?.from<count?exactLobbyTitle(exact):`${avgLabel(r.tier)}${exact?`, ${r.rr} RR`:''} across ${lobbiesText(count)}`}`}>
                       <TableCell className={cn(TABLE_CELL,'text-muted-foreground')}>
                         <span className="flex items-center gap-1.5 whitespace-nowrap"><PartyIcon size={size}/>{partyName(size)}</span>
                         {/* A narrow table (phones, the two-column card on tablets) drops the Lobbies
@@ -160,6 +168,7 @@ export function LobbyRankCard({s}){
                           <LobbyRankText tier={r.tier} className="flex min-w-0">
                             <span className="truncate @max-[19rem]:hidden">{avgLabel(r.tier)}</span><span className="truncate @min-[19rem]:hidden">{avgLabelShort(r.tier)}</span>
                           </LobbyRankText>
+                          <ExactRR rank={exact} className="shrink-0"/>
                         </span>
                       </TableCell>
                       <TableCell className={cn(TABLE_CELL,'text-right text-muted-foreground @max-[19rem]:hidden')}>{count}</TableCell>

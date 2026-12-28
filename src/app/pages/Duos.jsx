@@ -3,7 +3,8 @@ import {
   computeWintradeSignals,decidedWinRate,playerRouteUrl,rName,rrSigned,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {useEngine} from '@/app/hooks.js';
-import {EmptyState,InlineEmpty,LobbyValue,PageHeading,PartyIcon,PlacementToggle,PlayerLink,LobbyRankText,RankIcon,SortableTable,STAT_TABLE_WIDTHS,TableSection,pageEmptyText,toneClass} from '@/app/shared.jsx';
+import {exactOver} from '@/engine/exact-ranks.mjs';
+import {EmptyState,ExactRR,InlineEmpty,lobbySortValue,LobbyValue,PageHeading,PartyIcon,PlacementToggle,PlayerLink,LobbyRankText,RankIcon,SortableTable,STAT_TABLE_WIDTHS,TableSection,pageEmptyText,toneClass} from '@/app/shared.jsx';
 import {cn} from '@/lib/utils';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '@/components/ui/card';
 import {Progress} from '@/components/ui/progress';
@@ -38,11 +39,11 @@ export function PerformanceTable({id,rows,party}){
     {column:{label:party?'Party size':'Lobby rank'},
       cell:b=>party
         ?<span className="flex items-center gap-2"><PartyIcon size={b.tier}/><span>{b.label||rName(b.tier)}</span></span>
-        :<span className="flex items-center gap-2"><RankIcon tier={b.tier} size={24}/><LobbyRankText tier={b.tier}>{b.label||rName(b.tier)}</LobbyRankText></span>,
+        :<span className="flex items-center gap-2"><RankIcon tier={b.tier} size={24}/><LobbyRankText tier={b.tier}>{b.label||rName(b.tier)}</LobbyRankText><ExactRR rank={exactOver(b.exactLobbies,b.total)}/></span>,
       value:b=>b.tier},
     {column:{label:'Matches',fit:!party},cell:b=>b.total,value:b=>b.total},
     party&&{column:{label:'Avg Lobby',wide:true,align:'left'},max:'average lobby rank',
-      cell:b=><LobbyValue sum={b.lobbySum} count={b.lobbyCount}/>,value:b=>b.lobbyCount?b.lobbySum/b.lobbyCount:null},
+      cell:b=><LobbyValue sum={b.lobbySum} count={b.lobbyCount} exact={b.exactLobbies}/>,value:b=>lobbySortValue({sum:b.lobbySum,count:b.lobbyCount,exact:b.exactLobbies})},
     {column:{label:'K/D'},max:'K/D',
       cell:b=>b.kd==null?'—':b.kd.toFixed(2),
       props:b=>({className:toneClass(b.kd),title:`${b.totalKills} kills / ${b.totalDeaths} deaths`}),value:b=>b.kd},
@@ -96,7 +97,7 @@ export function duoRows(teammates){
     kd:t.deaths>0?t.kills/t.deaths:t.kills,
     acs:t.acsCount?t.acsSum/t.acsCount:null,
     performanceScore:t.performanceCount?t.performanceSum/t.performanceCount:null,
-    lobby:t.rankCount?t.rankSum/t.rankCount:null,
+    lobby:lobbySortValue({sum:t.rankSum,count:t.rankCount,exact:t.exactLobbies}),
     wr:decidedWinRate(t.wins,t.decided),
   }));
 }
@@ -111,7 +112,7 @@ export function DuoRoster({teammates}){
     return {key:t.key,cells:[
       <PlayerLink href={playerRouteUrl(t.name,t.tag)} name={t.name} tag={t.tag} className="max-w-full"/>,
       t.games,
-      <LobbyValue sum={t.rankSum} count={t.rankCount}/>,
+      <LobbyValue sum={t.rankSum} count={t.rankCount} exact={t.exactLobbies}/>,
       t.kd.toFixed(2),
       t.acs==null?'—':Math.round(t.acs),
       t.performanceScore==null?'—':Math.round(t.performanceScore),
