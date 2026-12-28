@@ -1,15 +1,13 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight} from 'lucide-react';
 import {
-  avgLabel,avgLabelShort,clutchTotals,rrPositionFromElo,computeRRStats,decidedWinRate,hexToRgb,MIN_RATED,overviewRecentMatches,PARTY_LABELS,
+  avgLabel,avgLabelShort,clutchTotals,decidedWinRate,hexToRgb,MIN_RATED,PARTY_LABELS,
   playerRouteUrl,rColor,rrSigned,tierRR,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
-import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
+import {useEngine,useIsMobile} from '@/app/hooks.js';
 import {TABLE_CELL,TABLE_FRAME,TABLE_HEAD,TABLE_HEAD_ROW} from '@/app/data-table.jsx';
 import {exactOver} from '@/engine/exact-ranks.mjs';
-import {ChartCard,ResultDot,TrendGradient,resultOf,useSvgId} from '@/app/ChartCard.jsx';
-import {lobbyAxis} from '@/engine/lobby-charts.mjs';
-import {ChartTooltip,ExactRR,exactLobbyTitle,Hint,InlineEmpty,LobbyRankText,PageHeading,PageLink,PartyIcon,PlacementToggle,RankIcon,toneClass} from '@/app/shared.jsx';
+import {ExactRR,exactLobbyTitle,Hint,InlineEmpty,LobbyRankText,PageHeading,PageLink,PartyIcon,PlacementToggle,RankIcon,toneClass} from '@/app/shared.jsx';
 import {cn} from '@/lib/utils';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
@@ -19,9 +17,8 @@ import {Separator} from '@/components/ui/separator';
 import {Skeleton} from '@/components/ui/skeleton';
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from '@/components/ui/table';
 
-// Dashboard layout from shadcn's blocks: lobby rank beside top teammates, the
-// act's 4×2 stat grid, clutch stats, then the last-20 RR card. Cards link to
-// the page with the full detail.
+// Lobby rank beside top teammates, followed by the act's 4×2 stat grid.
+// The Clutches page still imports ClutchCard below.
 
 const toneOf=tone=>tone==='rank-positive'?'text-positive':tone==='rank-negative'?'text-negative':'';
 
@@ -229,107 +226,6 @@ export function ActStatsCard({s}){
   );
 }
 
-// The recent window as a cumulative RR line, one dot per match coloured by
-// result, then the per-win/per-loss averages and the RR gained and lost. The
-// RR page keeps the full rank-axis chart and the longer ranges.
-export function RecentRRCard({matches}){
-  const fillId=useSvgId();
-  const [ref,measured]=useElementWidth();
-  const [active,setActive]=useState(null);
-  // Which way the pointer last moved over the line; the tooltip sits behind it.
-  const [heading,setHeading]=useState(null);
-  const lastPointerX=useRef(null);
-  const ordered=matches.filter(m=>Number.isFinite(m.myRR)).sort((a,b)=>(a.startedAtMs||0)-(b.startedAtMs||0));
-  const rr=computeRRStats(matches);
-  const gained=ordered.reduce((sum,m)=>sum+Math.max(0,m.myRR),0);
-  const lost=ordered.reduce((sum,m)=>sum+Math.min(0,m.myRR),0);
-  const net=ordered.length?gained+lost:null;
-  // The line starts at 0 before the oldest match and steps once per match.
-  let running=0;
-  const points=[{match:null,value:0},...ordered.map(m=>({match:m,value:running+=m.myRR}))];
-  const width=Math.max(120,measured||640),height=156,right=9,top=16,bottom=height-14;
-  // Include zero and keep ticks at least one RR apart for flat or tiny swings.
-  const {min,max,ticks}=lobbyAxis([-2,2,...points.map(p=>p.value)],4);
-  const tickLabel=value=>rrSigned(value,Number.isInteger(value)?0:1);
-  const left=12+7*Math.max(...ticks.map(v=>tickLabel(v).length));
-  const spacing=(width-left-right)/Math.max(1,points.length-1);
-  const x=i=>left+i*spacing;
-  const y=value=>bottom-(value-min)/(max-min)*(bottom-top);
-  const line=points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  // The tooltip trails the pointer like the RR page's trend (24 Nov 2026):
-  // moving right it sits left of the point, moving left on the right.
-  const pointerMove=event=>{
-    const dx=lastPointerX.current==null?0:event.clientX-lastPointerX.current;
-    lastPointerX.current=event.clientX;
-    if(dx)setHeading(dx>0?'right':'left');
-    const bounds=event.currentTarget.getBoundingClientRect();
-    const plotX=(event.clientX-bounds.left)*width/bounds.width;
-    setActive(Math.max(1,Math.min(points.length-1,Math.round((plotX-left)/spacing))));
-  };
-  const tip=active!=null?points[active]?.match&&points[active]:null;
-  const tipRank=tip&&Number.isFinite(tip.match.myPostRR)?rrPositionFromElo(tip.match.myPostRR,tip.match.myPostTierId):null;
-  const tipScore=tip?[tip.match.mapName,Number.isInteger(tip.match.myR)&&Number.isInteger(tip.match.opR)?`${tip.match.myR}–${tip.match.opR}`:null].filter(Boolean).join(', '):'';
-  const figures=[
-    ['Avg gain',rr.avgGain==null?'—':rrSigned(rr.avgGain,1),rr.avgGain!=null&&'text-positive',`${rr.wins} ${rr.wins===1?'win':'wins'}`],
-    ['Avg loss',rr.avgLoss==null?'—':rrSigned(-rr.avgLoss,1),rr.avgLoss!=null&&'text-negative',`${rr.losses} ${rr.losses===1?'loss':'losses'}`],
-    ['RR gained',rrSigned(gained,0),gained>0&&'text-positive'],
-    ['RR lost',rrSigned(-Math.abs(lost),0),lost<0&&'text-negative'],
-  ];
-  return (
-    <ChartCard id="overview-rr-title" title="RR trend"
-      note={`Last ${matches.length} ${matches.length===1?'match':'matches'}`}
-      figure={net!=null&&<span className={cn('text-sm font-medium tabular-nums',toneClass(net,0))}>
-        <Hint content={`Net RR across the ${ordered.length} of ${matches.length} matches with a recorded change`}>{rrSigned(net,0)} RR</Hint>
-      </span>}>
-      <div className="flex flex-col gap-4">
-        {ordered.length
-          ?<div ref={ref} className="relative" data-slot="recent-rr-line">
-            <svg className="chart-svg lobby-chart rr-trend-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
-              role="img" aria-label={`Cumulative RR across ${ordered.length} matches, net ${rrSigned(net,0)} RR`}
-              onPointerMove={pointerMove} onPointerDown={pointerMove} onPointerLeave={()=>{setActive(null);lastPointerX.current=null;}} style={{touchAction:'pan-y'}}>
-              <defs><TrendGradient id={fillId}/></defs>
-              {ticks.map(value=><g key={value} aria-hidden="true">
-                <line className="split" x1={left} x2={width-right} y1={y(value)} y2={y(value)}/>
-                <text x={left-8} y={y(value)+4} textAnchor="end">{tickLabel(value)}</text>
-              </g>)}
-              <path d={`${line} L${x(points.length-1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`} fill={`url(#${fillId})`}/>
-              <path className="line" d={line}/>
-              {/* The crosshair, dot and tooltip glide from match to match (25 Dec 2026,
-                  on request, after Spell UI's chart). x1/cx cannot transition, so
-                  both are drawn at 0 and moved by transform. */}
-              {tip&&<line className="pointer chart-glide" x1={0} y1={top} x2={0} y2={bottom} style={{transform:`translate(${x(active)}px, 0px)`}}/>}
-              {points.map(({match,value},i)=>match&&(
-                <circle key={match.matchId??i} className={`result-point ${resultOf(match)}`} cx={x(i)} cy={y(value)} r={Math.max(3,Math.min(4,spacing/3))}/>
-              ))}
-              {tip&&<circle className={`cursor-point chart-glide ${resultOf(tip.match)}`} cx={0} cy={0} r={5} style={{transform:`translate(${x(active)}px, ${y(tip.value)}px)`}}/>}
-            </svg>
-            {tip&&(
-              <ChartTooltip x={x(active)} y={Math.max(0,y(tip.value)-46)} width={width} side={heading==='right'?'left':'right'} className="tt-compact lobby-tip" glide>
-                <div className="lobby-tip-row main">
-                  <span><ResultDot match={tip.match}/>{tipRank&&<span style={{color:rColor(tipRank.tier)}}>{avgLabel(tipRank.tier)}, {tipRank.rr} RR</span>}</span>
-                  <span className={toneClass(tip.match.myRR,0)}>{rrSigned(tip.match.myRR,0)} RR</span>
-                </div>
-                <div className="lobby-tip-row"><span>{tipScore}</span><span>{Number.isFinite(tip.match.startedAtMs)&&new Date(tip.match.startedAtMs).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></div>
-              </ChartTooltip>
-            )}
-          </div>
-          :<InlineEmpty>No recorded RR changes in these matches</InlineEmpty>}
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4" aria-label="RR over the recent matches">
-          {figures.map(([label,value,className,note])=>(
-            <div key={label} className="min-w-0 bg-card px-4 py-3 max-sm:px-3.5">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="mt-1.5 flex items-baseline gap-2 text-xl leading-none font-semibold whitespace-nowrap tabular-nums">
-                <span className={className||undefined}>{value}</span>{note&&<span className="text-xs font-normal text-muted-foreground">{note}</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-xs text-muted-foreground">{ordered.length<matches.length?`${ordered.length} of ${matches.length} matches have a recorded RR change. `:''}Averages skip placements and 5-stacks.</p>
-      </div>
-    </ChartCard>
-  );
-}
-
 // How many whole table rows fit in a box: its height minus the header and the
 // frame's borders, over one body row's height; at least `min`. Re-measured
 // whenever the box resizes. Server render and phones keep `min`.
@@ -479,7 +375,7 @@ export function ClutchCard({matches,link=true,titleId='overview-clutch-title',de
 
 // Placeholder cards in the overview's shape while matches load, so the page
 // under the search is not empty: the phone stack, or on desktop the lobby and
-// teammates pair above the act stats and clutch cards.
+// teammates pair above the act stats.
 function OverviewSkeleton({mobile}){
   if(mobile)return (
     <div className="flex flex-col gap-4" aria-hidden="true" data-slot="overview-skeleton">
@@ -497,7 +393,6 @@ function OverviewSkeleton({mobile}){
         <Skeleton className="h-64 rounded-xl"/>
       </div>
       <Skeleton className="h-48 rounded-xl"/>
-      <Skeleton className="h-60 rounded-xl"/>
     </div>
   );
 }
@@ -507,15 +402,12 @@ export function OverviewPage(){
   const mobile=useIsMobile();
   if(s.hasAnalysis&&s.analysisState==='loading')return <OverviewSkeleton mobile={mobile}/>;
   if(!s.hasAnalysis||!s.overviewStats||!s.allMatches.length||s.analysisState!=='ready')return null;
-  const recent=overviewRecentMatches(s.allMatches);
   return (
     <div className="flex flex-col gap-4">
       <PageHeading id="overview-title" title="Overview"/>
       <PlacementToggle/>
       <KpiCards s={s}/>
       <ActStatsCard s={s}/>
-      <ClutchCard matches={s.allMatches}/>
-      <RecentRRCard matches={recent}/>
     </div>
   );
 }

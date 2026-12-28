@@ -74,24 +74,6 @@ test('without rated lobbies the lobby rank card says so',async()=>{
   assert.match(html,/Avg lobby rank Lobby Rank No rated lobbies yet $/);
 });
 
-test('the recent RR card sums every recorded change while per-game averages use eligible matches only',async()=>{
-  const at=i=>Date.UTC(2026,9,1,12)+i*3600000;
-  const m=(i,rr,extra={})=>({matchId:'m'+i,startedAtMs:at(i),won:rr>0,myRR:rr,myPostRR:1500+i*5,myTierId:15,partySize:1,...extra});
-  const matches=[m(1,20),m(2,-15),m(3,24),m(4,-10,{partySize:5}),{matchId:'m5',startedAtMs:at(5),won:true,myRR:null}];
-  const html=await renderHtml(PAGE,'RecentRRCard',{matches});
-  const t=text(html);
-  assert.match(t,/RR trend \+19 RR Last 5 matches /);
-  assert.match(t,/Avg gain \+22\.0 2 wins Avg loss −15\.0 1 loss RR gained \+44 RR lost −25 /);
-  assert.match(t,/4 of 5 matches have a recorded RR change\. Averages skip placements and 5-stacks\./);
-  // Result fills depend on the shared .lobby-chart ancestor.
-  assert.match(html,/class="chart-svg lobby-chart rr-trend-svg"/);
-  assert.match(html,/stop-color="#2dd4bf"/);
-  assert.match(html,/class="split"/);
-  // One result dot per recorded change, none for the starting point.
-  assert.equal([...html.matchAll(/class="result-point (win|loss|draw)"/g)].length,4);
-  assert.doesNotMatch(html,/role="tablist"/);
-});
-
 test('act stats keep all eight figures in one grid',async()=>{
   const matches=[{won:true},{won:true},{won:false},{won:null}];
   const html=await renderHtml(PAGE,'ActStatsCard',{s:state([],matches)});
@@ -137,17 +119,6 @@ test('overview is built from shadcn cards with no scrolling lists',()=>{
   assert.doesNotMatch(source,/overflow-y-auto|Most-played lobbies/);
 });
 
-test('an all-draw window shows no averages, and a window without RR says so',async()=>{
-  const draws=[1,2].map(i=>({matchId:'d'+i,startedAtMs:i,won:null,myRR:0,myPostRR:1500,myTierId:15,partySize:1}));
-  const t=text(await renderHtml(PAGE,'RecentRRCard',{matches:draws}));
-  // A zero has no sign (17 Dec 2026, on request): "0", not "+0" or "−0".
-  assert.match(t,/ 0 RR /);
-  assert.match(t,/Avg gain — 0 wins Avg loss — 0 losses RR gained 0 RR lost 0 /);
-  const none=text(await renderHtml(PAGE,'RecentRRCard',{matches:[{matchId:'x',won:true,myRR:null}]}));
-  assert.match(none,/No recorded RR changes in these matches/);
-  assert.doesNotMatch(none,/ RR trend [+−]/);
-});
-
 test('top teammates sit beside the lobby rank card as rows with matches, win rate and RR',async()=>{
   const mate=(name,games,wins,decided,rrTotal,rrCount)=>({key:name,name,tag:'EUW',games,wins,decided,rrTotal,rrCount,kills:1,deaths:1});
   const teammates=[mate('Orange',18,10,16,42,15),mate('Unfair',14,5,14,-30,14),mate('Sevire',8,4,8,0,0),mate('Fourth',4,2,4,8,4),mate('Extra',2,1,2,1,2)];
@@ -168,10 +139,10 @@ test('top teammates sit beside the lobby rank card as rows with matches, win rat
   assert.doesNotMatch(text(kpis),/Net RR/);
 });
 
-test('the overview no longer carries the full RR trend chart',()=>{
+test('overview ends after act stats and leaves RR and clutches on their own pages',()=>{
   const source=readFileSync(new URL('../src/app/pages/Overview.jsx',import.meta.url),'utf8');
-  assert.doesNotMatch(source,/RRTrendChart|setRRTrendRange|<Tabs/);
-  const order=['<KpiCards s={s}/>','<ActStatsCard s={s}/>','<ClutchCard matches={s.allMatches}/>','<RecentRRCard matches={recent}/>'].map(tag=>source.indexOf(tag));
+  assert.doesNotMatch(source,/RecentRRCard|<ClutchCard|RRTrendChart|setRRTrendRange|<Tabs/);
+  const order=['<KpiCards s={s}/>','<ActStatsCard s={s}/>'].map(tag=>source.indexOf(tag));
   assert.ok(order.every((at,i)=>at>0&&(!i||at>order[i-1])),String(order));
   // Recent matches left the overview (23 Nov 2026); the Matches page lists them.
   assert.doesNotMatch(source,/RecentMatchesCard|Recent matches/);
@@ -211,26 +182,8 @@ test('cards whose title says it all carry no description line',async()=>{
   assert.match(overview,/<CardDescription>\{win\} won of \{total\} opportunities[{<]/);
 });
 
-test('the overview RR line uses the RR page tooltip: two short lines that trail the pointer',async()=>{
-  const {readFileSync}=await import('node:fs');
-  const source=readFileSync(new URL('../src/app/pages/Overview.jsx',import.meta.url),'utf8');
-  const card=source.slice(source.indexOf('export function RecentRRCard'),source.indexOf('function useRowsThatFit'));
-  const tooltip=card.slice(card.indexOf('<ChartTooltip'),card.indexOf('</ChartTooltip>'));
-  assert.match(tooltip,/side=\{heading==='right'\?'left':'right'\} className="tt-compact lobby-tip"/);
-  assert.equal((tooltip.match(/className="lobby-tip-row/g)||[]).length,2);
-  assert.match(tooltip,/\{avgLabel\(tipRank\.tier\)\}, \{tipRank\.rr\} RR<\/span>/);
-  for(const gone of [/so far/,/tt-key/,/RESULT_LABEL/,/match \{active\} of/])assert.doesNotMatch(tooltip,gone);
-  assert.match(card,/if\(dx\)setHeading\(dx>0\?'right':'left'\)/);
-});
-
-test('the overview RR crosshair, dot and tooltip glide by transform, and not under reduced motion',async()=>{
-  const {readFileSync}=await import('node:fs');
-  const read=file=>readFileSync(new URL(`../src/${file}`,import.meta.url),'utf8');
-  const source=read('app/pages/Overview.jsx');
-  const card=source.slice(source.indexOf('export function RecentRRCard'),source.indexOf('function useRowsThatFit'));
-  assert.match(card,/className="pointer chart-glide" x1=\{0\}/);
-  assert.match(card,/cursor-point chart-glide \$\{resultOf\(tip\.match\)\}/);
-  assert.match(card,/<ChartTooltip [^\n]* glide>/);
+test('shared chart tooltips still support optional glide and respect reduced motion',async()=>{
+  const read=file=>readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
   const css=read('index.css');
   assert.match(css,/\.chart-glide \{ transition: transform/);
   assert.match(css,/prefers-reduced-motion: reduce\) \{ \.chart-glide \{ transition: none; \} \}/);

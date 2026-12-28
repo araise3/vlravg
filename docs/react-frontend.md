@@ -313,24 +313,8 @@ pickers, and every toggle.
 - Act stats: the eight act figures (K/D, ACS, PS, ADR, KAST, playtime,
   matches, win rate) as one 4×2 hairline grid, 2×4 on phones. The match
   count lost its W/L/D split on 24 Nov 2026, on request.
-- Clutch stats: 1v1–1v5 win rate with a `Progress` bar and counts (five
-  columns at every width), the attempted share as a badge, and the
-  won/lost/saved split as one segmented bar. The tiles have the pre-React
-  colours again (`CLUTCH_COLORS`: 1v1 green `#22c55e`, teal, blue, indigo,
-  1v5 purple `#a855f7`, white text); a tile with no situations stays neutral.
-  Like the cards above, it links to its full page (Clutches, beside the
-  attempted badge); the Clutches page shows the same card at the top without
-  the link (22 Nov 2026). On phones the attempted share moves from the badge
-  into the description line, so the title stays on one line beside the link.
-- RR trend, last 20 matches (`RecentRRCard`), replacing the full trend chart
-  on request (17 Nov 2026). Since 28 Dec 2026 it uses the shared `ChartCard`
-  header, teal `TrendGradient` and two-line tooltip. The SVG needs
-  `.lobby-chart` for the win, loss and draw fills on both dots and cursor.
-  The scale shows cumulative RR from zero. Below it are avg gain, avg loss, RR gained and RR
-  lost. Net and the gained/lost totals sum every recorded RR change in the
-  window; the averages use RR-eligible matches only (no placements or
-  5-stacks), as the footnote says. No range tabs; the RR page keeps the
-  rank-axis chart and the longer ranges.
+- Overview ends after Act stats. Since 28 Dec 2026 the RR trend and clutch
+  summary appear only on RR Breakdown and Clutches respectively.
 - Card actions link to the full pages. The Recent matches table (latest 8
   with map art) was removed on 23 Nov 2026, on request; the Matches page
   lists every match.
@@ -357,8 +341,8 @@ stack. Servers gained Total RR: your net recorded RR change on that server
 coverage count is in the cell's tooltip).
 
 Removed: the "Most-played lobbies" preview, the scrolling recent-match list,
-the "Net RR (last 20)" KPI card and the full RR trend chart (both folded
-into the last-20 RR card).
+the "Net RR (last 20)" KPI card, both versions of the RR trend and the
+clutch summary.
 
 ## Charts (17 Nov 2026)
 
@@ -397,14 +381,8 @@ All hand-built charts follow one system, checked against the dataviz method:
   rank after ("Rad 666 RR"); result, duo, date and match number stay in the
   point's aria-label. It trails the pointer: moving right it sits left of the
   point, moving left on the right, unless that side lacks room
-  (`chartTooltipPlacement`, measured on the tooltip's own width). The
-  Overview's RR line (`RecentRRCard`) got the same tooltip and placement the
-  same day; its rank line shows only when the match recorded the rank after.
-  Since 25 Dec 2026 (on request, after Spell UI's chart) that card's
-  crosshair, dot and tooltip glide between matches in 200 ms (`.chart-glide`,
-  `ChartTooltip`'s `glide`) instead of jumping; they appear in place on
-  entering the chart and jump as before under reduced motion.
-  So did RR by session (`RRSessionChart`): the net with games and record
+  (`chartTooltipPlacement`, measured on the tooltip's own width).
+  RR by session (`RRSessionChart`) shows the net with games and record
   ("+30  5 games, 4–1"), then the rank after; the date and times stay in the
   bar's aria-label.
   Keyboard focus and the other charts keep the old placement (right,

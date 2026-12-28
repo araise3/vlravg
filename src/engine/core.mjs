@@ -4177,11 +4177,6 @@ function computeWintradeSignals(matches,partyScope,playerPuuid,playerName,player
   }).sort((a,b)=>b.score-a.score||b.encounters-a.encounters||b.lastSeen-a.lastSeen);
 }
 
-const OVERVIEW_RECENT_MATCH_LIMIT=20;
-function overviewRecentMatches(matches){
-  return [...matches].sort((a,b)=>(b.startedAtMs||0)-(a.startedAtMs||0)).slice(0,OVERVIEW_RECENT_MATCH_LIMIT);
-}
-
 function decidedWinRate(wins,decided){return decided>0?wins/decided*100:null;}
 // Win rates show one decimal; the colour follows the shown value, so 50.0% stays neutral.
 function winRateLabel(rate){return rate==null?'—':rate.toFixed(1)+'%';}
@@ -5078,7 +5073,7 @@ export {
   // presentation helpers
   overviewStatValues,PARTY_LABELS,PER_PAGE,MIN_RATED,RANK_MAP,rName,rColor,rClass,avgLabel,avgLabelShort,tierRR,lobbyRankText,hexToRgb,
   seasonOptionCountText,playerRouteUrl,PUUID_RE,
-  nameHistoryActRange,computeWintradeSignals,overviewRecentMatches,decidedWinRate,
+  nameHistoryActRange,computeWintradeSignals,decidedWinRate,
   winRateLabel,winRateTone,rrSigned,computeRRStats,isRREligible,rrPositionFromElo,
   rrMovementRows,rrMovementXAxis,rrPayoutEstimates,rrMarginAdjusted,RR_MARGIN_REFERENCE,rrPayoutEvenPoint,rrPayoutSegments,rrScopedMatches,RR_RANGES,RR_SESSION_RANGES,
   rrDuoInfo,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,lobbyTeamsChartRows,
