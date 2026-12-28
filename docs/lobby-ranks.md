@@ -103,6 +103,19 @@ because its upload is only compared once the match is archived.
 Checked with the owner's first two real matches: all 20 ranks fit, the RR of two
 players equal the RR history, and the averages are those of Vesper.
 
+## Imported from Ascend
+
+On 28 December 2026, on request, the ranks that the owner's patched Ascend had
+saved were put in once: 194 ranked matches from 10 November to 27 December, with
+the source `b3ef6d32` instead of a PC. It is blocked, so nothing can be sent under
+that name, and `block b3ef6d32 --uploads` would take all of them out again.
+
+Ascend saves everyone's rank and RR as its live board showed them, but leaves out
+unranked players. Those are 0 where the match itself says unranked. Before the
+import, 972 of 973 RR were the `rr_before_update` of the RR history. The other one
+was left out. The site compared every match as usual: 193 are verified, 9 single
+ranks differ from the match and are withheld, and one match isn't archived yet.
+
 ## PCs and report
 
 Run by the owner, signed in to wrangler. `--local` uses the local database.

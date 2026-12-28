@@ -224,13 +224,14 @@ function TileRank({rank}){
 // Without exact ranks from Vesper there is no RR. The exact average has its RR
 // beside it, like the players in the opened card.
 // The RR here is a lighter grey than in the roster: it stands on the map picture.
-function LobbyRank({m,rank,exact,className}){
+// Phones have no room for the full rank name beside it (`short`).
+function LobbyRank({m,rank,exact,short=false,className}){
   if(exact?.lobby){
     const {tier,rr}=exact.lobby;
     return (
       <Hint asChild content={'Average lobby: '+exactRankText(exact.lobby)}>
         <span className={cn('whitespace-nowrap',className)} data-slot="lobby-rank">
-          <span className={RANK_TEXT[rClass(tier)]}>{avgLabel(tier)}</span>{' '}
+          <span className={RANK_TEXT[rClass(tier)]}>{short?avgLabelShort(tier):avgLabel(tier)}</span>{' '}
           <span className="ml-1 font-medium tabular-nums text-zinc-300" data-slot="exact-rr">{rr} RR</span>
         </span>
       </Hint>
@@ -390,7 +391,7 @@ export function MobileMatchCard({m,s,maps,agents,open,onOpenChange}){
                 {m.myR!=null&&m.opR!=null?<>{m.myR}<span className="mx-0.5 text-sm font-normal text-zinc-500">:</span><span className="text-zinc-400">{m.opR}</span></>:'—'}
               </span>
               {m.postReset&&<Hint asChild content="Placement-week game after a total rank reset"><Badge variant="outline" className="px-1 py-0 text-[9px] uppercase">Plac.</Badge></Hint>}
-              <LobbyRank m={m} rank={v.rank} exact={exact} className="ml-auto shrink-0 text-xs font-semibold"/>
+              <LobbyRank m={m} rank={v.rank} exact={exact} short className="ml-auto shrink-0 text-xs font-semibold"/>
               <RRChange m={m} v={v} className="shrink-0 text-[15px]"/>
             </span>
             <span className="flex min-w-0 items-center gap-x-2 text-xs tabular-nums text-muted-foreground">

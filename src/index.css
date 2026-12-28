@@ -441,7 +441,7 @@
    aligned from card to card. The map splash is a faded backdrop on the
    right; the result colours the left edge and a faint wash behind the tile. */
 .mc-row { position: relative; isolation: isolate; display: grid; width: 100%; padding: 10px 16px 10px 14px; text-align: left; cursor: pointer;
-  --mc-gap: 32px; grid-template-columns: minmax(0, 172px) 76px calc(218px + var(--mc-gap)) minmax(0, 1.25fr) minmax(140px, .75fr) minmax(56px, .45fr) 16px; align-items: center; column-gap: 0;
+  --mc-gap: 32px; grid-template-columns: minmax(0, 172px) 76px calc(218px + var(--mc-gap)) minmax(0, 1fr) 155px 72px 16px; align-items: center; column-gap: 0;
   border-left: 3px solid var(--result-color); background: linear-gradient(90deg, color-mix(in oklab, var(--result-color) 10%, transparent), transparent 34%); }
 .mc-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -3px; border-radius: 11px; }
 .mc-backdrop { position: absolute; inset: 0 0 0 auto; z-index: -1; width: min(64%, 560px); overflow: hidden; pointer-events: none; }
@@ -451,7 +451,9 @@
 /* Spacing follows how related cells are: agent and map sit together (12px),
    K/D/A, ACS and PS form one performance group (14px apart), and the groups
    (who and where, result, performance, server, RR) are 32px apart; the
-   average lobby sits 16px after the server. */
+   average lobby sits 16px after the server. The lobby and RR tracks are fixed
+   and fit "Ascendant 3 88 RR" and a shielded "-18" in its box, which ran into
+   each other in a shared remainder (28 Dec 2026). */
 .mc-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* The result belongs with the map, so it follows the lead cell 16px later;
    the other groups are --mc-gap apart. The lead column is capped at 140px,
@@ -563,6 +565,14 @@
 .match-rr-change.zero { color: #a1a1aa; }
 .match-rr-change.shielded { padding: 0 5px; border-radius: 6px; background: rgba(37,99,235,.1); box-shadow: 0 0 0 1px #60a5fa, 0 0 0 2px rgba(96,165,250,.12); }
 .match-rr-change.shielded svg { width: 13px; height: 13px; flex-shrink: 0; color: #60a5fa; }
+/* The narrowest phones: the lobby's exact RR and a shielded change ran under the
+   arrow. The box alone marks the shield, and beside a refund or bonus, or on
+   still narrower phones, the RR stay for the opened card. */
+@media (max-width: 374px) {
+  .match-card.mobile .match-rr-change.shielded svg,
+  .match-card.mobile span:has(> .mc-rr-value) > [data-slot="lobby-rank"] [data-slot="exact-rr"] { display: none; }
+}
+@media (max-width: 355px) { .match-card.mobile [data-slot="lobby-rank"] [data-slot="exact-rr"] { display: none; } }
 .match-card-details { padding: 18px 12px; border-top: 1px solid #222; background: #101012; }
 /* Opened card: rank before → after, with a 100 RR bar below Immortal. The
    base fill takes the rank colour (currentColor); the change is green or red. */

@@ -59,6 +59,7 @@ test('a card shows the exact averages and every player’s RR, and without them 
   assert.equal((html.match(/data-slot="exact-rr"/g)||[]).length,13);
   assert.match(html,/Average lobby Immortal 1, 10 RR\./);
   const phone=await render('MobileMatchCard');
+  assert.match(text(phone),/Win 13 : 5 Immo 1 10 RR \+19/);
   assert.match(text(phone),/Your team KD PS Asc 3 88 RR/);
   // One player's RR is unknown: only the averages without them are exact.
   store.putExactRanks(match.matchId,ranks.map((p,i)=>i===7?{...p,rr:null}:p));
