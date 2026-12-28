@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,ChevronDown,ExternalLink,Search} from 'lucide-react';
+import {ArrowRight,ChevronDown,ExternalLink,History,Search} from 'lucide-react';
 import {
   requestSeasonDropdown,rColor,rName,
   selectSeasonOption,setSearchText,submitSearch,
@@ -225,9 +225,10 @@ export function SearchHeader({nav=null}){
   const landing=!s.hasAnalysis&&s.activePage==='overview';
   const info=s.headerInfo;
   const searchText=useSearchText();
-  const history=useRecentSearches(searchText,s);
   const [showRecent,setShowRecent]=useState(false);
-  const recentOpen=showRecent&&history.matches.length>0;
+  const historyButton=useRef(null);
+  const history=useRecentSearches(showRecent==='all'?'':searchText,s);
+  const recentOpen=showRecent==='all'||(showRecent&&history.matches.length>0);
   const compactTracker=useCompactTracker(inputRef,info,searchText);
   useSignal(s.searchShakeSignal,()=>{setShaking(false);requestAnimationFrame(()=>setShaking(true));});
   useSignal(s.searchFocusSignal,()=>inputRef.current?.focus());
@@ -255,7 +256,14 @@ export function SearchHeader({nav=null}){
       <PopoverAnchor asChild data-slot="input-group">
       <InputGroup className={cn(height,'min-w-0 flex-1 max-sm:basis-full',landing?GLASS:GLASS_LOADED,shaking&&'animate-[shake-bar_.4s_ease]')}
         onAnimationEnd={()=>setShaking(false)}>
-        <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
+        <InputGroupAddon>
+          {landing?<Search aria-hidden="true"/>:
+            <InputGroupButton ref={historyButton} type="button" size="icon-sm" aria-label="Recent searches"
+              title="Recent searches" aria-haspopup="dialog" aria-expanded={recentOpen}
+              onClick={()=>setShowRecent(recentOpen?false:'all')} onKeyDown={history.navigate}>
+              <History aria-hidden="true"/>
+            </InputGroupButton>}
+        </InputGroupAddon>
         <InputGroupInput ref={inputRef} value={searchText} onChange={event=>{setSearchText(event.target.value);setShowRecent(true);}}
           onFocus={()=>setShowRecent(true)} onClick={()=>setShowRecent(true)}
           onKeyDown={event=>{
@@ -282,8 +290,11 @@ export function SearchHeader({nav=null}){
         className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) overflow-y-auto p-1 scrollbar-list"
         onOpenAutoFocus={event=>event.preventDefault()} onCloseAutoFocus={event=>event.preventDefault()}
         onEscapeKeyDown={()=>inputRef.current?.focus()}
-        onInteractOutside={event=>{if(event.target===inputRef.current)event.preventDefault();}}>
-        <RecentSearches history={history} onPick={()=>setShowRecent(false)}/>
+        onInteractOutside={event=>{
+          if(event.target===inputRef.current||historyButton.current?.contains(event.target))event.preventDefault();
+        }}>
+        {history.matches.length?<RecentSearches history={history} onPick={()=>setShowRecent(false)}/>:
+          <p className="px-3 py-4 text-sm text-muted-foreground">No recent searches yet.</p>}
       </PopoverContent>
       </Popover>
       {!landing&&(
@@ -335,7 +346,7 @@ export function SearchHeader({nav=null}){
 }
 
 // Under the page tabs a status line slides open while matches load: the
-// current step on the left, the matches so far on the right (28 Dec 2026, on
+// current step in the centre, the matches so far on the right (28 Dec 2026, on
 // request). Otherwise it is closed and takes no room. It sits below the tabs,
 // so they never move. Closing keeps the last text until it is out of sight.
 // Screen readers get every status, also the final ones.
@@ -349,10 +360,12 @@ function HeaderStatus(){
       <div data-slot="header-loading" data-open={open||undefined} aria-hidden="true"
         className="-mt-3 grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,margin-top,opacity] duration-300 ease-out data-open:mt-0 data-open:grid-rows-[1fr] data-open:opacity-100 data-open:delay-150 motion-reduce:transition-none">
         <div className="min-h-0 overflow-hidden">
-          <div className="flex h-5 items-center gap-2 px-1 text-xs text-muted-foreground tabular-nums">
-            {open&&<Spinner className="size-3.5 shrink-0"/>}
-            <span className="min-w-0 flex-1 truncate">{last.current}</span>
-            <LoadedCount count={s.allMatches.length}/>
+          <div className="relative flex h-5 items-center justify-center px-1 text-xs text-muted-foreground tabular-nums">
+            <div className="relative max-w-[55%]">
+              {open&&<Spinner className="absolute top-1/2 right-full mr-2 size-3.5 -translate-y-1/2"/>}
+              <span className="block truncate text-center">{last.current}</span>
+            </div>
+            <div className="absolute right-1"><LoadedCount count={s.allMatches.length}/></div>
           </div>
         </div>
       </div>

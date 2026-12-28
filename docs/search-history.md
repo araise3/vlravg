@@ -1,14 +1,15 @@
 # Recent searches
 
-Focus the search field or open the mobile search sheet to see up to eight
+Focus the search field, use the history button on a loaded profile, or
+open the mobile search sheet to see up to eight
 recent players. Typing filters the list by Riot ID. Arrow keys move between
 players and Enter opens one. The normal search button still submits the text.
 Use the × beside a player to remove it or Clear all on the unfiltered list.
 
-Only a submitted search with a resolved account enters the list. Pro handles
+Submitted searches and direct profile visits enter the list after the account resolves. Pro handles
 and PUUIDs appear under the returned Riot ID. Picking a row searches by PUUID
-so the next lookup can refresh a changed name. Opening a profile URL, changing
-acts, typing or failing an account lookup leaves the list alone.
+so the next lookup can refresh a changed name. Changing acts, typing or
+failing an account lookup leaves the list alone.
 
 The browser stores name, tag, PUUID, region and the equipped card ID when available
 under `vlravg:recent-searches` and

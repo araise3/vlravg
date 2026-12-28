@@ -1,5 +1,4 @@
-// Deliberate searches only. The speculative archive cache also contains
-// profiles opened by URL and must never populate this list.
+// Only resolved searches and profile visits. Never copy speculative cache entries.
 export const HISTORY_KEY='vlravg:recent-searches';
 const LIMIT=8;
 const uuid=value=>typeof value==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value);

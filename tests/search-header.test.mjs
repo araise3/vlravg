@@ -258,6 +258,10 @@ test('desktop page tabs are the search card bottom row, as wide as the search ro
   // Below the tabs a line with the step and the matches so far opens only while
   // matches load (28 Dec 2026, on request); closed it takes no room.
   assert.match(header,/const open=!!\(s\.statusSpin&&s\.statusText\)/);
+  assert.match(header,/className="block truncate text-center">\{last.current\}/);
+  assert.match(header,/className="absolute right-1"><LoadedCount/);
+  assert.match(header,/aria-label="Recent searches"/);
+  assert.match(src('engine/core.mjs'),/fromUrl:true,initialAct:route.act,remember:true/);
   assert.match(header,/data-slot="header-loading" data-open=\{open\|\|undefined\} aria-hidden="true"\s+className="-mt-3 grid grid-rows-\[0fr\] opacity-0 [^"]*data-open:mt-0 data-open:grid-rows-\[1fr\]/);
   // The step's text leaves the count to the right end of the line.
   assert.doesNotMatch(src('engine/core.mjs'),/setStatus\([^\n]*Showing[^\n]*,true\)/);

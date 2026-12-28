@@ -95,7 +95,7 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   equal-width pills; below 900px the eight pills form an even 4 by 2 grid.
   The loading bar runs along the card's bottom edge (`HeaderProgress`,
   absolute, 2px). Since 28 Dec 2026 (on request) a status line slides open
-  under the tabs while matches load, with the current step on the left and the
+  under the tabs while matches load, with the current step centred and the
   matches so far on the right (`HeaderStatus`); it closes again when they are
   in and screen readers get every status. Loading never moves the tabs;
   a live load checked this from the first page to the last. An underline

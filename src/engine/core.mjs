@@ -1039,7 +1039,7 @@ function loadPlayerFromRoute(){
   onManualInput();
   seasonValue='';
   emit();
-  runAnalysis(undefined,{fromUrl:true,initialAct:route.act});
+  runAnalysis(undefined,{fromUrl:true,initialAct:route.act,remember:true});
 }
 
 const PAGE_TITLES={overview:'vlravg — Average Lobby Rank & Valorant Stats',duos:'Duos — vlravg',matches:'Match History — vlravg','lobby-rank':'Lobby Rank — vlravg',servers:'Servers — vlravg',rr:'RR Breakdown — vlravg',clutches:'Clutches — vlravg',names:'Name History — vlravg'};
