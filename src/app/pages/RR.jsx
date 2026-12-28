@@ -1,18 +1,19 @@
-import {Fragment,memo,useId,useRef,useState} from 'react';
+import {Fragment,memo,useRef,useState} from 'react';
 import {
-  avgLabel,avgLabelShort,buildRRScoreRows,computeRRStats,rrDuoInfo,rrMovementRows,rrMovementXAxis,
+  avgLabel,avgLabelShort,rColor,buildRRScoreRows,computeRRStats,rrDuoInfo,rrMovementRows,rrMovementXAxis,
   RR_MARGIN_REFERENCE,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
   scoreMarginDistribution,setRRMovementZoomTier,setRRRange,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
 import {ChartFrame,ChartTooltip,EmptyState,Hint,PageHeading,PlacementToggle,RankIcon,SortableTable,TableSection,toneClass} from '@/app/shared.jsx';
-import {ZOOM_FROM,ZoomStrip} from '@/app/ZoomStrip.jsx';
+import {ChartCard,LineToggles,ResultDot,Segments,Tip,movedTo,resultOf,useJustChanged,useSvgId} from '@/app/ChartCard.jsx';
+import {lobbyAxis,smoothPath} from '@/engine/lobby-charts.mjs';
+import {useWheelZoom,ZOOM_FROM,ZoomStrip} from '@/app/ZoomStrip.jsx';
 import {cn} from '@/lib/utils';
 import {Card,CardAction,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
 import {Progress} from '@/components/ui/progress';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
-import {ToggleGroup,ToggleGroupItem} from '@/components/ui/toggle-group';
 
 const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
 const toneOf=tone=>tone==='rank-positive'?'text-positive':tone==='rank-negative'?'text-negative':'';
@@ -160,7 +161,9 @@ export function RRTrendChart({matches,range}){
   // The part shown after dragging the strip below: [from,to] in slots,
   // null for all. It ends when the range menu or a new match changes the points.
   const [zoomed,setZoom]=useState(null);
-  const fillId=`rr-trend-fill-${useId().replace(/[^\w-]/g,'')}`;
+  const [svgRef,wheelZoom]=useWheelZoom();
+  const morph=useJustChanged(range);
+  const fillId=useSvgId();
   const compact=useIsMobile();
   const showDuos=range!=='all';
   const scoped=rrScopedMatches(matches,range);
@@ -190,25 +193,22 @@ export function RRTrendChart({matches,range}){
   // The axis spans the ranks played, padded to the nearest 50 RR.
   const drawn=[...values,...gaps.filter(gap=>gap.start!=null).map(gap=>gap.start)];
   const min=Math.max(0,Math.floor((Math.min(...drawn)-15)/50)*50),max=Math.max(min+50,Math.ceil((Math.max(...drawn)+15)/50)*50);
-  // Rank bands on the left, an Immortal+ RR scale on the right, dates below.
+  // Rank and RR on the left, dates below, like the average lobby rank (28 Dec
+  // 2026, on request). Every grid line names its rank, so the rank column, the
+  // RR scale on the right and the dashed rank thresholds are gone.
   const zoomable=points.length>=ZOOM_FROM;
-  const height=(compact?240:290)+(zoomable?26:0),top=22,bottom=height-(zoomable?52:26);
+  const height=(compact?225:250)+(zoomable?18:0),top=22,bottom=height-(zoomable?42:24);
   const y=value=>bottom-(value-min)/(max-min)*(bottom-top);
-  const rrStep=max>2100?[25,50,100,200,250,500,1000].find(step=>step*(bottom-top)/(max-min)>=(compact?30:36))??1000:null;
-  const rrTicks=[];
-  if(rrStep)for(let value=2100+Math.max(0,Math.ceil((min-2100)/rrStep))*rrStep;value<=max;value+=rrStep)if(value>=min)rrTicks.push(value);
-  // Charts that reach Immortal+ drop the left rank column (21 Nov 2026, on
-  // request): Immortal 1–3 are thin leaderboard bands and Radiant has no top,
-  // so a big climb squeezed three labels at the bottom under one huge empty
-  // Radiant band. Each rank threshold becomes an unlabelled dashed line; the
-  // threshold labels and rank-up icons added with it were removed on request
-  // (22 Nov 2026). Charts below Immortal keep their 100-RR bands.
-  const thresholdMode=max>2100;
-  const left=thresholdMode?(compact?8:12):(compact?58:72),right=rrTicks.length?(compact?32:44):(compact?10:16);
+  const rrStep=[25,50,100,200,500,1000].find(step=>(max-min)/step<=(compact?6:7.5))??2000,rrTicks=[];
+  // Counted from Immortal's 0 RR, so big steps read 0, 200, 400.
+  for(let value=2100+Math.ceil((min-2100)/rrStep)*rrStep;value<=max;value+=rrStep)rrTicks.push(value);
+  const left=compact?66:74,right=compact?8:16;
   const width=Math.max(left+right+2,measured||872),plotWidth=width-left-right;
   const slots=rrTrendSlots(points.length,gaps);
   const zoomKey=`${range} ${points.length}`,chosenZoom=zoomable&&zoomed?.key===zoomKey?zoomed.view:null;
   const zoom=chosenZoom??[0,slots.at(-1)];
+  const changeZoom=view=>{setActive(null);setZoom(view&&{key:zoomKey,view});};
+  wheelZoom.current=zoomable?{view:zoom,setView:changeZoom,total:slots.at(-1),least:10,left,width:plotWidth,svgWidth:width}:null;
   const spacing=points.length>1?plotWidth/(zoom[1]-zoom[0]):plotWidth;
   const x=i=>points.length===1?left+plotWidth/2:left+(slots[i]-zoom[0])*spacing;
   const inView=i=>points.length===1||(slots[i]>=zoom[0]-.01&&slots[i]<=zoom[1]+.01);
@@ -216,7 +216,10 @@ export function RRTrendChart({matches,range}){
   // Whole marks at the edges while everything shows, cut off when zoomed.
   const clipPad=chosenZoom?0:8;
   const bands=rrTrendRankBands(points,min,max);
-  const rankLines=bands.slice(1).map(band=>band.start);
+  const tickLabel=value=>{
+    const rr=value>=2100?value-2100:value%100;
+    return avgLabelShort((bands.find(band=>value<band.end)??bands.at(-1)).tier)+(rr||value>=2100?` ${rr}`:'');
+  };
   // The solid line breaks at a gap; a dashed one crosses it to the next match's
   // reported start, or to that match itself when no start was reported.
   const runs=[[]],gapLines=[];
@@ -235,8 +238,7 @@ export function RRTrendChart({matches,range}){
   const dateLabel=m=>Number.isFinite(m.startedAtMs)?new Date(m.startedAtMs).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'Date unavailable';
   const matchLabel=m=>[m.mapName??m.map,Number.isInteger(m.myR)&&Number.isInteger(m.opR)?`${m.myR}–${m.opR}`:null].filter(Boolean).join(', ');
   const shownSlots=slots.slice(firstShown,firstShown+shownCount).map(slot=>slot-slots[firstShown]);
-  const dateTicks=shownCount?rrTrendDateTicks(points.slice(firstShown,firstShown+shownCount),chosenZoom?Math.max(1,shownSlots.at(-1)*spacing):plotWidth,compact?76:104,dateLabel,shownSlots).map(tick=>({...tick,i:tick.i+firstShown})):[];
-  const resultClass=m=>m.won===true?'win':m.won===false?'loss':'draw';
+  const dateTicks=shownCount?rrTrendDateTicks(points.slice(firstShown,firstShown+shownCount),chosenZoom?Math.max(1,shownSlots.at(-1)*spacing):plotWidth,compact?76:120,dateLabel,shownSlots).map(tick=>({...tick,i:tick.i+firstShown})):[];
   const last=points.length-1,end=points[last],endRank=rrPositionFromElo(end.value,end.match.myPostTierId);
   const endText=`${avgLabelShort(endRank.tier)}, ${endRank.rr} RR`;
   const endLabel=placeEndLabel({ys:vertices.map(p=>p.y),x:i=>vertices[i].x,left,top,bottom,textWidth:endText.length*6.6,dotRadius:showDotsFor(spacing)?Math.max(3,Math.min(4,spacing/3)):0});
@@ -272,41 +274,21 @@ export function RRTrendChart({matches,range}){
   };
   return (
     <div ref={ref} className="relative" role="region" aria-label="RR trend across matches" tabIndex={0}>
-      <svg className="chart-svg rr-trend-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
+      <svg ref={svgRef} className={cn('chart-svg lobby-chart rr-trend-svg',morph&&'morph')} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
         aria-label={`Rank and RR trend across ${points.length} matches, net ${rrSigned(running,0)} RR${duoCount?`; ${duoCount} duo games net ${rrSigned(duoNet,0)} RR`:''}${gaps.length?`; ${plural(gaps.reduce((sum,gap)=>sum+gap.count,0),'game','games')} without saved RR`:''}`}
         onPointerMove={pointerMove} onPointerDown={pointerMove} onPointerLeave={()=>{setActive(null);lastPointerX.current=null;}} style={{touchAction:'pan-y'}}>
         <defs>
           <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--series-1)" stopOpacity=".22"/>
-            <stop offset="1" stopColor="var(--series-1)" stopOpacity="0"/>
+            <stop offset="0" stopColor="#2dd4bf" stopOpacity=".32"/>
+            <stop offset="1" stopColor="#2dd4bf" stopOpacity=".03"/>
           </linearGradient>
           <clipPath id={`${fillId}-plot`}><rect x={left-clipPad} y={0} width={plotWidth+2*clipPad} height={bottom+8}/></clipPath>
         </defs>
-        {/* Every other rank band carries a faint wash so each rank reads as a range. */}
-        {!thresholdMode&&bands.map(({start,end},index)=>(bands.length-1-index)%2===1&&(
-          <rect key={`wash-${start}`} className="rank-band" x={left} y={y(end)} width={plotWidth} height={y(start)-y(end)} aria-hidden="true"/>
-        ))}
-        {!thresholdMode&&bands.map(({start,end,tier})=>{
-          const bandTop=y(end),bandHeight=y(start)-bandTop;
-          if(bandHeight<15)return null;
-          const mid=bandTop+bandHeight/2;
-          return (
-            <g key={start} aria-hidden="true">
-              {RANK_ICONS[tier]&&<image href={RANK_ICONS[tier]} x={4} y={mid-8} width={16} height={16}/>}
-              <text x={24} y={mid+4} className="rank-tick">{avgLabelShort(tier)}</text>
-            </g>
-          );
-        })}
-        {rrTicks.map(value=>(
-          <g key={`rr-${value}`} aria-hidden="true">
-            <line className="grid minor" x1={left} y1={y(value)} x2={width-right} y2={y(value)}/>
-            <text x={width-right+6} y={y(value)+4} className="rr-tick">{value-2100}</text>
-          </g>
-        ))}
-        {rrTicks.length>0&&<text x={width-right+6} y={top-9} className="rr-tick unit" aria-hidden="true">RR</text>}
-        {rankLines.map(value=><line key={value} className={cn('grid rank-line',thresholdMode&&'threshold')} x1={left} y1={y(value)} x2={width-right} y2={y(value)}/>)}
-        <line className="baseline" x1={left} y1={bottom} x2={width-right} y2={bottom}/>
-        {dateTicks.map(({i,label,anchor})=><text key={i} x={x(i)} y={bottom+17} textAnchor={anchor} aria-hidden="true">{label}</text>)}
+        <g aria-hidden="true">
+          {[...rrTicks,...(rrTicks[0]===min?[]:[min])].map(value=><line key={value} className="split" x1={left} y1={y(value)} x2={width-right} y2={y(value)}/>)}
+          {rrTicks.map(value=><text key={value} x={left-8} y={y(value)+4} textAnchor="end" className="rr-tick">{tickLabel(value)}</text>)}
+        </g>
+        {dateTicks.map(({i,label,anchor})=><text key={i} x={x(i)} y={bottom+(zoomable?16:18)} textAnchor={anchor} aria-hidden="true">{label}</text>)}
         {duoRuns.map(run=>{
           const inset=Math.min(3,spacing/4);
           const start=Math.max(left,x(run.start)-spacing/2+inset),end=Math.min(width-right,x(run.end)+spacing/2-inset),bandWidth=end-start;
@@ -314,6 +296,7 @@ export function RRTrendChart({matches,range}){
           return <rect key={run.start} className="duo-band" x={start} y={top} width={bandWidth} height={bottom-top} aria-hidden="true"/>;
         })}
         <g clipPath={`url(#${fillId}-plot)`}>
+        <g className="reveal">
         {points.length>1&&<path d={area} fill={`url(#${fillId})`} aria-hidden="true"/>}
         {gapLines.map(({gap,from,to})=>{
           // The label sits at the bottom like the duo ones, or at the top when
@@ -331,8 +314,9 @@ export function RRTrendChart({matches,range}){
         })}
         {points.length>1&&<path className="line" d={line}/>}
         {showDots&&points.map(({match,value},i)=>(
-          <circle key={i} className={`result-point ${resultClass(match)}`} cx={x(i)} cy={y(value)} r={Math.max(3,Math.min(4,spacing/3))} aria-hidden="true"/>
+          <circle key={i} className={`result-point ${resultOf(match)}`} cx={x(i)} cy={y(value)} r={Math.max(3,Math.min(4,spacing/3))} aria-hidden="true"/>
         ))}
+        </g>
         </g>
         {peak&&!tip&&(
           <g aria-hidden="true">
@@ -360,11 +344,11 @@ export function RRTrendChart({matches,range}){
         })}
         {tip&&(
           <g aria-hidden="true">
-            <line className="hover-line" x1={tip.xx} y1={top} x2={tip.xx} y2={bottom}/>
-            <circle className={`cursor-point ${resultClass(tip.match)}`} cx={tip.xx} cy={tip.yy} r={5}/>
+            <line className="pointer" x1={tip.xx} y1={top} x2={tip.xx} y2={bottom}/>
+            <circle className={`cursor-point ${resultOf(tip.match)}`} cx={tip.xx} cy={tip.yy} r={5}/>
           </g>
         )}
-        {zoomable&&<ZoomStrip view={zoom} setView={view=>{setActive(null);setZoom(view&&{key:zoomKey,view});}} total={slots.at(-1)} least={10} left={left} width={plotWidth} y={height-18}
+        {zoomable&&<ZoomStrip view={zoom} setView={changeZoom} total={slots.at(-1)} least={10} left={left} width={plotWidth} y={height-18}
           lines={[points.map((p,i)=>[slots[i],(p.value-min)/(max-min)])]}/>}
         {gapLines.map(({gap,from,to},i)=>(
           <g key={`gap-${gap.after}`} tabIndex={0} onFocus={()=>{setHeading(null);setActive({gap:i});}} onBlur={()=>setActive(null)}
@@ -384,21 +368,21 @@ export function RRTrendChart({matches,range}){
         })}
       </svg>
       {tip&&(
-        // Minimal (24 Nov 2026, on request): the change with the map and
-        // score, then the rank after. Result, duo, date and match number
-        // stay in the point's aria-label; the line and duo bands show them.
-        <ChartTooltip x={tip.xx} y={Math.max(0,tip.yy-30)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact">
-          <div className="tt-row"><span className={cn('tt-value',toneClass(tip.match.myRR,0))}>{rrSigned(tip.match.myRR,0)}</span>
-            {matchLabel(tip.match)&&<span className="tt-muted">{matchLabel(tip.match)}</span>}</div>
-          <div className="tt-row"><RankIcon tier={tip.rank.tier} size={14}/>{avgLabelShort(tip.rank.tier)} {tip.rank.rr} RR</div>
+        // Two lines (24 Nov 2026, on request), each with something at both ends
+        // like the lobby charts: the rank after and the change, then the match.
+        // Duo and match number stay in the point's aria-label.
+        <ChartTooltip x={tip.xx} y={Math.max(0,tip.yy-46)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact lobby-tip">
+          <div className="lobby-tip-row main"><span><ResultDot match={tip.match}/><span style={{color:rColor(tip.rank.tier)}}>{avgLabel(tip.rank.tier)}, {tip.rank.rr} RR</span></span>
+            <span className={toneClass(tip.match.myRR,0)}>{rrSigned(tip.match.myRR,0)} RR</span></div>
+          <div className="lobby-tip-row"><span>{matchLabel(tip.match)}</span><span>{dateLabel(tip.match)}</span></div>
         </ChartTooltip>
       )}
       {gapTip&&(
         // On phones it can be centred over the gap, so it sits above the line.
-        <ChartTooltip x={(gapTip.from.x+gapTip.to.x)/2} y={Math.max(0,compact?Math.min(gapTip.from.y,gapTip.to.y)-52:(gapTip.from.y+gapTip.to.y)/2-30)} width={width} side={heading==='right'?'left':'right'} className="tt-compact">
-          <div className="tt-row">{gapTip.gap.change!=null&&<span className={cn('tt-value',toneClass(gapTip.gap.change,0))}>{rrSigned(gapTip.gap.change,0)}</span>}
-            <span className="tt-muted">{plural(gapTip.gap.count,'game','games')} without saved RR</span></div>
-          <div className="tt-row">{gapDates(gapTip.gap)}</div>
+        <ChartTooltip x={(gapTip.from.x+gapTip.to.x)/2} y={Math.max(0,compact?Math.min(gapTip.from.y,gapTip.to.y)-52:(gapTip.from.y+gapTip.to.y)/2-30)} width={width} side={heading==='right'?'left':'right'} className="tt-compact lobby-tip">
+          <div className="lobby-tip-row main"><span>{plural(gapTip.gap.count,'game','games')} without saved RR</span>
+            {gapTip.gap.change!=null&&<span className={toneClass(gapTip.gap.change,0)}>{rrSigned(gapTip.gap.change,0)} RR</span>}</div>
+          <div className="lobby-tip-row"><span>{gapDates(gapTip.gap)}</span></div>
         </ChartTooltip>
       )}
     </div>
@@ -565,6 +549,12 @@ export function RRRangeSelect({card,value,total,label}){
   );
 }
 
+// The same choice as segment buttons, for a card in the lobby charts' look.
+export function RRRangeSegments({card,value,total,label}){
+  const keys=rrRangeOptions(total,card).map(([key])=>key).reverse();
+  return <Segments value={keys.includes(value)?value:'all'} options={keys.map(key=>[key,key==='all'?'All':key])} onChange={next=>setRRRange(card,next)} label={`Match range for ${label}`}/>;
+}
+
 // The RR penalties tooltip: each kind with its RR and count. Party penalties
 // are a share of the payout, not RR, so only their games are counted.
 export function RRPenaltyBreakdown({adjust}){
@@ -655,59 +645,75 @@ function RRBonusNote({matches}){
 }
 
 /* ── Estimated RR payout by starting rank ──────────────── */
+const movementTier=row=>rrPositionFromElo(row.m.myPreRR,row.m.myPreTierId??row.m.myTierId).tier;
 export function RRMovementChart({matches,zoomTier}){
-  // Phones draw a narrower viewBox (no sideways scrolling) with larger type,
-  // thinned axis ticks and rank chips for zooming instead of double-click.
-  const compact=useIsMobile();
-  // The part shown after dragging the strip below, as [from,to] in RR from the
-  // axis' start; it belongs to the rank zoom it was made in.
-  const [chosenZoom,setZoom]=useState(null),clipId=`rr-movement-${useId().replace(/[^\w-]/g,'')}`;
+  const [lines,setLines]=useState(['win','loss']);
   const allRows=rrMovementRows(matches);
   if(!allRows.length)return null;
-  const rowTier=row=>rrPositionFromElo(row.m.myPreRR,row.m.myPreTierId??row.m.myTierId).tier;
-  let rows=zoomTier==null?allRows:allRows.filter(row=>rowTier(row)===zoomTier);
-  if(zoomTier!=null&&!rows.length){zoomTier=null;rows=allRows;}
+  const tiers=[...new Set(allRows.map(movementTier))].sort((a,b)=>a-b),tier=tiers.includes(zoomTier)?zoomTier:null;
+  const rows=tier==null?allRows:allRows.filter(row=>movementTier(row)===tier);
+  const even=rrPayoutEvenPoint(allRows),penalties=rows.filter(row=>row.penalty>0).length;
+  const mean=won=>{
+    const own=rows.filter(row=>resultOf(row.m)===(won?'win':'loss'));
+    return own.length?rrSigned(own.reduce((sum,row)=>sum+row.net,0)/own.length,1):null;
+  };
+  const [win,loss]=[mean(true),mean(false)];
+  return (
+    <ChartCard id="rr-movement-title" title="Estimated RR payout by starting rank"
+      note={[plural(rows.length,'game','games'),penalties&&`${penalties} with a party penalty`].filter(Boolean).join(', ')} controls={<>
+        <LineToggles options={[['win',win&&`Win ${win}`],['loss',loss&&`Loss ${loss}`]]} shown={lines}
+          onToggle={key=>setLines(lines.includes(key)?lines.filter(k=>k!==key):[...lines,key])}/>
+        {tiers.length>1&&<Segments value={tier==null?'all':String(tier)} options={[['all','All'],...tiers.map(t=>[String(t),avgLabelShort(t)])]}
+          onChange={value=>setRRMovementZoomTier(value==='all'?null:Number(value))} label="Starting rank"/>}
+      </>}>
+      <RRMovementPlot allRows={allRows} rows={rows} zoomTier={tier} lines={lines} even={even}/>
+      <p className="mt-2 px-1 text-xs text-muted-foreground">Estimates average your nearby wins and losses, evened out to a {RR_MARGIN_REFERENCE}-round margin. Faint dots are your actual payouts; gaps mean too few games.{even?' The even point marks a stretch of games where wins and losses paid the same, which usually means your rank met your hidden MMR.':''}</p>
+    </ChartCard>
+  );
+}
+
+function RRMovementPlot({allRows,rows,zoomTier,lines,even}){
+  const [ref,measured]=useElementWidth();
+  const compact=useIsMobile(),id=useSvgId(),morph=useJustChanged(zoomTier);
+  // The hovered dot as {row}, or a place on a curve as {estimate,won}.
+  const [active,setActive]=useState(null);
+  // The part shown after dragging the strip below, as [from,to] in RR from the
+  // axis' start; it belongs to the rank zoom it was made in.
+  const [svgRef,wheelZoom]=useWheelZoom();
+  const [chosenZoom,setZoom]=useState(null);
   const axis=rrMovementXAxis(rows,zoomTier),axisSpan=axis.max-axis.min;
   const zoomable=rows.length>=ZOOM_FROM&&axisSpan>=80;
   const zoom=(zoomable&&chosenZoom?.tier===zoomTier&&chosenZoom.range[1]<=axisSpan&&chosenZoom.range)||null;
   const xMin=axis.min+(zoom?.[0]??0),xMax=zoom?axis.min+zoom[1]:axis.max;
-  rows=rows.map((row,index)=>({...row,axisRR:axis.positions[index]}));
-  const width=compact?360:900,strip=zoomable?26:0,height=(compact?300:340)+strip,left=compact?40:68,right=compact?34:56,top=compact?30:34,bottom=(compact?50:58)+strip;
-  const plotRight=width-right,plotBottom=height-bottom,plotWidth=plotRight-left,plotHeight=plotBottom-top;
-  const xInset=zoomTier!=null?12:0;
-  const sortedRows=rows.slice().sort((a,b)=>a.axisRR-b.axisRR||(a.m.startedAtMs||0)-(b.m.startedAtMs||0));
+  const height=zoomable?266:240,top=28,bottom=height-(zoomable?62:36),left=compact?44:56,right=compact?14:20;
+  const width=Math.max(left+right+2,measured||862),plotRight=width-right,plotWidth=plotRight-left,xInset=zoomTier!=null?12:0;
+  const zoomLeast=Math.max(20,axisSpan/10),changeZoom=range=>{setActive(null);setZoom(range&&{tier:zoomTier,range});};
+  wheelZoom.current=zoomable?{view:zoom??[0,axisSpan],setView:changeZoom,total:axisSpan,least:zoomLeast,left,width:plotWidth,svgWidth:width}:null;
+  const sortedRows=rows.map((row,index)=>({...row,axisRR:axis.positions[index]})).sort((a,b)=>a.axisRR-b.axisRR||(a.m.startedAtMs||0)-(b.m.startedAtMs||0));
   const overlapTotals=new Map(),overlapIndexes=new Map();
   sortedRows.forEach(row=>overlapTotals.set(row.axisRR,(overlapTotals.get(row.axisRR)||0)+1));
-  rows=sortedRows.map(row=>{
+  const dots=sortedRows.map(row=>{
     const total=overlapTotals.get(row.axisRR),index=overlapIndexes.get(row.axisRR)||0;
     overlapIndexes.set(row.axisRR,index+1);
     const spacing=total>1?Math.min(3,18/(total-1)):0;
     const offsetPx=(index-(total-1)/2)*spacing;
     return{...row,plotRR:row.axisRR+offsetPx*(xMax-xMin)/(plotWidth-2*xInset)};
   });
-  const gainTrend=rrPayoutEstimates(rows,allRows,true),lossTrend=rrPayoutEstimates(rows,allRows,false);
-  const even=rrPayoutEvenPoint(allRows);
+  const gainTrend=rrPayoutEstimates(dots,allRows,true),lossTrend=rrPayoutEstimates(dots,allRows,false);
+  const curves=[['win',gainTrend],['loss',lossTrend]];
   const evenLabel=even?rrPositionFromElo(even.position,even.tier).label:null;
   const evenDate=m=>new Date(m).toLocaleDateString(undefined,{month:'short',day:'numeric'});
   const evenText=even?`Wins and losses paid about the same over ${even.games} games in a row (${even.wins} wins at +${even.winPayout.toFixed(1)} RR, ${even.losses} losses at −${even.lossPayout.toFixed(1)} RR, evened out to a ${RR_MARGIN_REFERENCE}-round margin)${Number.isFinite(even.startMs)&&Number.isFinite(even.endMs)?`, ${evenDate(even.startMs)} to ${evenDate(even.endMs)}`:''}, starting between ${rrPositionFromElo(even.minRR,even.minTier).label} and ${rrPositionFromElo(even.maxRR,even.maxTier).label}. The line is at the stretch's middle starting rank, ${evenLabel}. Wins and losses paying the same for that long usually means your rank had met your hidden MMR.`:null;
-  const penalties=rows.filter(row=>row.penalty>0).length;
-  const count=[zoomTier!=null?`${avgLabel(zoomTier)} only`:null,`${rows.length} covered ${rows.length===1?'match':'matches'}`,
-    penalties?`${penalties} penalized`:null,zoomTier!=null?'double-click to reset':null].filter(Boolean).join(', ');
-  const payouts=rows.map(row=>Math.abs(row.net)).concat(gainTrend,lossTrend).filter(v=>typeof v==='number'||v.payout!=null).map(v=>typeof v==='number'?v:v.payout);
-  const payoutMin=Math.min(...payouts),payoutMax=Math.max(...payouts);
-  const yPad=Math.max(.75,(payoutMax-payoutMin)*.08);
-  const yMin=Math.max(0,Math.floor((payoutMin-yPad)*2)/2);
-  const yMax=Math.max(yMin+2,Math.ceil((payoutMax+yPad)*2)/2);
+  const payouts=dots.map(row=>Math.abs(row.net)).concat([...gainTrend,...lossTrend].map(e=>e.payout).filter(v=>v!=null));
+  const yAxis=lobbyAxis(payouts,compact?5:7),yMin=Math.max(0,yAxis.min),yMax=yAxis.max;
   const x=value=>left+xInset+(value-xMin)/(xMax-xMin)*(plotWidth-2*xInset);
-  const y=value=>top+(yMax-value)/(yMax-yMin)*plotHeight;
+  const y=value=>bottom-(value-yMin)/(yMax-yMin)*(bottom-top);
   const evenAxis=even==null?null:zoomTier==null?even.position:even.position-(zoomTier>=24?2100:(zoomTier-3)*100);
   const evenX=evenAxis!=null&&evenAxis>=xMin&&evenAxis<=xMax?x(evenAxis):null;
-  const availableTiers=new Set(allRows.map(rowTier));
-  const toggleRankZoom=tier=>{if(availableTiers.has(tier))setRRMovementZoomTier(zoomTier===tier?null:tier);};
   // Rank bands come from the rank attached to each match; at Immortal+ the
   // regional thresholds are not fixed 100-RR divisions.
-  const tierGroups=[...availableTiers].sort((a,b)=>a-b).map(tier=>{
-    const values=allRows.filter(row=>rowTier(row)===tier).map(row=>row.m.myPreRR);
+  const tierGroups=[...new Set(allRows.map(movementTier))].sort((a,b)=>a-b).map(tier=>{
+    const values=allRows.filter(row=>movementTier(row)===tier).map(row=>row.m.myPreRR);
     return{tier,min:Math.min(...values),max:Math.max(...values)};
   });
   const visibleGroups=zoomTier==null?tierGroups:tierGroups.filter(group=>group.tier===zoomTier);
@@ -728,149 +734,106 @@ export function RRMovementChart({matches,zoomTier}){
       if(immo3<rankBands.length-1)rankBands[immo3+1].start=2400;
     }
   }
-  const yStep=[1,2,2.5,5,10,20,50].find(step=>step>=(yMax-yMin)/5)||50;
-  const yTicks=[];
-  for(let tick=Math.ceil(yMin/yStep)*yStep;tick<=yMax+1e-9;tick+=yStep)yTicks.push(tick);
-  const xTicks=[];
-  if(zoomTier!=null){
-    const range=xMax-xMin,tickStep=zoom&&range<=80?10:range<=150?25:range<=400?50:100;
-    for(let rr=Math.ceil(xMin/tickStep)*tickStep;rr<=xMax;rr+=tickStep)xTicks.push({at:rr,label:String(rr)});
-  }else{
-    const tickStep=zoom&&xMax-xMin<=100?10:zoom&&xMax-xMin<=250?25:xMax-xMin<=500?50:100;
-    for(let value=Math.ceil(xMin/tickStep)*tickStep;value<=xMax;value+=tickStep)xTicks.push({at:value,label:String(rrPositionFromElo(value).rr)});
-  }
-  let lastTickX=-Infinity;
-  const shownXTicks=xTicks.filter(tick=>{
-    const px=x(tick.at);
-    if(px-lastTickX<(compact?44:0))return false;
-    lastTickX=px;return true;
-  });
-  // Direct labels at each curve's right end; two close ends split evenly.
-  const ends=[[gainTrend,'positive','Win'],[lossTrend,'negative','Loss']].map(([trend,kind,label])=>{
-    const known=trend.filter(e=>e.payout!=null),after=known.findIndex(e=>e.axisPosition>xMax);
-    // Zoomed in, a curve that goes on is labelled where it leaves the plot.
-    if(after>0&&known[after-1].axisPosition>=xMin){
-      const a=known[after-1],b=known[after];
-      return{kind,label,x:plotRight+8,y:y(a.payout+(b.payout-a.payout)*(xMax-a.axisPosition)/(b.axisPosition-a.axisPosition))+4};
-    }
-    const last=after===0?null:known.at(-1);
-    return last&&last.axisPosition>=xMin&&last.axisPosition<=xMax?{kind,label,x:x(last.axisPosition)+8,y:y(last.payout)+4}:null;
-  }).filter(Boolean);
-  if(ends.length===2&&Math.abs(ends[0].y-ends[1].y)<13){
-    const [upper,lower]=ends[0].y<=ends[1].y?ends:[ends[1],ends[0]],mid=(upper.y+lower.y)/2;
-    upper.y=mid-6.5;lower.y=mid+6.5;
-  }
-  const onDoubleClick=event=>{
-    const svg=event.currentTarget,matrix=svg.getScreenCTM();
-    if(!matrix)return;
-    const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
-    const local=point.matrixTransform(matrix.inverse());
-    if(local.x<left||local.x>plotRight||local.y<top||local.y>plotBottom)return;
-    if(zoomTier!=null){setRRMovementZoomTier(null);return;}
-    const value=xMin+(local.x-left)/plotWidth*(xMax-xMin);
-    const target=rankBands.find(band=>value>=band.start&&value<=band.end);
-    if(target)toggleRankZoom(target.tier);
+  // RR over the plot as in "Performance vs. lobby rank". Below Immortal every
+  // division starts at 0 again, so whole divisions are named by the icons only.
+  const range=xMax-xMin,step=[5,10,25,50,100,200].find(s=>range/s<=(compact?5:9))??500,columns=[];
+  for(let value=Math.ceil(xMin/step)*step;value<=xMax;value+=step)
+    columns.push({value,label:zoomTier!=null?value:value>=2100||step<100?rrPositionFromElo(value).rr:null});
+  const inPlot=e=>e.payout!=null&&e.axisPosition>=xMin&&e.axisPosition<=xMax;
+  const nearest=event=>{
+    const box=event.currentTarget.getBoundingClientRect(),scale=width/box.width;
+    const px=(event.clientX-box.left)*scale,py=(event.clientY-box.top)*scale;
+    if(px<left-6||px>plotRight+6||py>bottom+6)return null;
+    let best=null,distance=12**2;
+    const near=(mx,my,found)=>{const d=(mx-px)**2+(my-py)**2;if(d<distance){best=found;distance=d;}};
+    dots.forEach((row,i)=>{if(row.plotRR>=xMin&&row.plotRR<=xMax)near(x(row.plotRR),y(Math.abs(row.net)),{row:i});});
+    if(best)return best;
+    distance=18**2;
+    curves.forEach(([kind,trend])=>lines.includes(kind)&&trend.filter(inPlot).forEach(estimate=>near(x(estimate.axisPosition),y(estimate.payout),{estimate,kind})));
+    return best;
   };
+  const move=event=>{
+    const next=nearest(event);
+    if(next?.row!==active?.row||next?.estimate?.position!==active?.estimate?.position||next?.kind!==active?.kind)setActive(next);
+  };
+  const row=active?.row!=null?dots[active.row]:null,estimate=active?.estimate;
+  const startRank=row&&rrPositionFromElo(row.m.myPreRR,row.m.myPreTierId??row.m.myTierId);
+  const spot=row?{x:x(row.plotRR),y:y(Math.abs(row.net))}:estimate?{x:x(estimate.axisPosition),y:y(estimate.payout)}:null;
+  const onDoubleClick=event=>{
+    const box=event.currentTarget.getBoundingClientRect(),scale=width/box.width;
+    const px=(event.clientX-box.left)*scale,py=(event.clientY-box.top)*scale;
+    if(px<left||px>plotRight||py<top||py>bottom)return;
+    if(zoomTier!=null){setRRMovementZoomTier(null);return;}
+    const value=xMin+(px-left)/plotWidth*(xMax-xMin),target=rankBands.find(band=>value>=band.start&&value<=band.end);
+    if(target&&rankBands.length>1)setRRMovementZoomTier(target.tier);
+  };
+  const evenAtEnd=evenX!=null&&evenX>plotRight-110;
   return (
-    <section aria-labelledby="rr-movement-title">
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
-          <CardTitle><h2 id="rr-movement-title">Estimated RR payout by starting rank</h2></CardTitle>
-          <span className="text-sm text-muted-foreground">{count}</span>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground max-sm:gap-x-3 max-sm:gap-y-1 max-sm:text-xs" aria-label="Chart legend">
-            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{background:'var(--chart-win)'}}/>Estimated RR / win</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{background:'var(--chart-loss)'}}/>Estimated RR / loss</span>
-            <span className="inline-flex items-center gap-1.5"><span className="flex gap-0.5 opacity-45"><span className="size-1.5 rounded-full" style={{background:'var(--chart-win)'}}/><span className="size-1.5 rounded-full" style={{background:'var(--chart-loss)'}}/></span>Individual win or loss</span>
-            {even&&<span className="inline-flex items-center gap-1.5"><span className="h-3 w-0 border-l border-dashed border-foreground/60"/>Estimated even point</span>}
-          </div>
-          {/* The even-point sentence above the chart was removed on request (20 Nov 2026); it stays as the even line's label. */}
-          {compact&&tierGroups.length>1&&(
-            // Single-choice chips: tapping the chosen rank again (an empty
-            // value) goes back to all ranks.
-            <ToggleGroup type="single" variant="outline" size="sm" spacing={1.5} value={zoomTier==null?'all':String(zoomTier)}
-              onValueChange={value=>setRRMovementZoomTier(value&&value!=='all'?Number(value):null)}
-              className="-mx-4 w-auto overflow-x-auto px-4 [scrollbar-width:none]" aria-label="Zoom to a starting rank">
-              {[null,...tierGroups.map(group=>group.tier)].map(tier=>(
-                <ToggleGroupItem key={tier??'all'} value={tier==null?'all':String(tier)}
-                  className="h-7 gap-1 px-2.5 text-xs text-muted-foreground data-[state=on]:border-foreground/30 data-[state=on]:text-foreground">
-                  {tier!=null&&<RankIcon tier={tier} size={14}/>}{tier==null?'All ranks':avgLabelShort(tier)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          )}
-          <ChartFrame className="mt-2">
-          <div className={compact?undefined:'overflow-x-auto'} role="region" aria-label="RR movement chart" tabIndex={0}>
-            <svg className={cn('chart-svg rr-movement-svg',compact?'compact':'min-w-[640px]',zoomTier!=null&&'zoomed')} viewBox={`0 0 ${width} ${height}`} role="group"
-              aria-label="Estimated RR payout by starting rank" onDoubleClick={onDoubleClick}>
-              <desc>Green and red curves estimate RR payout for wins and losses. Faint dots show individual matches. Each curve point carries its estimate, match count and starting-rank span.</desc>
-              <defs><clipPath id={clipId}><rect x={left-(zoom?0:4)} y={top-4} width={plotWidth+(zoom?0:8)} height={plotHeight+8}/></clipPath></defs>
-              {rankBands.map(({tier,start,end},index)=>{
-                const bandLeft=Math.max(left,x(start)),bandRight=Math.min(plotRight,x(end));
-                if(bandRight<=bandLeft)return null;
-                const interactive=availableTiers.has(tier);
-                return (
-                  <g key={tier}>
-                    <rect x={bandLeft} y={top} width={bandRight-bandLeft} height={plotHeight} fill={index%2?'rgba(255,255,255,.018)':'rgba(255,255,255,.035)'}
-                      className={interactive?'rank-band':''} aria-hidden={interactive?'false':'true'}
-                      {...(interactive?{tabIndex:0,role:'button','aria-label':zoomTier===tier?`${avgLabel(tier)} is zoomed. Press Enter to reset`:`Zoom chart to ${avgLabel(tier)}`,
-                        onKeyDown:event=>{if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();toggleRankZoom(tier);}}:{})}/>
-                    {bandRight-bandLeft>(compact?30:54)&&<text x={(bandLeft+bandRight)/2} y={top-10} textAnchor="middle" className="rank-band-label">{avgLabelShort(tier)}</text>}
-                  </g>
-                );
-              })}
-              {yTicks.map(value=>(
-                <g key={value}>
-                  <line x1={left} y1={y(value)} x2={plotRight} y2={y(value)} className="grid"/>
-                  <text x={left-10} y={y(value)+4} textAnchor="end" className="tick-label">{Number.isInteger(value)?String(value):value.toFixed(1)}</text>
-                </g>
-              ))}
-              <text x={compact?11:15} y={(top+plotBottom)/2} textAnchor="middle" className="axis-label" transform={`rotate(-90 ${compact?11:15} ${(top+plotBottom)/2})`}>RR per game</text>
-              <line x1={left} y1={plotBottom} x2={plotRight} y2={plotBottom} className="baseline" aria-hidden="true"/>
-              {shownXTicks.map(tick=>(
-                <g key={tick.at} aria-hidden="true">
-                  <text x={x(tick.at)} y={plotBottom+20} textAnchor="middle" className="tick-label">{tick.label}</text>
-                </g>
-              ))}
-              <text x={(left+plotRight)/2} y={height-strip-9} textAnchor="middle" className="axis-label">{zoomTier==null?'Starting rank + RR':'Starting RR'}</text>
-              {evenX!=null&&(
-                <g className="even-point">
-                  <line x1={evenX} y1={top} x2={evenX} y2={plotBottom} className="even-line" aria-hidden="true"/>
-                  <text x={evenX+6} y={top+13} textAnchor={evenX>plotRight-(compact?80:110)?'end':'start'} dx={evenX>plotRight-(compact?80:110)?-12:0} className="even-label" aria-hidden="true">Even at {zoomTier==null?rrPositionFromElo(even.position,even.tier).rr:Math.round(evenAxis)} RR</text>
-                  <rect x={evenX-5} y={top} width={10} height={plotHeight} className="even-hit-area" tabIndex={0} role="img" aria-label={evenText}/>
-                </g>
-              )}
-              <g clipPath={`url(#${clipId})`}>{rows.map((row,i)=><circle key={i} cx={x(row.plotRR)} cy={y(Math.abs(row.net))} r={3} className={`trend-point ${row.m.won?'positive':'negative'}`} aria-hidden="true"/>)}</g>
-              <rect x={left} y={top} width={plotWidth} height={plotHeight} className="hit" style={{cursor:zoomTier==null?'zoom-in':'zoom-out'}} aria-hidden="true"/>
-              {[[gainTrend,'positive',true],[lossTrend,'negative',false]].map(([trend,kind,won])=>(
-                <g key={kind} clipPath={`url(#${clipId})`}>
-                  {rrPayoutSegments(trend).map((segment,si)=>{
-                    if(segment.length>1){
-                      const path=segment.map(({axisPosition,payout},index)=>`${index?'L':'M'}${x(axisPosition).toFixed(1)},${y(payout).toFixed(1)}`).join(' ');
-                      return <path key={si} d={path} className={`payout-trend ${kind}`} aria-hidden="true"/>;
-                    }
-                    const estimate=segment[0],px=x(estimate.axisPosition),py=y(estimate.payout);
-                    return <path key={si} d={`M${(px-3).toFixed(1)},${py.toFixed(1)} L${(px+3).toFixed(1)},${py.toFixed(1)}`} className={`payout-trend ${kind}`} aria-hidden="true"/>;
-                  })}
-                  {trend.filter(e=>e.payout!=null&&e.axisPosition>=xMin&&e.axisPosition<=xMax).map(estimate=>{
-                    const rangeStart=rrPositionFromElo(estimate.min,estimate.minTier).label,rangeEnd=rrPositionFromElo(estimate.max,estimate.maxTier).label;
-                    const detail=`Estimated RR / ${won?'win':'loss'} at a ${RR_MARGIN_REFERENCE}-round margin: ${won?'+':'−'}${estimate.payout.toFixed(1)} RR. ${estimate.n} nearby ${won?'wins':'losses'} from ${rangeStart} to ${rangeEnd}. Act average: ${estimate.actMean.toFixed(1)} RR.`;
-                    return <circle key={estimate.position} cx={x(estimate.axisPosition)} cy={y(estimate.payout)} r={6} className="estimate-hit-area" tabIndex={0} role="img" aria-label={detail}/>;
-                  })}
-                </g>
-              ))}
-              {ends.map(end=><text key={end.kind} x={end.x} y={end.y} className="series-label" aria-hidden="true">{end.label}</text>)}
-              {zoomable&&<ZoomStrip view={zoom??[0,axisSpan]} setView={range=>setZoom(range&&{tier:zoomTier,range})} total={axisSpan} least={Math.max(20,axisSpan/10)} step={10} unit="RR"
-                left={left} width={plotWidth} y={height-18}
-                lines={[gainTrend,lossTrend].flatMap(rrPayoutSegments).filter(segment=>segment.length>1).map(segment=>segment.map(e=>[e.axisPosition-axis.min,(e.payout-yMin)/(yMax-yMin)]))}/>}
-            </svg>
-          </div>
-          </ChartFrame>
-          <p className="text-xs text-muted-foreground">Estimates average your nearby wins and losses, evened out to a {RR_MARGIN_REFERENCE}-round margin. Faint dots are your actual payouts; gaps mean too few games.{even?' The even point marks a stretch of games where wins and losses paid the same, which usually means your rank met your hidden MMR.':''}</p>
-        </CardContent>
-      </Card>
-    </section>
+    <div ref={ref} className="relative" role="region" aria-label="RR movement chart">
+      <svg ref={svgRef} className={cn('chart-svg lobby-chart rr-movement-svg',morph&&'morph',lines.length>0&&'with-trend',zoomTier!=null&&'zoomed')} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group"
+        aria-label="Estimated RR payout by starting rank" style={{touchAction:'pan-y'}} onDoubleClick={onDoubleClick}
+        onPointerMove={e=>e.pointerType!=='touch'&&move(e)} onPointerDown={move} onPointerLeave={e=>e.pointerType!=='touch'&&setActive(null)}>
+        <desc>Green and red curves estimate RR payout for wins and losses. Faint dots show individual matches. Each curve point carries its estimate, match count and starting-rank span.</desc>
+        <defs><clipPath id={id}><rect x={left-(zoom?0:6)} y={top-6} width={plotWidth+(zoom?0:12)} height={bottom-top+12}/></clipPath></defs>
+        <g aria-hidden="true">
+          {columns.map(({value,label},i)=>(
+            <g key={value}>
+              <line className="split" x1={x(value)} y1={top} x2={x(value)} y2={bottom}/>
+              {label!=null&&<text x={x(value)} y={top-10} textAnchor={i===columns.length-1&&x(value)>plotRight-14?'end':'middle'} className="tick-label">{label}{compact?'':' RR'}</text>}
+            </g>
+          ))}
+          {yAxis.ticks.filter(value=>value>=yMin).map(value=>(
+            <g key={value}><line className="split" x1={left} y1={y(value)} x2={plotRight} y2={y(value)}/><text x={left-8} y={y(value)+4} textAnchor="end">{value}{compact?'':' RR'}</text></g>
+          ))}
+          {rankBands.map(({tier,start,end})=>{
+            const from=Math.max(left,x(start)),to=Math.min(plotRight,x(end));
+            return RANK_ICONS[tier]&&to-from>=18&&<image key={tier} href={RANK_ICONS[tier]} x={(from+to)/2-10} y={bottom+9} width={20} height={20}/>;
+          })}
+        </g>
+        <g clipPath={`url(#${id})`} aria-hidden="true">
+          {dots.map((dot,i)=><circle key={dot.m.matchId??i} className={cn('match-dot',resultOf(dot.m),i===active?.row&&'active')} cx={0} cy={0} r={i===active?.row?5.4:3.25} style={movedTo(x(dot.plotRR),y(Math.abs(dot.net)))}/>)}
+          <g className="reveal">
+            {curves.map(([kind,trend])=>rrPayoutSegments(trend).map((segment,i)=>{
+              const line=segment.map(e=>[x(e.axisPosition),y(e.payout)]),[px,py]=line[0];
+              return <path key={kind+i} className={cn('trend',kind,!lines.includes(kind)&&'off')} pathLength={1} d={smoothPath(line.length>1?line:[[px-3,py],[px+3,py]])}/>;
+            }))}
+          </g>
+          {estimate&&<circle className={cn('ringed',active.kind)} cx={spot.x} cy={spot.y} r={4}/>}
+        </g>
+        {evenX!=null&&(
+          <g className="even-point">
+            <line x1={evenX} y1={top} x2={evenX} y2={bottom} className="even-line" aria-hidden="true"/>
+            <text x={evenX+(evenAtEnd?-6:6)} y={top+12} textAnchor={evenAtEnd?'end':'start'} className="even-label" aria-hidden="true">Even at {zoomTier==null?rrPositionFromElo(even.position,even.tier).rr:Math.round(evenAxis)} RR</text>
+            <rect x={evenX-5} y={top} width={10} height={bottom-top} className="even-hit-area" tabIndex={0} role="img" aria-label={evenText}/>
+          </g>
+        )}
+        {curves.map(([kind,trend])=>lines.includes(kind)&&trend.filter(inPlot).map(e=>{
+          const won=kind==='win',from=rrPositionFromElo(e.min,e.minTier).label,to=rrPositionFromElo(e.max,e.maxTier).label;
+          const detail=`Estimated RR / ${kind} at a ${RR_MARGIN_REFERENCE}-round margin: ${won?'+':'−'}${e.payout.toFixed(1)} RR. ${e.n} nearby ${won?'wins':'losses'} from ${from} to ${to}. Act average: ${e.actMean.toFixed(1)} RR.`;
+          return <circle key={kind+e.position} cx={x(e.axisPosition)} cy={y(e.payout)} r={6} className="estimate-hit-area" tabIndex={0} role="img" aria-label={detail}
+            onFocus={()=>setActive({estimate:e,kind})} onBlur={()=>setActive(null)}/>;
+        }))}
+        {zoomable&&<ZoomStrip view={zoom??[0,axisSpan]} setView={changeZoom} total={axisSpan} least={zoomLeast} step={10} unit="RR"
+          left={left} width={plotWidth} y={height-18}
+          lines={[gainTrend,lossTrend].flatMap(rrPayoutSegments).filter(segment=>segment.length>1).map(segment=>segment.map(e=>[e.axisPosition-axis.min,(e.payout-yMin)/(yMax-yMin)]))}/>}
+      </svg>
+      {row&&(
+        <Tip x={spot.x} y={Math.max(0,spot.y-46)} width={width} plotMiddle={width/2}>
+          <div className="lobby-tip-row main"><span><ResultDot match={row.m}/><span>{rrSigned(row.net,0)} RR</span></span>
+            {Number.isInteger(row.m.myR)&&Number.isInteger(row.m.opR)&&<span className="text-muted-foreground">{row.m.myR}–{row.m.opR}</span>}</div>
+          <div className="lobby-tip-row"><span style={{color:rColor(startRank.tier)}}>{avgLabel(startRank.tier)}, {startRank.rr} RR</span>
+            <span>{[row.m.mapName,Number.isFinite(row.m.startedAtMs)&&evenDate(row.m.startedAtMs)].filter(Boolean).join(', ')}</span></div>
+          {row.penalty>0&&<div className="lobby-tip-row"><span>Party penalty</span><span>{Math.round(row.penalty*100)}%</span></div>}
+        </Tip>
+      )}
+      {estimate&&(
+        <Tip x={spot.x} y={Math.max(0,spot.y-46)} width={width} plotMiddle={width/2}>
+          <div className="lobby-tip-row main"><span><ResultDot match={{won:active.kind==='win'}}/>{active.kind==='win'?'+':'−'}{estimate.payout.toFixed(1)} RR per {active.kind}</span></div>
+          <div className="lobby-tip-row"><span>{estimate.n} nearby {active.kind==='win'?'wins':'losses'}</span>
+            <span>{rrPositionFromElo(estimate.min,estimate.minTier).label} to {rrPositionFromElo(estimate.max,estimate.maxTier).label}</span></div>
+        </Tip>
+      )}
+    </div>
   );
 }
 
@@ -1084,6 +1047,7 @@ export function RRPage(){
   const running=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).reduce((sum,m)=>sum+m.myRR,0);
   const trendCount=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).length;
   const anyTrend=trendCount>0;
+  const trendGames=rrScopedMatches(matches,ranges.trend).filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).length;
   return (
     <main aria-labelledby="rr-title" className="space-y-6">
       <PageHeading id="rr-title" title="RR Breakdown"/>
@@ -1104,15 +1068,10 @@ export function RRPage(){
               </CardContent>
             </Card>
           </section>
-          <section aria-labelledby="rr-trend-title">
-            <Card>
-              <CardHeader>
-                <CardTitle><h2 id="rr-trend-title">RR trend</h2></CardTitle>
-                <CardAction><RRRangeSelect card="trend" value={ranges.trend} total={matches.length} label="RR trend"/></CardAction>
-              </CardHeader>
-              <CardContent><ChartFrame><RRTrendChart matches={matches} range={ranges.trend}/></ChartFrame></CardContent>
-            </Card>
-          </section>
+          <ChartCard id="rr-trend-title" title="RR trend" note={plural(trendGames,'game','games')}
+            controls={<RRRangeSegments card="trend" value={ranges.trend} total={matches.length} label="RR trend"/>}>
+            <RRTrendChart matches={matches} range={ranges.trend}/>
+          </ChartCard>
           <RRMovementChart matches={matches} zoomTier={s.rrMovementZoomTier}/>
           <TableSection label="RR by your rank"><RRRankTable matches={matches}/></TableSection>
           <section aria-labelledby="rr-score-title">

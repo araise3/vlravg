@@ -50,7 +50,11 @@ test('the summary, trend and session cards each carry their own range menu',asyn
   const body=page.slice(page.indexOf('export function RRPage('));
   assert.doesNotMatch(page,/<Tabs|setRRTrendRange|rrTrendScopedMatches/);
   assert.match(body,/<RRRangeSelect card="summary" value=\{ranges\.summary\}/);
-  assert.match(body,/<RRRangeSelect card="trend" value=\{ranges\.trend\}/);
+  // Segment buttons in the lobby charts' look (28 Dec 2026, on request).
+  assert.match(body,/<RRRangeSegments card="trend" value=\{ranges\.trend\}/);
+  const segments=await renderHtml(PAGE,'RRRangeSegments',{card:'trend',value:'30',total:80,label:'RR trend'});
+  assert.match(segments,/aria-label="Match range for RR trend"/);
+  assert.deepEqual([...segments.matchAll(/aria-pressed="(\w+)">([^<]*)</g)].map(([,on,text])=>[text,on]),[['20','false'],['30','true'],['50','false'],['All','false']]);
   assert.match(body,/<RRTrendChart matches=\{matches\} range=\{ranges\.trend\}\/>/);
   const card=await renderHtml(PAGE,'RRSessionCard',{matches:[m(1),m(30)],range:'7s'});
   assert.match(card,/aria-label="Session range for RR by session"/);

@@ -52,17 +52,17 @@ test('a card shows the exact averages and every player’s RR, and without them 
   assert.match(text(before),/Lobby Immortal 1 RR \+19/);
   store.putExactRanks(match.matchId,ranks);
   const html=await render('MatchCard');
-  assert.match(text(html),/Lobby Immortal 1 10 RR RR \+19/);
+  assert.match(text(html),/Lobby Immortal 1 \(10 RR\) RR \+19/);
   assert.match(text(html),/Your team KD PS Asc 3 88 RR/);
   assert.match(text(html),/Enemy team KD PS Immo 1 32 RR/);
   assert.match(html,/title="Ascendant 3, 0 RR"/);
   assert.equal((html.match(/data-slot="exact-rr"/g)||[]).length,13);
   assert.match(html,/Average lobby Immortal 1, 10 RR\./);
   // A column each for rank and RR, so every rank starts at the same place.
-  assert.equal((html.match(/min-w-\[3\.05rem\]/g)||[]).length,12);
-  assert.equal((html.match(/"w-\[3\.25rem\]/g)||[]).length,12);
+  // It is as wide as the longest rank shown, so no gap opens before the RR (28 Dec 2026, on request).
+  assert.equal((html.match(/w-\(--rank-width\)/g)||[]).length,12);assert.match(html,/--rank-width:3\.05rem/);
   const phone=await render('MobileMatchCard');
-  assert.match(text(phone),/Win 13 : 5 Immo 1 10 RR \+19/);
+  assert.match(text(phone),/Win 13 : 5 Immo 1 \(10 RR\) \+19/);
   assert.match(text(phone),/Your team KD PS Asc 3 88 RR/);
   // One player's RR is unknown: only the averages without them are exact.
   store.putExactRanks(match.matchId,ranks.map((p,i)=>i===7?{...p,rr:null}:p));

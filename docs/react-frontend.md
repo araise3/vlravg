@@ -409,6 +409,20 @@ All hand-built charts follow one system, checked against the dataviz method:
   readout (removed on request); its curve points keep their aria-labels. The
   score-margin chart has no tooltip either (removed on request); lobby
   dot-plot rows show their own tooltip. All keep their aria-labels.
+- **RR trend and Estimated RR payout** have the look of the lobby rank charts
+  since 28 Dec 2026 (on request); where the older notes below differ, this
+  holds. The shared parts (card, segment buttons, line switches, two-line
+  tooltip) are in `src/app/ChartCard.jsx`, the styles under `.lobby-chart`.
+  RR trend: a teal area, one scale on the left naming rank and RR on every
+  line (no rank column, right RR scale or dashed thresholds), and 20 / 30 / 50
+  / All as segment buttons (`RRRangeSegments`). Payout: RR over the plot, rank
+  icons below it, Win and Loss switches with their averages in place of the
+  legend and end labels, the starting rank as segment buttons (a double click
+  still works), and a tooltip on dots and curves again. The lobby charts and
+  these two share the zoom strip and the wheel zoom (`useWheelZoom`): it zooms
+  around the pointer, and scrolling down over a chart that shows everything
+  scrolls the page. Switching something moves or fades the marks once
+  (`.morph`, `useJustChanged`), not while zooming and not under reduced motion.
 - **Per chart**: RR trend (reworked 17 Nov 2026) labels rank bands with icon
   and name on the left, washing every other band so each rank reads as a
   range. Since 21 Nov 2026 (on request, after MIBR zekken#1515's Immortal 1 to
@@ -625,6 +639,12 @@ The root directory stays the repository root, so `functions/` keeps working.
 The build copies `_redirects`, `assets/`, `legacy/`, `pro-players.json`,
 `favicon.svg`, `showcase.html` and `riot-probe.html` into `dist/`. Vite's own
 files go to `dist/_app/` so `/assets/` URLs are unchanged.
+
+The build also puts a `404.html` into `_app/`, `assets/` and `legacy/`, so a
+missing file answers "404, no-store". Without it Cloudflare sends the start page
+with "200 OK", which a browser kept for four hours as the style sheet when it
+opened the site during a rollout (28 Dec 2026). There must be none at the top:
+player pages rely on that fallback.
 
 Without those settings, a push would serve the unbuilt Vite shell, so set them
 before deploying this change.

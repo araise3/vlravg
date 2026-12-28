@@ -117,7 +117,8 @@ for the lobby, your team or the enemy. One 20 / 50 / 100 / All choice covers
 both. A click opens the match. From 35 matches on, a strip below the average
 (`src/app/ZoomStrip.jsx`) zooms: drag an end or the middle, double-click for
 everything. "RR trend" and "Estimated RR payout by starting rank" on the RR page
-have the same strip. Both use only exact matches and are
+have the same strip, and since the evening their look too. The mouse wheel zooms all
+three around the pointer. Both lobby charts use only exact matches and are
 left out entirely for accounts with fewer than three of them (user decision).
 
 A match that began less than a day ago is asked for once more after 15 seconds,

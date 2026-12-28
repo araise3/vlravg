@@ -74,11 +74,10 @@ test('show-all, sort direction and Tracker.gg links are shadcn Buttons; the sort
   assert.match(source('app/MobileShell.jsx'),/<Button variant="outline" size="sm" asChild className="[^"]*">\s*<a href=\{info\.trackerHref\}/);
 });
 
-test('rank zoom chips are a single-choice ToggleGroup; tapping the chosen rank again shows all ranks',()=>{
+test('the payout chart picks its rank with the lobby charts\u2019 segment buttons; All shows every rank',()=>{
   const rr=source('app/pages/RR.jsx');
-  assert.match(rr,/<ToggleGroup type="single" variant="outline" size="sm"[^>]*value=\{zoomTier==null\?'all':String\(zoomTier\)\}/);
-  assert.match(rr,/onValueChange=\{value=>setRRMovementZoomTier\(value&&value!=='all'\?Number\(value\):null\)\}/);
-  assert.doesNotMatch(rr,/aria-pressed=\{on\}/);
+  assert.match(rr,/<Segments value=\{tier==null\?'all':String\(tier\)\}/);
+  assert.match(rr,/onChange=\{value=>setRRMovementZoomTier\(value==='all'\?null:Number\(value\)\)\}/);
 });
 
 test('list rows are shadcn Items: pro players with an avatar initial, the More sheet, replay rows',async()=>{

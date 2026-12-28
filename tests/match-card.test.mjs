@@ -265,3 +265,15 @@ test('a change that shows as zero carries no sign',async()=>{
   const {rrSigned}=await import('../src/engine/core.mjs');
   assert.deepEqual([rrSigned(0,0),rrSigned(0.3,0),rrSigned(-0.04,1),rrSigned(12,0),rrSigned(-7,0),rrSigned(0.25,1)],['0','0','0.0','+12','−7','+0.3']);
 });
+
+test('the map leads to the match on Tracker, outside the button that opens the card',async()=>{
+  const id='4cb9cf32-949f-4382-b6f0-3a8c3ee7e569';
+  for(const card of ['MatchCard','MobileMatchCard']){
+    const draw=matchId=>renderHtml(PAGE,card,{m:{...match,matchId},s,maps:null,agents,open:false,onOpenChange(){}});
+    const html=await draw(id);
+    assert.match(html,new RegExp(`<a class="[^"]*mc-map-link" href="https://tracker\\.gg/valorant/match/${id}" target="_blank" rel="noopener noreferrer"[^>]*>Abyss</a>`));
+    assert.match(html,/<button[^>]*class="mc-toggle"[^>]*><\/button>/);
+    // Without a real match ID there is nothing to link to.
+    assert.doesNotMatch(await draw('x1'),/tracker\.gg/);
+  }
+});

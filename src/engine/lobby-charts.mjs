@@ -113,6 +113,28 @@ export function zoomWindow([from,to],part,by,count,least){
   return [from+move,to+move];
 }
 
+// The view after zooming by `factor` (below 1 is closer) around the place `at`,
+// which stays where it is as long as the ends allow it.
+export function zoomAround([from,to],at,factor,total,least){
+  const span=Math.max(Math.min(least,total),Math.min(total,(to-from)*factor));
+  const start=Math.max(0,Math.min(total-span,at-(at-from)/(to-from)*span));
+  return [start,start+span];
+}
+
+// A line of [x,y] points redrawn with exactly `count` points, so that two of
+// them can blend into each other.
+export function resample(points,count){
+  if(points.length<2)return points;
+  const from=points[0][0],to=points.at(-1)[0],line=[];
+  for(let i=0,k=0;i<count;i++){
+    const x=from+(to-from)*i/(count-1);
+    while(k<points.length-2&&points[k+1][0]<x)k++;
+    const [ax,ay]=points[k],[bx,by]=points[k+1];
+    line.push([x,bx===ax?ay:ay+(by-ay)*Math.max(0,Math.min(1,(x-ax)/(bx-ax)))]);
+  }
+  return line;
+}
+
 // Round axis steps that cover the values.
 export function lobbyAxis(values,count=5){
   const low=Math.min(...values),high=Math.max(...values),raw=(high-low||Math.abs(high)||1)/count;

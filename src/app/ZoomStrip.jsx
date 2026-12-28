@@ -1,9 +1,57 @@
-import {useRef} from 'react';
-import {zoomWindow} from '@/engine/lobby-charts.mjs';
+import {useEffect,useRef,useState} from 'react';
+import {zoomAround,zoomWindow} from '@/engine/lobby-charts.mjs';
 
 // Charts with fewer matches than this have no strip.
 export const ZOOM_FROM=35;
 export const ZOOM_HEIGHT=14;
+
+const WHEEL_PAUSE=350;
+/* Zooming with the wheel over a chart that has the strip (28 Dec 2026, on
+   request), around the place under the mouse. Gives a ref for the SVG and one
+   to fill on every render with {view,setView,total,least,left,width,svgWidth},
+   or null while the chart can't zoom. Scrolling down past a chart that shows
+   everything scrolls the page, so it never holds the page back. */
+export function useWheelZoom(){
+  const [node,setNode]=useState(null),chart=useRef(null);
+  useEffect(()=>{
+    if(!node)return;
+    let frame=0,target=null,shown=null,total=0,last=0;
+    const stop=()=>{cancelAnimationFrame(frame);frame=0;target=null;};
+    const show=(c,view)=>{shown=view;c.setView(view[0]<=0&&view[1]>=c.total?null:view);};
+    const step=()=>{
+      const c=chart.current;
+      if(!c||c.total!==total)return stop();
+      const next=shown.map((value,i)=>value+(target[i]-value)*.35);
+      if(Math.abs(next[0]-target[0])+Math.abs(next[1]-target[1])<(target[1]-target[0])*.004){show(c,target);stop();return;}
+      show(c,next);
+      frame=requestAnimationFrame(step);
+    };
+    const wheel=event=>{
+      const c=chart.current;
+      if(!c||event.ctrlKey||event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)||!event.deltaY)return;
+      const now=event.timeStamp,from=frame?target:c.view,out=event.deltaY>0;
+      if(out&&from[0]<=0&&from[1]>=c.total){
+        // Everything shows: on to the page, but not in the middle of zooming out.
+        if(frame||now-last<WHEEL_PAUSE){last=now;event.preventDefault();}
+        return;
+      }
+      event.preventDefault();
+      last=now;
+      const box=node.getBoundingClientRect(),px=(event.clientX-box.left)*c.svgWidth/box.width;
+      const part=Math.max(0,Math.min(1,(px-c.left)/c.width)),current=frame?shown:c.view;
+      const pixels=event.deltaY*(event.deltaMode===1?33:event.deltaMode===2?400:1);
+      const factor=Math.exp(Math.max(-240,Math.min(240,pixels))*.0018);
+      target=zoomAround(from,from[0]+part*(from[1]-from[0]),factor,c.total,c.least);
+      total=c.total;shown=current;
+      if(matchMedia('(prefers-reduced-motion: reduce)').matches){show(c,target);stop();return;}
+      if(!frame)frame=requestAnimationFrame(step);
+    };
+    node.addEventListener('wheel',wheel,{passive:false});
+    node.addEventListener('pointerdown',stop,true);
+    return()=>{stop();node.removeEventListener('wheel',wheel);node.removeEventListener('pointerdown',stop,true);};
+  },[node]);
+  return [setNode,chart];
+}
 
 /* The strip below a long chart, after the one in the user's Ascend (28 Dec 2026,
    on request): drag an end to zoom in, the middle to move, a double click shows

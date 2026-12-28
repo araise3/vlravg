@@ -68,19 +68,19 @@ function rosterParties(players,myPartyId){
 // `space` puts a rank whose RR nobody knows at the same place.
 const RANK_FONT='text-sm font-normal normal-case tabular-nums';
 function RankWithRR({rank,rr,space,className,slot,...props}){
-  if(rr==null)return <span className={cn('truncate',space?'w-[6.3rem] justify-self-end':'text-right',RANK_FONT,className)} {...props} data-slot={slot}>{rank}</span>;
+  if(rr==null)return <span className={cn('truncate',space?'pl-1':'text-right',RANK_FONT,className)} {...props} data-slot={slot}>{rank}</span>;
   return (
-    <span className={cn('flex items-baseline justify-end whitespace-nowrap',RANK_FONT)} {...props} data-slot={slot}>
-      <span className={cn('min-w-[3.05rem]',className)}>{rank}</span>
-      <span className="w-[3.25rem] shrink-0 pl-1 text-right text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
+    <span className={cn('flex items-baseline pl-1 whitespace-nowrap',RANK_FONT)} {...props} data-slot={slot}>
+      <span className={cn('w-(--rank-width) shrink-0',className)}>{rank}</span>
+      <span className="shrink-0 pl-1 text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
     </span>
   );
 }
 // Columns: K/D, Performance Score, rank. ACS left on 28 Dec 2026 (on request).
 export function PlayersGrid({m,me,compact,agents,exact=null}){
   const wide=!!exact&&m.players.some(p=>exact.rrOf(p)!=null);
-  const cols=compact?(wide?'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_6.35rem] gap-1.5':'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_3.75rem] gap-1.5')
-    :wide?'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_6.5rem] gap-2':'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_4rem] gap-2';
+  const cols=compact?(wide?'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_calc(var(--rank-width)+3.45rem)] gap-1.5':'grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_3.75rem] gap-1.5')
+    :wide?'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_calc(var(--rank-width)+3.45rem)] gap-2':'grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_4rem] gap-2';
   const myTeamId=me?.team_id;
   // Best first by what decides the MVP: Performance Score, or ACS for older
   // matches without one (pickMvps). Nulls last, then by rank.
@@ -93,8 +93,11 @@ export function PlayersGrid({m,me,compact,agents,exact=null}){
     ['Enemy team',m.players.filter(p=>p.team_id!==myTeamId).sort(byScore),m.avgEnemyRank,exact?.enemy],
   ];
   const parties=rosterParties(teams.flatMap(([,players])=>players),me?.party_id??m.myPartyId);
+  // The RR starts right after the longest rank shown, one place for both teams:
+  // "Asc 3" is narrower than "Immo 1" (28 Dec 2026, on request).
+  const longest=Math.max(...m.players.map(p=>p._tier>=3?avgLabelShort(p._tier).length:0),...teams.map(([,,,real])=>real?avgLabelShort(real.tier).length:0));
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-2" style={{'--rank-width':longest>5?'3.05rem':'2.3rem'}}>
       {teams.map(([label,players,avg,real])=>(
         <div key={label} className="text-sm">
           {/* mb-1: your highlighted row, when it tops the list, sat flush on
@@ -225,7 +228,7 @@ function TileRank({rank}){
 // icon (removed on request, 22 Nov 2026).
 // Without exact ranks from Vesper there is no RR. The exact average has its RR
 // beside it, like the players in the opened card.
-// The RR here is a lighter grey than in the roster: it stands on the map picture.
+// The RR stands in white brackets, here and in the day's line (28 Dec 2026, on request).
 // Phones have no room for the full rank name beside it (`short`).
 function LobbyRank({m,rank,exact,short=false,className}){
   if(exact?.lobby){
@@ -234,7 +237,7 @@ function LobbyRank({m,rank,exact,short=false,className}){
       <Hint asChild content={'Average lobby: '+exactRankText(exact.lobby)}>
         <span className={cn('whitespace-nowrap',className)} data-slot="lobby-rank">
           <span className={RANK_TEXT[rClass(tier)]}>{short?avgLabelShort(tier):avgLabel(tier)}</span>{' '}
-          <span className="ml-1 font-medium tabular-nums text-zinc-300" data-slot="exact-rr">{rr} RR</span>
+          <span className="font-medium tabular-nums text-white" data-slot="exact-rr">({rr} RR)</span>
         </span>
       </Hint>
     );
@@ -366,6 +369,25 @@ function MatchInfo({m,v}){
   );
 }
 
+// A closed card's row. The button lies under the cells instead of around them,
+// because a link (the map) can't sit inside a button. A click anywhere else in
+// the row does what the button does.
+function MatchRow({className,label,open,onOpenChange,children}){
+  return (
+    <div className={className} onClick={event=>{if(!event.target.closest('a,button'))onOpenChange(!open);}}>
+      <CollapsibleTrigger className="mc-toggle" aria-label={label+(open?' Hide match details and roster':' Show match details and roster')}/>
+      {children}
+    </div>
+  );
+}
+
+// The map's name leads to the match on Tracker (28 Dec 2026, on request).
+const MATCH_ID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export function MapLink({m,className}){
+  if(!MATCH_ID.test(m.matchId??''))return <span className={className}>{m.mapName}</span>;
+  return <a className={cn(className,'mc-map-link')} href={`https://tracker.gg/valorant/match/${m.matchId}`} target="_blank" rel="noopener noreferrer" title="Open this match on Tracker" aria-label={`${m.mapName}, open this match on Tracker`}>{m.mapName}</a>;
+}
+
 // Phones: two lines next to the agent tile. Result, score, the average lobby
 // and RR change; then map, your place and K/D/A. Decluttered 23 Nov 2026
 // (on request, our pick): the start time left the first line (the day header
@@ -379,8 +401,8 @@ export function MobileMatchCard({m,s,maps,agents,open,onOpenChange}){
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
       <div className={cn('match-card mobile',v.result,m.postReset&&!s.mhIncludeReset&&'opacity-55')} data-match-id={m.matchId}>
-        <CollapsibleTrigger className="relative isolate flex w-full items-center gap-3 px-3 py-2.5 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset [-webkit-tap-highlight-color:transparent]"
-          aria-label={v.label+(open?' Hide match details and roster':' Show match details and roster')}>
+        <MatchRow className="relative isolate flex w-full items-center gap-3 px-3 py-2.5 pl-3.5 text-left [-webkit-tap-highlight-color:transparent]"
+          label={v.label} open={open} onOpenChange={onOpenChange}>
           <MapBackdrop art={art}/>
           <span className="relative flex shrink-0">
             <AgentIcon agents={agents} name={m.myAgent} id={m.myAgentId} size={40} className="rounded-lg"/>
@@ -397,13 +419,13 @@ export function MobileMatchCard({m,s,maps,agents,open,onOpenChange}){
               <RRChange m={m} v={v} className="shrink-0 text-[15px]"/>
             </span>
             <span className="flex min-w-0 items-center gap-x-2 text-xs tabular-nums text-muted-foreground">
-              <span className="min-w-0 truncate font-semibold text-foreground">{m.mapName}</span>
+              <MapLink m={m} className="min-w-0 truncate font-semibold text-foreground"/>
               <PlaceTag v={v} className="shrink-0"/>
               <span className="ml-auto shrink-0 font-semibold text-foreground"><KdaValue stats={m.myStats}/></span>
             </span>
           </span>
           <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200',open&&'rotate-180')} aria-hidden="true"/>
-        </CollapsibleTrigger>
+        </MatchRow>
         {open&&(
           <CollapsibleContent className="match-card-details space-y-4">
             <MatchInfo m={m} v={v}/>
@@ -461,7 +483,7 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
       <div className={cn('match-card',v.result,m.postReset&&!s.mhIncludeReset&&'opacity-55')} data-match-id={m.matchId}>
-        <CollapsibleTrigger className="mc-row" aria-label={v.label+(open?' Hide match details and roster':' Show match details and roster')}>
+        <MatchRow className="mc-row" label={v.label} open={open} onOpenChange={onOpenChange}>
           <MapBackdrop art={art}/>
           <span className="mc-lead">
           <span className="relative flex shrink-0">
@@ -473,7 +495,7 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
           <span className="mc-cell mc-identity">
             {v.started&&<span className="mc-started" title={v.started} data-slot="match-started">{v.date&&<span className="mc-started-date">{v.date}, </span>}{v.time}</span>}
             <span className="mc-title">
-              <span className="match-map">{m.mapName}</span>
+              <MapLink m={m} className="match-map"/>
               <PlaceTag v={v}/>
               {m.postReset&&<Hint asChild content="Placement-week game after a total rank reset"><Badge variant="outline" className="px-1 py-0 text-[9px] uppercase">Placements</Badge></Hint>}
             </span>
@@ -501,7 +523,7 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
             <RRChange m={m} v={v}/>
           </span>
           <ChevronDown className="mc-chevron" aria-hidden="true"/>
-        </CollapsibleTrigger>
+        </MatchRow>
         {/* Only an opened card mounts its content. Radix measures the content
             in a layout effect that runs again each time the page is shown;
             for every closed card that forced a layout of the card, which
@@ -583,7 +605,7 @@ function DayRecapItem({item,stat}){
     <Hint asChild content={item.hint}>
       <span className="flex flex-col gap-0.5 whitespace-nowrap" data-stat={item.key}>
         <span className={DAY_LABEL}>{item.label}</span>
-        <span className="text-sm leading-5 font-semibold text-foreground">{value}{item.rr!=null&&<>{' '}<span className="ml-0.5 font-normal text-muted-foreground" data-slot="exact-rr">{item.rr} RR</span></>}</span>
+        <span className="text-sm leading-5 font-semibold text-foreground">{value}{item.rr!=null&&<>{' '}<span className="font-medium text-white" data-slot="exact-rr">({item.rr} RR)</span></>}</span>
       </span>
     </Hint>
   );

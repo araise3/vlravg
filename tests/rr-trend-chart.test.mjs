@@ -40,18 +40,17 @@ test('date ticks keep one label per day and pin the ends',async()=>{
   assert.equal(new Set(ticks.map(t=>t.label)).size,ticks.length);
 });
 
-test('the trend shows an Immortal+ RR scale, a peak label and the end label',async()=>{
+test('the trend names rank and RR on every grid line, with a peak and an end label',async()=>{
   const values=[2120,2180,2260,2350,2440,2560,2700,2810,2900,2860,2820,2790,2760,2740,2720,2700,2690,2680,2670,2660];
   const matches=asMatches(values.map((v,i)=>point(v,v<2200?24:v<2330?25:v<2500?26:27,i,i<8)));
   const svg=await renderHtml('/src/app/pages/RR.jsx','RRTrendChart',{matches,range:'all'});
-  assert.match(svg,/class="rr-tick unit"[^>]*>RR</);
-  assert.match(svg,/class="rr-tick"[^>]*>0</);assert.match(svg,/class="rr-tick"[^>]*>200</);
+  // One scale on the left like the average lobby rank (28 Dec 2026, on request).
+  const ticks=[...svg.matchAll(/class="rr-tick"[^>]*>([^<]*)</g)].map(match=>match[1]);
+  assert.deepEqual(ticks,['Immo 1 0','Immo 2 200','Rad 400','Rad 600','Rad 800']);
   assert.match(svg,/class="peak-label">Peak Rad, 800 RR</);
   assert.match(svg,/class="ink-strong"[^>]*>Rad, 560 RR</);
-  // Immortal+ charts: unlabelled dashed thresholds, no rank column, no
-  // threshold labels and no rank-up icons (removed on request 22 Nov 2026).
-  assert.doesNotMatch(svg,/class="rank-tick"/);
-  assert.match(svg,/class="grid rank-line threshold"/);
+  // No rank column, threshold labels or rank-up icons (removed on request 22 Nov 2026).
+  assert.doesNotMatch(svg,/class="rank-tick"|rank-line/);
   assert.doesNotMatch(svg,/threshold-label|rank-up|<image/);
   assert.match(svg,/aria-label="Match 20 of 20, [^"]*Radiant, 560 RR after −15 RR change"/);
 });
@@ -75,18 +74,11 @@ test('the end label moves clear of a nearby peak and its dots instead of sitting
   assert.deepEqual(placeEndLabel({ys:[200,190,180,170,160],x,left:12,top:22,bottom:264,textWidth,dotRadius}),{x:x(4),y:148});
 });
 
-test('charts below Immortal keep the rank column and add no thresholds',async()=>{
+test('below Immortal the scale starts again with every division',async()=>{
   const matches=asMatches([point(1550,18,0),point(1580,18,1),point(1620,19,2)]);
   const svg=await renderHtml('/src/app/pages/RR.jsx','RRTrendChart',{matches,range:'all'});
-  assert.match(svg,/class="rank-tick"/);
-  assert.doesNotMatch(svg,/rank-line threshold/);
-});
-
-test('ranks below Immortal get no RR scale',async()=>{
-  const matches=asMatches([point(1550,18,0),point(1580,18,1),point(1620,19,2)]);
-  const svg=await renderHtml('/src/app/pages/RR.jsx','RRTrendChart',{matches,range:'all'});
-  assert.doesNotMatch(svg,/rr-tick/);
-  assert.match(svg,/class="rank-tick">Dia 1</);
+  const ticks=[...svg.matchAll(/class="rr-tick"[^>]*>([^<]*)</g)].map(match=>match[1]);
+  assert.deepEqual(ticks,['Dia 1','Dia 1 25','Dia 1 50','Dia 1 75','Dia 2','Dia 2 25','Dia 2 50']);
 });
 
 test('the RR trend tooltip trails the pointer and falls back to the side that fits',async()=>{
@@ -106,13 +98,13 @@ test('the RR trend tooltip trails the pointer and falls back to the side that fi
   assert.deepEqual(chartTooltipPlacement({x:600,width:800}),{right:214});
 });
 
-test('the RR trend tooltip is two short lines: change with map and score, then the rank after',async()=>{
+test('the RR trend tooltip is two short lines: the rank after with the change, then the match',async()=>{
   const {readFileSync}=await import('node:fs');
   const source=readFileSync(new URL('../src/app/pages/RR.jsx',import.meta.url),'utf8');
   const tooltip=source.slice(source.indexOf('<ChartTooltip x={tip.xx}'),source.indexOf('</ChartTooltip>',source.indexOf('<ChartTooltip x={tip.xx}')));
-  assert.match(tooltip,/side=\{heading==='right'\?'left':heading==='left'\?'right':undefined\} className="tt-compact"/);
-  assert.equal((tooltip.match(/className="tt-row"/g)||[]).length,2);
-  assert.match(tooltip,/\{avgLabelShort\(tip\.rank\.tier\)\} \{tip\.rank\.rr\} RR<\/div>/);
+  assert.match(tooltip,/side=\{heading==='right'\?'left':heading==='left'\?'right':undefined\} className="tt-compact lobby-tip"/);
+  assert.equal((tooltip.match(/className="lobby-tip-row/g)||[]).length,2);
+  assert.match(tooltip,/\{avgLabel\(tip\.rank\.tier\)\}, \{tip\.rank\.rr\} RR<\/span>/);
   for(const gone of [/RR after/,/Match \{active\+1\}/,/tip\.duo/,/tt-key/])assert.doesNotMatch(tooltip,gone);
 });
 

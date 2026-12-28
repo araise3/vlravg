@@ -10,6 +10,13 @@ import {resolvePingData} from './scripts/ping-map-source.mjs';
 // its URL (/assets/...), so Vite's own output goes to /_app instead.
 const STATIC_FILES=['assets','legacy','_redirects','favicon.svg','showcase.html','riot-probe.html'];
 
+// Folders that hold only files. Without a 404.html in them, Cloudflare answers a
+// missing file with the start page and "200 OK". While a new version rolled out,
+// a browser got that page in place of the style sheet and kept it for four hours
+// (28 Dec 2026). Never put a 404.html at the top: /player/... needs the fallback.
+const FILE_FOLDERS=['_app','assets','legacy'];
+const NOT_FOUND='<!doctype html><meta charset="utf-8"><title>Not found</title><p>This file does not exist.</p>\n';
+
 function copyStaticFiles(){
   return{
     name:'vlravg-copy-static',
@@ -18,6 +25,7 @@ function copyStaticFiles(){
       for(const file of STATIC_FILES){
         if(fs.existsSync(file))fs.cpSync(file,path.join('dist',file),{recursive:true});
       }
+      for(const folder of FILE_FOLDERS)fs.writeFileSync(path.join('dist',folder,'404.html'),NOT_FOUND);
       // The pro library is the newest valorant-pro-players release, or the
       // committed snapshot when that cannot be fetched.
       const pros=await resolveProPlayers();

@@ -103,14 +103,14 @@ test('zoom uses displayed RR from zero and keeps higher Immortal RR',()=>{
   assert.equal(axis([{m:{myPreRR:2250,myPreTierId:24,myTierId:24}}],24).max,200);
 });
 
-test('full chart labels Immortal RR beyond the shaded 300-RR band',async()=>{
+test('full chart labels Immortal RR over the plot',async()=>{
   const matches=[120,180,220,280,350,420,460].map(rr=>({
     myPreRR:2100+rr,myPreTierId:rr<200?25:26,myTierId:26,
     myRR:18,partySize:1,won:true,
   }));
   const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:null});
-  const labels=[...svg.matchAll(/<text[^>]*y="302"[^>]*class="tick-label"[^>]*>([^<]*)<\/text>/g)].map(match=>match[1]);
-  assert.deepEqual(labels,['100','150','200','250','300','350','400','450']);
+  const labels=[...svg.matchAll(/<text[^>]*class="tick-label"[^>]*>([^<]*)<\/text>/g)].map(match=>match[1]);
+  assert.deepEqual(labels,['100 RR','150 RR','200 RR','250 RR','300 RR','350 RR','400 RR','450 RR']);
 });
 
 test('zooming a rank keeps only that rank and labels its RR from zero',async()=>{
@@ -118,9 +118,11 @@ test('zooming a rank keeps only that rank and labels its RR from zero',async()=>
     myPreRR:2100+rr,myPreTierId:tier,myTierId:tier,myRR:18,partySize:1,won:true,
   }));
   const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches,zoomTier:24});
-  assert.match(svg,/class="chart-svg rr-movement-svg[^"]*zoomed/);
-  assert.match(svg,/3 covered matches/);
-  assert.match(svg,/Starting RR/);
+  assert.match(svg,/class="chart-svg lobby-chart rr-movement-svg[^"]*zoomed/);
+  assert.match(svg,/>3 games</);
+  assert.match(svg,/aria-pressed="true">Immo 1</);
+  assert.match(svg,/class="tick-label">0 RR</);
+  assert.match(svg,/role="checkbox"[^>]*>.*?Win \+18\.0/);
 });
 
 const {rrPayoutEvenPoint:evenPoint}=runInNewContext(html.slice(start,end)+'\n({rrPayoutEvenPoint})',{avgLabelShort:()=>''});
@@ -172,7 +174,6 @@ test('chart draws the even line with its explanation, and hides it when zoomed t
   // Tooltips and the footnote say the line is at a typical 4-round margin; the dots stay actual payouts.
   assert.match(svg,/aria-label="Estimated RR \/ (win|loss) at a 4-round margin: /);
   assert.match(svg,/evened out to a 4-round margin\. Faint dots are your actual payouts; gaps mean too few games\. The even point marks a stretch of games where wins and losses paid the same/);
-  assert.match(svg,/Estimated even point/);
   assert.match(svg,/>Even at 670 RR</);
   // The explanation is the even line's accessible label; no paragraph above the chart (removed on request).
   assert.match(svg,/aria-label="Wins and losses paid about the same over 34 games in a row \(20 wins at \+18\.9 RR, 14 losses at −18\.7 RR, evened out to a 4-round margin\), starting between [^"]*588 RR and [^"]*774 RR\. The line is at the stretch&#x27;s middle starting rank, [^"]*670 RR\./);

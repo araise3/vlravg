@@ -268,54 +268,24 @@
 .rr-session-svg g:focus-visible { outline: none; }
 .rr-session-svg g:focus-visible .bar { stroke: var(--foreground); stroke-width: 1.5; }
 
-/* RR trend */
-.rr-trend-svg .line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.rr-trend-svg .gap-line { stroke: var(--chart-ink); stroke-opacity: .6; stroke-width: 1.5; stroke-dasharray: 3 4; stroke-linecap: round; }
-.rr-trend-svg .area { fill: var(--series-1); fill-opacity: .1; stroke: none; }
-.rr-trend-svg .result-point { stroke: var(--card); stroke-width: 2; }
-.rr-trend-svg .result-point.win { fill: var(--chart-win); }
-.rr-trend-svg .result-point.loss { fill: var(--chart-loss); }
-.rr-trend-svg .result-point.draw { fill: var(--chart-draw); }
-.rr-trend-svg .cursor-point { fill: var(--series-1); stroke: var(--card); stroke-width: 2; }
+/* RR trend: on .lobby-chart below (28 Dec 2026, on request) */
+.rr-trend-svg .line { fill: none; stroke: #2dd4bf; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.rr-trend-svg .gap-line { stroke: rgb(255 255 255 / .45); stroke-width: 1.5; stroke-dasharray: 3 4; stroke-linecap: round; }
+.rr-trend-svg .result-point { stroke: #111216; stroke-width: 1; }
+.rr-trend-svg .cursor-point { stroke: #111216; stroke-width: 1.25; }
 .rr-trend-svg .duo-band { fill: rgb(255 255 255 / .035); }
-.rr-trend-svg .duo-band-label { fill: var(--chart-ink); font-size: 10px; font-weight: 600; text-anchor: middle; }
-.rr-trend-svg .gap-label { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
-.rr-trend-svg .rank-tick { fill: var(--chart-ink); font-weight: 600; }
-.rr-trend-svg .rank-band { fill: rgb(255 255 255 / .022); }
-/* Immortal+ charts: dashed, unlabelled rank thresholds. */
-.rr-trend-svg .rank-line.threshold { stroke-dasharray: 3 4; }
-.rr-trend-svg .grid.minor { stroke-opacity: .45; stroke-dasharray: 2 4; }
-.rr-trend-svg .rr-tick { font-size: 10px; font-variant-numeric: tabular-nums; }
-.rr-trend-svg .rr-tick.unit { font-weight: 600; }
-.rr-trend-svg .peak-point { fill: var(--card); stroke: var(--series-1); stroke-width: 2; }
-.rr-trend-svg .peak-label { fill: var(--chart-ink); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
-.rr-trend-svg .cursor-point.win { fill: var(--chart-win); }
-.rr-trend-svg .cursor-point.loss { fill: var(--chart-loss); }
-.rr-trend-svg .cursor-point.draw { fill: var(--chart-draw); }
-.rr-trend-svg [hidden] { display: none; }
+.rr-trend-svg .duo-band-label { fill: rgb(255 255 255 / .7); font-size: 10px; font-weight: 500; text-anchor: middle; }
+.rr-trend-svg .gap-label, .rr-trend-svg .peak-label { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+.rr-trend-svg .peak-point { fill: var(--card); stroke: #2dd4bf; stroke-width: 1.75; }
+.rr-trend-svg .peak-label { fill: rgb(255 255 255 / .7); font-weight: 500; }
+.rr-trend-svg .ink-strong { font-weight: 500; }
 
 /* Overview mini RR trend */
 
-/* RR payout by starting rank */
-.rr-movement-svg .rank-band { cursor: zoom-in; }
-.rr-movement-svg.zoomed .rank-band { cursor: zoom-out; }
-.rr-movement-svg .rank-band:hover { fill: rgb(255 255 255 / .05); }
-.rr-movement-svg .rank-band-label { font-size: 11px; font-weight: 600; fill: var(--chart-ink); }
-.rr-movement-svg .tick-label { font-size: 11px; }
-.rr-movement-svg .trend-point { opacity: .28; stroke: var(--card); stroke-width: 1; }
-.rr-movement-svg .trend-point.positive { fill: var(--chart-win); }
-.rr-movement-svg .trend-point.negative { fill: var(--chart-loss); }
-.rr-movement-svg .payout-trend { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.rr-movement-svg .payout-trend.positive { stroke: var(--chart-win); }
-.rr-movement-svg .payout-trend.negative { stroke: var(--chart-loss); }
-.rr-movement-svg .series-label { fill: var(--chart-ink); font-size: 11px; font-weight: 600; }
-.rr-movement-svg .even-line { stroke: var(--foreground); stroke-opacity: .6; stroke-width: 1; stroke-dasharray: 4 3; }
-.rr-movement-svg .even-label { font-size: 11px; font-weight: 600; fill: var(--foreground); }
-.rr-movement-svg .even-hit-area { fill: transparent; }
-.rr-movement-svg .estimate-hit-area { fill: transparent; }
-.rr-movement-svg .active-point { stroke: var(--card); stroke-width: 2; }
-.rr-movement-svg .active-point.positive { fill: var(--chart-win); }
-.rr-movement-svg .active-point.negative { fill: var(--chart-loss); }
+/* RR payout by starting rank: on .lobby-chart below too */
+.rr-movement-svg .even-line { stroke: rgb(255 255 255 / .4); stroke-width: 1; stroke-dasharray: 4 3; }
+.rr-movement-svg .even-label { fill: rgb(255 255 255 / .85); font-weight: 500; }
+.rr-movement-svg .even-hit-area, .rr-movement-svg .estimate-hit-area { fill: transparent; }
 
 /* Lobby team ranks (dot plot): blue = your team, red = enemy. */
 .lobby-teams-svg .row-hit { fill: transparent; }
@@ -342,6 +312,23 @@
 .lobby-chart .trend.win { stroke: var(--lobby-line-win); }
 .lobby-chart .trend.loss { stroke: var(--lobby-line-loss); }
 .lobby-chart .trend.all { stroke-width: 2.2; }
+/* Switching something moves the marks to their new places and fades the rest
+   (28 Dec 2026, on request). `morph` is there only for that moment. */
+.lobby-chart .match-dot { transition: opacity .25s ease, stroke-width .25s ease, r .12s ease; }
+.lobby-chart .layer { transition: opacity .28s ease; }
+.lobby-chart .layer.off { opacity: 0; pointer-events: none; }
+.lobby-chart .trend { stroke-dasharray: 1.02; stroke-dashoffset: 0; transition: stroke-dashoffset .5s cubic-bezier(.16, 1, .3, 1), opacity .15s ease; }
+.lobby-chart .trend.off { stroke-dashoffset: 1.02; opacity: 0; transition: opacity .22s ease, stroke-dashoffset 0s .22s; }
+.lobby-chart.morph .match-dot { transition: transform .4s cubic-bezier(.16, 1, .3, 1), opacity .25s ease; }
+.lobby-chart.morph .match-bar, .lobby-chart.morph .average-line, .lobby-chart.morph .area, .lobby-chart.morph .area-line { transition: d .4s cubic-bezier(.16, 1, .3, 1), opacity .25s ease; }
+.lobby-chart.morph .trend:not(.off) { transition: d .4s cubic-bezier(.16, 1, .3, 1), stroke-dashoffset .5s cubic-bezier(.16, 1, .3, 1), opacity .15s ease; }
+/* Curves with another number of points can't blend, so they are drawn anew. */
+.lobby-chart.morph .reveal { animation: lobby-reveal .42s cubic-bezier(.16, 1, .3, 1); }
+@keyframes lobby-reveal { from { opacity: .2; clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
+.lobby-chart.morph text { animation: lobby-label-in .3s ease; }
+@keyframes lobby-label-in { from { opacity: 0; } }
+@starting-style { .lobby-chart.morph .match-dot, .lobby-chart.morph .match-bar { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lobby-chart *, .lobby-chart.morph * { transition: none !important; animation: none !important; } }
 .zoom-strip .track { fill: rgb(255 255 255 / .03); }
 .zoom-strip .mini { fill: none; stroke: rgb(129 140 248 / .5); stroke-width: 1; }
 .zoom-strip .window { fill: rgb(129 140 248 / .14); cursor: grab; }
@@ -349,7 +336,7 @@
 .zoom-strip .handle:focus-visible { outline-offset: 0; }
 .zoom-strip .grip { fill: rgb(255 255 255 / .45); }
 .zoom-strip .handle:hover .grip { fill: rgb(255 255 255 / .8); }
-.lobby-seg { display: inline-flex; max-width: 100%; align-items: center; gap: 2px; padding: 2px; border: 1px solid rgb(255 255 255 / .08); border-radius: 8px; background: rgb(255 255 255 / .02); }
+.lobby-seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; align-items: center; gap: 2px; padding: 2px; border: 1px solid rgb(255 255 255 / .08); border-radius: 8px; background: rgb(255 255 255 / .02); }
 .lobby-seg button { padding: 4px 9px; border-radius: 6px; font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); cursor: pointer; transition: background-color .14s, color .14s; }
 .lobby-seg button:hover { color: rgb(255 255 255 / .88); }
 .lobby-seg button[aria-pressed="true"] { background: rgb(255 255 255 / .09); color: #f4f4f5; }
@@ -357,8 +344,8 @@
 .lobby-seg.checks { gap: 10px; padding: 2px 10px; }
 .lobby-seg.checks button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; }
 .lobby-seg.checks button[aria-checked="true"] { color: var(--line); }
-.lobby-seg .box { display: inline-flex; width: 13px; height: 13px; align-items: center; justify-content: center; border: 1px solid rgb(255 255 255 / .22); border-radius: 3.5px; background: rgb(255 255 255 / .03); }
-.lobby-seg .box path { fill: none; stroke: #0b0c0f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.lobby-seg .box { display: inline-flex; width: 13px; height: 13px; align-items: center; justify-content: center; border: 1px solid rgb(255 255 255 / .22); border-radius: 3.5px; background: rgb(255 255 255 / .03); transition: background-color .18s, border-color .18s; }
+.lobby-seg .box path { transition: opacity .18s; fill: none; stroke: #0b0c0f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .lobby-seg [aria-checked="true"] .box { border-color: var(--line); background: var(--line); }
 .lobby-seg [aria-checked="true"] .box path { opacity: 1; }
 @media (max-width: 600px) { .lobby-seg button { padding-inline: 7px; } }
@@ -486,7 +473,13 @@
 .mc-row { position: relative; isolation: isolate; display: grid; width: 100%; padding: 10px 16px 10px 14px; text-align: left; cursor: pointer;
   --mc-gap: 32px; grid-template-columns: minmax(0, 172px) 76px calc(218px + var(--mc-gap)) minmax(0, 1fr) 155px 72px 16px; align-items: center; column-gap: 0;
   border-left: 3px solid var(--result-color); background: linear-gradient(90deg, color-mix(in oklab, var(--result-color) 10%, transparent), transparent 34%); }
-.mc-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -3px; border-radius: 11px; }
+/* The row's button lies under its cells, so the map can be a link (28 Dec 2026). */
+.mc-toggle { position: absolute; inset: 0; z-index: -1; cursor: pointer; }
+.match-card :has(> .mc-toggle) { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.mc-map-link { cursor: pointer; }
+.mc-map-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.mc-map-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; border-radius: 3px; }
+.mc-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: -3px; border-radius: 11px; }
 .mc-backdrop { position: absolute; inset: 0 0 0 auto; z-index: -1; width: min(64%, 560px); overflow: hidden; pointer-events: none; }
 .mc-backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; opacity: .2; filter: saturate(.8); transition: opacity .2s;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%); }

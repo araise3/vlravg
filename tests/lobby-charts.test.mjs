@@ -1,6 +1,6 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,lobbyTimeline,lobbyTrend,metricMean,smoothPath,zoomWindow} from '../src/engine/lobby-charts.mjs';
+import {LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,lobbyTimeline,lobbyTrend,metricMean,resample,smoothPath,zoomAround,zoomWindow} from '../src/engine/lobby-charts.mjs';
 import {closeRenderer,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -71,6 +71,21 @@ test('zooming keeps the window inside the matches and never below the least',()=
   assert.deepEqual(zoomWindow([30,60],'to',90,100,10),[30,100]);
   assert.deepEqual(zoomWindow([30,60],'both',90,100,10),[70,100]);
   assert.deepEqual(zoomWindow([30,60],'both',-90,100,10),[0,30]);
+});
+
+test('the wheel zooms around the place under the mouse and stops at the ends',()=>{
+  assert.deepEqual(zoomAround([0,100],50,.5,100,10),[25,75]);
+  assert.deepEqual(zoomAround([0,100],0,.5,100,10),[0,50]);
+  assert.deepEqual(zoomAround([0,100],100,.5,100,10),[50,100]);
+  assert.deepEqual(zoomAround([40,60],50,.1,100,10),[45,55]);
+  assert.deepEqual(zoomAround([80,100],90,2,100,10),[60,100]);
+  assert.deepEqual(zoomAround([40,60],50,99,100,10),[0,100]);
+});
+
+test('a resampled line has the asked number of points and the same course',()=>{
+  const line=resample([[0,0],[10,10],[40,40]],5);
+  assert.deepEqual(line,[[0,0],[10,10],[20,20],[30,30],[40,40]]);
+  assert.deepEqual(resample([[1,2]],5),[[1,2]]);
 });
 
 test('both charts are there only for accounts with exact ranks',async()=>{
