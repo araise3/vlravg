@@ -4923,7 +4923,7 @@ function renderMatches(){
   const dayMatches={};
   mhData.forEach(m=>{
     const k=m.startedAtMs!=null?new Date(m.startedAtMs).toDateString():'unknown';
-    if(!mhDayStats[k])mhDayStats[k]={sum:0,count:0,rrTotal:0,rrCount:0,matches:0,wins:0,losses:0,draws:0};
+    if(!mhDayStats[k])mhDayStats[k]={sum:0,count:0,rrTotal:0,rrCount:0,matches:0,wins:0,losses:0,draws:0,rated:[]};
     (dayMatches[k]||=[]).push(m);
     mhDayStats[k].matches++;
     if(m.won===true)mhDayStats[k].wins++;
@@ -4932,6 +4932,7 @@ function renderMatches(){
     if(m.avgRank!=null){
       mhDayStats[k].sum+=m.avgRank;
       mhDayStats[k].count++;
+      mhDayStats[k].rated.push(m);
     }
     // myRR is Riot's last_change — the real payout for that match. On a
     // Rank Shield loss this still carries its normal negative value even

@@ -66,6 +66,23 @@ export function exactAverage(ranks){
   return{tier:mean(r=>Math.max(r.tier,IMMORTAL)),rr:points-IMMORTAL*100};
 }
 
+function exactLobby(m,ranks){
+  const list=m.players.map(p=>ranks?.get(keyOf(p.puuid)));
+  return list.filter(r=>r?.tier>=3).length>=MIN_RATED?exactAverage(list):null;
+}
+// The average lobby of a day, from its matches that have a lobby average. Null
+// unless every one of them is exact: RR beside a partly estimated rank would
+// describe neither.
+export function exactDay(matches){
+  const lobbies=[];
+  for(const m of matches){
+    const lobby=exactLobby(m,exactRanks(m.matchId));
+    if(!lobby)return null;
+    lobbies.push(lobby);
+  }
+  return exactAverage(lobbies);
+}
+
 // What a card shows: each player's RR and the three averages, each of them only
 // if it is complete. Null without anything from Vesper.
 export function exactMatch(m,ranks,myTeamId){
@@ -73,9 +90,8 @@ export function exactMatch(m,ranks,myTeamId){
   const of=p=>ranks.get(keyOf(p.puuid));
   const average=players=>exactAverage(players.map(of));
   const mine=m.players.filter(p=>p.team_id===myTeamId),others=m.players.filter(p=>p.team_id!==myTeamId);
-  const rated=m.players.filter(p=>of(p)?.tier>=3).length;
   return{
-    lobby:rated>=MIN_RATED?average(m.players):null,
+    lobby:exactLobby(m,ranks),
     team:average(mine),
     enemy:average(others),
     rrOf:p=>{const r=of(p);return r?.tier>=3?r.rr:null;},

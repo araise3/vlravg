@@ -87,12 +87,15 @@ the card has:
 - the RR of every player beside their rank
 - the exact average of your team, the enemy team and, on the closed row, the lobby
 
+A day's header shows the average lobby with RR if every match of that day with a
+lobby average is exact (`exactDay`); otherwise it keeps the estimated rank without RR.
+
 Averages count as in Vesper: up to Ascendant 3 a rank is 100 RR wide, from
 Immortal 1 on RR go on counting whatever the rank is called. Unranked players
 don't count. Each average is exact only if nobody's RR in it is missing, a lobby
 needs 7 ranked players, and otherwise the estimate from the ranks stays. All other
-matches look as before, and so do day headers, Overview and Lobby Rank, which
-still use the estimates.
+matches look as before, and so do Overview and Lobby Rank, which still use the
+estimates.
 
 A match that began less than a day ago is asked for once more after 15 seconds,
 because its upload is only compared once the match is archived.

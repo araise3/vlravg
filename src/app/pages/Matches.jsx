@@ -5,7 +5,7 @@ import {
   lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,replayClutchView,rrSigned,tierRR,
 } from '@/engine/core.mjs';
 import {exactMatch} from '@/engine/exact-ranks.mjs';
-import {useEngine,useExactRanks,useIsMobile,useMetadata} from '@/app/hooks.js';
+import {useEngine,useExactDay,useExactRanks,useIsMobile,useMetadata} from '@/app/hooks.js';
 import {EmptyState,Hint,PageHeading,PlacementToggle,RankIcon} from '@/app/shared.jsx';
 import {RRSessionCard} from '@/app/pages/RR.jsx';
 import {AgentIcon,agentTint,useAgentArt} from '@/app/agent-icon.jsx';
@@ -223,6 +223,7 @@ function TileRank({rank}){
 // icon (removed on request, 22 Nov 2026).
 // Without exact ranks from Vesper there is no RR. The exact average has its RR
 // beside it, like the players in the opened card.
+// The RR here is a lighter grey than in the roster: it stands on the map picture.
 function LobbyRank({m,rank,exact,className}){
   if(exact?.lobby){
     const {tier,rr}=exact.lobby;
@@ -230,7 +231,7 @@ function LobbyRank({m,rank,exact,className}){
       <Hint asChild content={'Average lobby: '+exactRankText(exact.lobby)}>
         <span className={cn('whitespace-nowrap',className)} data-slot="lobby-rank">
           <span className={RANK_TEXT[rClass(tier)]}>{avgLabel(tier)}</span>{' '}
-          <span className="ml-1 font-normal tabular-nums text-muted-foreground" data-slot="exact-rr">{rr} RR</span>
+          <span className="ml-1 font-medium tabular-nums text-zinc-300" data-slot="exact-rr">{rr} RR</span>
         </span>
       </Hint>
     );
@@ -533,13 +534,15 @@ export function kdTone(kd){
   const shown=Number(kd.toFixed(2));
   return shown>1?'text-positive':shown<1?'text-negative':null;
 }
-export function dayRecapItems(stat){
+// `exact` is the day's average lobby from Vesper's ranks (useExactDay), if every
+// match of the day has them; only then the lobby has its RR.
+export function dayRecapItems(stat,exact=null){
   const matches=stat?.matches??0;
   const perf=stat?.perf||{};
   const covered=(count,text)=>count>0&&count<matches?`${text}; ${count} of ${matches} matches have data`:text;
   const decided=(stat?.wins??0)+(stat?.losses??0);
   const lobby=stat?.count>0?stat.sum/stat.count:null;
-  const lobbyTier=lobby==null?null:tierRR(lobby).tier;
+  const lobbyTier=lobby==null?null:exact?.tier??tierRR(lobby).tier;
   const net=stat?.rrCount>0?stat.rrTotal:null;
   const whole=v=>v==null?null:Math.round(v);
   return {
@@ -550,8 +553,8 @@ export function dayRecapItems(stat){
         hint:net==null?'No RR data is available for this day':covered(stat.rrCount,'Net RR: every recorded RR change this day, Rank Shield losses included')},
     ],
     performance:[
-      {key:'lobby',label:'Lobby',unit:'lobby',value:lobby==null?null:avgLabel(lobbyTier),short:lobby==null?null:avgLabelShort(lobbyTier),tone:lobby==null?null:RANK_TEXT[rClass(lobbyTier)],
-        hint:lobby==null?'No lobby this day had enough rated players for an average':covered(stat.count,'Average lobby: '+lobbyRankText(lobby))},
+      {key:'lobby',label:'Lobby',unit:'lobby',value:lobby==null?null:avgLabel(lobbyTier),short:lobby==null?null:avgLabelShort(lobbyTier),tone:lobby==null?null:RANK_TEXT[rClass(lobbyTier)],rr:lobby==null?null:exact?.rr??null,
+        hint:lobby==null?'No lobby this day had enough rated players for an average':covered(stat.count,'Average lobby: '+(exact?exactRankText(exact):lobbyRankText(lobby)))},
       // Red below 1.0, green above, plain at exactly 1.00 (17 Dec 2026, on request).
       {key:'kd',label:'K/D',unit:'K/D',value:perf.kd==null?null:perf.kd.toFixed(2),tone:kdTone(perf.kd),hint:covered(perf.kdCount,'Kills divided by deaths, summed over the day')},
       {key:'acs',label:'ACS',unit:'ACS',value:whole(perf.acs),hint:covered(perf.acsCount,'Combat score per round, over every round played this day')},
@@ -577,15 +580,16 @@ function DayRecapItem({item,stat}){
     <Hint asChild content={item.hint}>
       <span className="flex flex-col gap-0.5 whitespace-nowrap" data-stat={item.key}>
         <span className={DAY_LABEL}>{item.label}</span>
-        <span className="text-sm leading-5 font-semibold text-foreground">{value}</span>
+        <span className="text-sm leading-5 font-semibold text-foreground">{value}{item.rr!=null&&<>{' '}<span className="ml-0.5 font-normal text-muted-foreground" data-slot="exact-rr">{item.rr} RR</span></>}</span>
       </span>
     </Hint>
   );
 }
 
+const NO_MATCHES=[];
 const DayHeader=memo(function DayHeader({ms,stat,first}){
   const matchCount=stat?.matches??0;
-  const {result,performance}=dayRecapItems(stat);
+  const {result,performance}=dayRecapItems(stat,useExactDay(stat?.rated??NO_MATCHES));
   // px-2: the figures sit a little inside the cards' rounded edges, so the
   // last value no longer looks past the card border (17 Dec 2026).
   return (

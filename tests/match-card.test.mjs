@@ -256,7 +256,7 @@ test('the day recap: record and net RR, then lobby, K/D, ACS, ADR, KAST and PS, 
   assert.doesNotMatch(header,/<dl|rounded-lg|bg-card|grid-cols/);
   assert.match(header,/data-slot="day-recap-result"[^]*data-slot="day-recap-performance"/);
   assert.match(source,/const DAY_LABEL='text-\[9\.5px\] leading-3 tracking-\[\.06em\] text-muted-foreground uppercase';/);
-  assert.match(source,/<span className=\{DAY_LABEL\}>\{item\.label\}<\/span>\s*<span className="text-sm leading-5 font-semibold text-foreground">\{value\}<\/span>/);
+  assert.match(source,/<span className=\{DAY_LABEL\}>\{item\.label\}<\/span>\s*<span className="text-sm leading-5 font-semibold text-foreground">\{value\}\{item\.rr/);
   assert.match(header,/data-slot="day-recap-result">[^]*?<\/div>\s*<span aria-hidden="true" className="h-8 w-px self-center bg-white\/10 @max-xl:hidden"\/>/);
 });
 

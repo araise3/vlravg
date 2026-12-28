@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {METADATA_RETRY_MS,getSearchText,getSnapshot,subscribe,subscribeSearch} from '@/engine/core.mjs';
-import {exactRanks,subscribeExactRanks,wantExactRanks} from '@/engine/exact-ranks.mjs';
+import {exactDay,exactRanks,subscribeExactRanks,wantExactRanks} from '@/engine/exact-ranks.mjs';
 
 // The engine's current state; re-renders on every engine change. The server
 // snapshot is the same state, so components also render in tests.
@@ -14,6 +14,17 @@ export function useExactRanks(m){
   useEffect(()=>wantExactRanks(m.matchId,m.startedAtMs),[m.matchId,m.startedAtMs]);
   const get=()=>exactRanks(m.matchId);
   return useSyncExternalStore(subscribeExactRanks,get,get);
+}
+
+// The exact average lobby of a day's matches, or null. The snapshot is text, so
+// a day re-renders only when its own average changes.
+export function useExactDay(matches){
+  useEffect(()=>matches.forEach(m=>wantExactRanks(m.matchId,m.startedAtMs)),[matches]);
+  const get=()=>{const day=exactDay(matches);return day?day.tier+' '+day.rr:'';};
+  const text=useSyncExternalStore(subscribeExactRanks,get,get);
+  if(!text)return null;
+  const [tier,rr]=text.split(' ').map(Number);
+  return{tier,rr};
 }
 
 // The search field's text. Not in the snapshot, so typing re-renders only the

@@ -1,6 +1,6 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {exactAverage,exactMatch,exactRanks,putExactRanks,wantExactRanks} from '../src/engine/exact-ranks.mjs';
+import {exactAverage,exactDay,exactMatch,exactRanks,putExactRanks,wantExactRanks} from '../src/engine/exact-ranks.mjs';
 import {closeRenderer,load,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -67,6 +67,25 @@ test('a card shows the exact averages and every player’s RR, and without them 
   assert.match(text(gap),/Your team KD PS Asc 3 88 RR/);
   assert.match(text(gap),/Enemy team KD PS Immo 1 J P5/);
   store.putExactRanks(match.matchId,null);
+});
+
+test('a day shows its exact average lobby only if every rated match of it is exact',async()=>{
+  // The owner's two matches of 28 Dec 2026: Ascendant 3 1 RR and Immortal 1 10 RR.
+  assert.deepEqual(exactAverage([r(23,1),r(24,10)]),r(23,56));
+  const other={...match,matchId:id(98)};
+  assert.equal(exactDay([]),null);
+  putExactRanks(match.matchId,ranks);
+  assert.deepEqual(exactDay([match]),r(24,10));
+  assert.equal(exactDay([match,other]),null);
+  putExactRanks(other.matchId,ranks.map(p=>({...p,tier:24,rr:30})));
+  assert.deepEqual(exactDay([match,other]),r(24,20));
+  putExactRanks(match.matchId,null);putExactRanks(other.matchId,null);
+  const {dayRecapItems}=await load(PAGE);
+  const stat={matches:2,wins:1,losses:1,draws:0,sum:47.4,count:2,rrTotal:1,rrCount:2,perf:{}};
+  const lobby=exact=>dayRecapItems(stat,exact).performance[0];
+  assert.deepEqual([lobby(null).value,lobby(null).rr],['Immortal 1',null]);
+  assert.deepEqual([lobby(r(23,56)).value,lobby(r(23,56)).short,lobby(r(23,56)).rr],['Ascendant 3','Asc 3',56]);
+  assert.equal(lobby(r(23,56)).hint,'Average lobby: Ascendant 3, 56 RR');
 });
 
 test('cards share requests, ask once, and ask again after a failure',async()=>{
