@@ -75,5 +75,5 @@ test('the map heading counts the loaded readings instead of a fixed number', asy
     assert.match(source, /informed by <span id="map-reading-count">\d+<\/span> (<span id="map-reading-noun">)?measured locations/, file);
   }
   const map = await readFile(new URL('../assets/ping-map/map.js', import.meta.url), 'utf8');
-  assert.match(map, /const count=regionReadings\(id\)\.length;\n\s*setText\('map-reading-count',count\);/);
+  assert.match(map, /const count=measured\.length;\n\s*setText\('map-reading-count',count\);/);
 });

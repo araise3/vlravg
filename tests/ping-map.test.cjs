@@ -8,7 +8,7 @@ const context=vm.createContext({d3});
 vm.runInContext(fs.readFileSync(path.join(root,'assets/ping-map/data.js'),'utf8'),context);
 const reading=city=>context.PING_MAP_DATA.observations.find(o=>o.city===city);
 const model=vm.runInContext(source.slice(source.indexOf('const PING_DATA='),source.indexOf('let selectedRegion='))+
-  '\n({estimatePing,pingSurface,buildPingContours,routingModels,serverBaseline,PING_REGIONS,PING_SERVERS:PING_REGIONS.eu.servers,PING_RING_THRESHOLDS,PING_COUNTRIES,PING_STATES})',context);
+  '\n({estimatePing,pingSurface,buildPingContours,routingModels,serverBaseline,PING_REGIONS,PING_SERVERS:PING_REGIONS.eu.servers,PING_RING_THRESHOLDS,PING_COUNTRIES,PING_STATES,placeDots})',context);
 
 test('ping contours use consecutive 10 ms thresholds',()=>{
   const bands=Array.from(model.PING_RING_THRESHOLDS);
@@ -107,6 +107,36 @@ test('Finland, UK, Spain, Sweden and Russia use the Helsinki, Luton, Jerez, Goth
       assert.equal(ping.observed,true);assert.equal(ping.reference,screenshot.city);
       assert.equal(ping.ms,screenshot.pings[i]);
     });
+  }
+});
+
+test('city dots stay clear of server pins and of each other, moving no more than needed',()=>{
+  const spots=(points,pins)=>Array.from(model.placeDots(points,pins),(o,i)=>[points[i][0]+o[0],points[i][1]+o[1]]);
+  const apart=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  assert.deepEqual(spots([[100,100]],[[200,200]]),[[100,100]]);
+  assert.deepEqual(spots([[100,100]],[]),[[100,100]]);
+  // Luton is just north of London and stays north of it.
+  const [luton]=spots([[50,45]],[[50,50]]);
+  assert.ok(Math.abs(luton[0]-50)<1e-9&&luton[1]<=32&&luton[1]>=30);
+  // On a phone Dallas sits on the Texas pin with Austin 21 px below it.
+  const [austin,dallas]=spots([[182,496],[189,476]],[[189,476],[268,463]]);
+  assert.deepEqual(austin,[182,496]);
+  assert.ok(apart(dallas,austin)>=18&&apart(dallas,[189,476])>=18&&apart(dallas,[189,476])<=20);
+  // A crowd still ends up apart.
+  const crowd=spots(Array.from({length:6},(_,i)=>[i,0]),[[0,0]]);
+  for(let i=0;i<crowd.length;i++)for(let j=0;j<i;j++)assert.ok(apart(crowd[i],crowd[j])>=18);
+});
+
+test('places are picked on the map: every reading gets a dot, and there is no dropdown',()=>{
+  assert.match(source,/cityDots=cities\.selectAll\('g'\)\.data\(measured\)/);
+  assert.match(source,/const measured=regionReadings\(id\)\.map/);
+  for(const file of ['assets/ping-map/map.js','assets/ping-map/map.css','src/app/pages/Servers.jsx','src/index.css','legacy/index.html']){
+    assert.doesNotMatch(fs.readFileSync(path.join(root,file),'utf8'),/map-country|map-location-selects|map-place-label/,file);
+  }
+  // A dot's country, state or province lights up with it.
+  for(const region of Object.values(model.PING_REGIONS)){
+    const id=region.servers[0].region,codes=new Set(region.places.map(p=>p.code));
+    for(const o of context.PING_MAP_DATA.observations.filter(o=>o.region===id))assert.ok(codes.has(o.state||o.country),o.city);
   }
 });
 

@@ -392,27 +392,11 @@
 }
 #server-ping-map.map-panel .map-server-heading strong { color: var(--foreground); }
 #server-ping-map.map-panel .map-server-heading span,
-#server-ping-map.map-panel .map-location-selects label,
 #server-ping-map.map-panel .map-readout small { color: var(--muted-foreground); }
 #server-ping-map.map-panel .map-footer {
   border-top-color: var(--border);
   background: var(--card);
   padding: 16px 24px;
-}
-#server-ping-map.map-panel .map-location-selects label { font-size: 12px; font-weight: 500; }
-#server-ping-map.map-panel .map-location-selects select {
-  height: 36px;
-  border-color: var(--input);
-  border-radius: var(--radius-md);
-  background: oklch(1 0 0 / 4.5%);
-  color: var(--foreground);
-  font-size: 14px;
-  transition: border-color .15s, box-shadow .15s;
-}
-#server-ping-map.map-panel .map-location-selects select:focus-visible {
-  outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 #server-ping-map.map-panel .map-controls,
 #server-ping-map.map-panel .map-region {
@@ -437,7 +421,6 @@
 #server-ping-map.map-panel .legend { color: var(--muted-foreground); font-size: 11px; }
 @media (max-width: 700px) {
   #server-ping-map.map-panel .map-footer { padding: 12px 16px; }
-  #server-ping-map.map-panel .map-location-selects select { font-size: 16px; }
 }
 
 /* ── Pre-React layout, restored (legacy/index.html) ───────────

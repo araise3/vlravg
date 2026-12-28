@@ -57,7 +57,8 @@ hand-built controls onto these is in [shadcn-components.md](shadcn-components.md
 The ping map (`assets/ping-map/`) is still the standalone D3 script. The
 Servers page renders its exact markup and loads the scripts on first visit. The
 script also runs the EU/NA switch and loads the US and Canada shapes when NA is
-picked.
+picked. Places are picked on the map only: measured cities have dots, and
+countries, states and provinces are clickable.
 
 ## Behaviour kept on purpose
 

@@ -32,6 +32,17 @@ A new reading changes the fitted model for every server, so the validation
 figures and prospective checks below describe the seven readings of Oct 2026.
 Rerun `node scripts/validate-ping-map.cjs` after refreshing the snapshot.
 
+## Picking a place (28 Dec 2026)
+
+Every reading has a dot on the map, coloured by its ping to the selected
+server, including readings that are not their country's or state's reference
+(Dallas). Clicking one shows its exact pings; clicking a country, state or
+province still shows its reference city. The dropdown is gone, on `/legacy/`
+too, because it runs the same `map.js`. A dot within 18 screen pixels of a
+server pin or another dot takes the nearest free spot, with a line back to its
+true place (Dallas, which is also the Texas server's city, and Luton next to
+London), so all stay clickable. The position in the data is unchanged.
+
 ## North America (27 Dec 2026)
 
 The EU/NA switch on the map picks the region. Every server and reading in the
@@ -64,8 +75,9 @@ snapshot instead. `/legacy/` has no switch and stays on Europe.
   52.0 ms. The mean absolute error was 3.53 ms, versus 3.83 ms for copying
   Austin's pings. The two eastern servers were 5.5 and 7.5 ms too low: Dallas
   is nearer to them than Austin is, yet its pings are higher.
-- People pick a state or province. Its reference point is its largest city, or
-  the city of its reference reading (Austin for Texas).
+- People pick a state or province, or a measured city's dot (below). A state's
+  reference point is its largest city, or the city of its reference reading
+  (Austin for Texas).
 - Shapes: `north-america.js`, from Natural Earth 1:50m
   `ne_50m_admin_1_states_provinces_lakes` (states and provinces, cut at the
   Great Lakes) and `ne_50m_admin_0_countries` (Mexico, Central America, the
@@ -88,7 +100,7 @@ This section describes the EU map.
 - D3 7.9.0: https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js. ISC license in D3-LICENSE.txt. Vendored so the map does not depend on a CDN or tile provider at runtime.
 - Routing context: https://technology.riotgames.com/news/leveling-networking-multi-game-future. This explains why geographic distance alone cannot predict an individual's VALORANT latency.
 
-Countries use capital reference points unless an observed city is available (Luton for the United Kingdom, Jerez for Spain, Gothenburg for Sweden, Saint Petersburg for Russia; Ramallah is the reference point for Palestine). The country selector provides the same selection without finding a small polygon. These are city references, not measured country averages. No location permission, API key, live ping probe, or user account is required.
+Countries use capital reference points unless an observed city is available (Luton for the United Kingdom, Jerez for Spain, Gothenburg for Sweden, Saint Petersburg for Russia; Ramallah is the reference point for Palestine). Zoom in to pick a small one. These are city references, not measured country averages. No location permission, API key, live ping probe, or user account is required.
 
 Berlin observed reference pings from the user's screenshot: Frankfurt 13, Paris 19, London 24, Warsaw 31, Stockholm 35, Istanbul 44, Madrid 46, Riyadh 97 ms.
 
