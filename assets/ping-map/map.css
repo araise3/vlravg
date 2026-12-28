@@ -26,6 +26,11 @@
 #server-ping-map .server-pin:hover text,#server-ping-map .server-pin:focus-visible text{fill:#fff}
 #server-ping-map .server-pin:hover .pin-dot{fill:var(--brand)}
 #server-ping-map .server-pin .halo{fill:none;stroke:#60a5fa;stroke-width:1;opacity:.45;pointer-events:none}
+#server-ping-map .server-pin.with-city .halo{display:none}
+#server-ping-map .server-pin .city-ring{fill:none;stroke-width:2;pointer-events:none}
+#server-ping-map .server-pin .city-halo{fill:none;stroke:#e8eaf0;stroke-width:1.5;visibility:hidden;pointer-events:none}
+#server-ping-map .server-pin.city-selected .city-halo,#server-ping-map .server-pin:focus-visible .city-halo{visibility:visible}
+#server-ping-map .server-pin:focus-visible .city-halo{stroke-width:2.5}
 #server-ping-map .city-dot{cursor:pointer}
 #server-ping-map .city-dot .city-hit{fill:transparent;pointer-events:all}
 #server-ping-map .city-dot .city-mark{stroke:#111113;stroke-width:1.5}

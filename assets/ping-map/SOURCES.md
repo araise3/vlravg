@@ -40,8 +40,11 @@ server, including readings that are not their country's or state's reference
 province still shows its reference city. The dropdown is gone, on `/legacy/`
 too, because it runs the same `map.js`. A dot within 18 screen pixels of a
 server pin or another dot takes the nearest free spot, with a line back to its
-true place (Dallas, which is also the Texas server's city, and Luton next to
-London), so all stay clickable. The position in the data is unchanged.
+true place (Luton next to London), so all stay clickable. A city within 5 km of
+a server's coordinates shares the server's pin instead, as a ring in its ping
+colour (Dallas and Texas): one click picks the server and the city. Picking
+another server afterwards keeps the city, and picking another place keeps the
+server. The position in the data is unchanged.
 
 ## North America (27 Dec 2026)
 

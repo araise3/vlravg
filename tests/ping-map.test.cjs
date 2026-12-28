@@ -8,7 +8,7 @@ const context=vm.createContext({d3});
 vm.runInContext(fs.readFileSync(path.join(root,'assets/ping-map/data.js'),'utf8'),context);
 const reading=city=>context.PING_MAP_DATA.observations.find(o=>o.city===city);
 const model=vm.runInContext(source.slice(source.indexOf('const PING_DATA='),source.indexOf('let selectedRegion='))+
-  '\n({estimatePing,pingSurface,buildPingContours,routingModels,serverBaseline,PING_REGIONS,PING_SERVERS:PING_REGIONS.eu.servers,PING_RING_THRESHOLDS,PING_COUNTRIES,PING_STATES,placeDots})',context);
+  '\n({estimatePing,pingSurface,buildPingContours,routingModels,serverBaseline,PING_REGIONS,PING_SERVERS:PING_REGIONS.eu.servers,PING_RING_THRESHOLDS,PING_COUNTRIES,PING_STATES,placeDots,sharedCity})',context);
 
 test('ping contours use consecutive 10 ms thresholds',()=>{
   const bands=Array.from(model.PING_RING_THRESHOLDS);
@@ -118,7 +118,7 @@ test('city dots stay clear of server pins and of each other, moving no more than
   // Luton is just north of London and stays north of it.
   const [luton]=spots([[50,45]],[[50,50]]);
   assert.ok(Math.abs(luton[0]-50)<1e-9&&luton[1]<=32&&luton[1]>=30);
-  // On a phone Dallas sits on the Texas pin with Austin 21 px below it.
+  // Right on a pin, with another dot 21 px below it.
   const [austin,dallas]=spots([[182,496],[189,476]],[[189,476],[268,463]]);
   assert.deepEqual(austin,[182,496]);
   assert.ok(apart(dallas,austin)>=18&&apart(dallas,[189,476])>=18&&apart(dallas,[189,476])<=20);
@@ -127,9 +127,22 @@ test('city dots stay clear of server pins and of each other, moving no more than
   for(let i=0;i<crowd.length;i++)for(let j=0;j<i;j++)assert.ok(apart(crowd[i],crowd[j])>=18);
 });
 
+test('a measured city in a server\'s own city shares its pin, and only there',()=>{
+  const cityFor=(region,id)=>{
+    const places=context.PING_MAP_DATA.observations.filter(o=>o.region===region);
+    return model.sharedCity(model.PING_REGIONS[region].servers.find(s=>s.id===id),places)?.city||null;
+  };
+  assert.equal(cityFor('na','texas'),'Dallas');
+  assert.equal(cityFor('na','oregon'),null);
+  assert.equal(cityFor('eu','london'),null,'Luton is its own city');
+  // One click picks both, and the shared city gets no second marker.
+  assert.match(source,/if\(city\)selectedPlace=city;selectServer\(s\);/);
+  assert.match(source,/data\(measured\.filter\(c=>!shared\.has\(c\)\)\)/);
+});
+
 test('places are picked on the map: every reading gets a dot, and there is no dropdown',()=>{
-  assert.match(source,/cityDots=cities\.selectAll\('g'\)\.data\(measured\)/);
-  assert.match(source,/const measured=regionReadings\(id\)\.map/);
+  assert.match(source,/cityDots=cities\.selectAll\('g'\)\.data\(measured\b/);
+  assert.match(source,/measured=regionReadings\(id\)\.map/);
   for(const file of ['assets/ping-map/map.js','assets/ping-map/map.css','src/app/pages/Servers.jsx','src/index.css','legacy/index.html']){
     assert.doesNotMatch(fs.readFileSync(path.join(root,file),'utf8'),/map-country|map-location-selects|map-place-label/,file);
   }
