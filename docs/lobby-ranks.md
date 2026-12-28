@@ -1,7 +1,8 @@
 # Exact ranks from Vesper
 
-27 December 2026. Live, but nothing on the site shows it yet, and no real match
-has been sent.
+28 December 2026. Nothing on the site shows it yet, and no real match has been
+sent. Since migration 0025 every PC with access to Vesper may send. Before that
+there was a list of accounts.
 
 ## Why
 
@@ -14,17 +15,22 @@ plan is `docs/vlravg-sync.md` in the `valorant-companion` repository.
 
 ## Trust
 
-Vesper uploads by itself, for the account that is signed in to the game. Player
-IDs are public, so an ID alone proves nothing. Two things do (owner,
-27 December 2026):
+Vesper uploads by itself, for whatever account is signed in to the game. Player
+IDs are public, so an ID alone proves nothing. What counts is the PC (owner,
+28 December 2026: nobody knows beforehand which accounts friends play on):
 
-- Only accounts on the owner's list may send.
-- Vesper makes a random key for itself and sends it along. An account belongs
-  to the first keys it is used with, one per computer it is allowed. Only the
-  SHA-256 is kept.
+- Vesper only works on PCs that its access server has let in, with a code from
+  the owner. That server signs a pass for the PC, which lasts 7 days.
+- Vesper sends this pass along, and signs the match and its ranks with the key
+  of the PC, which never leaves Windows' key store.
 
-Someone could use a listed account before its owner's first upload. `list`
-shows the time of the newest key, and `reset --uploads` puts it right.
+The site checks both signatures with the access server's public key and doesn't
+ask that server. A copied pass is of no use without the PC's key, and a copied
+upload only for the same match and ranks. Only the SHA-256 of the PC's key is
+kept.
+
+A PC that lost its access can go on until its last pass runs out, 7 days at
+most. `block` stops it at once.
 
 An upload is still a person's claim, not HenrikDev evidence. It stays in
 `lobby_ranks` and never reaches `match_archive`, `rr_history` or the corpus. It
@@ -36,76 +42,73 @@ is compared with the archived HenrikDev match:
 | A player's rank | That player's rank and RR are withheld, and the difference is saved in `differences` |
 | No archived match yet | The upload waits. It is checked when it is sent again or somebody asks for that match |
 
-RR itself can't be proven, because no match data has it, so people on the list
-are trusted with it. The report compares the RR with `rr_before_update` for
+RR itself can't be proven, because no match data has it, so people with
+access are trusted with it. The report compares the RR with `rr_before_update` for
 players whose RR history the site has.
 
-The first upload of a match counts. Another one, from the same sender or
-somebody else in the match, only adds ranks and RR that were missing: a later
+Every PC has its own row per match, so nobody can replace what another one sent.
+The first upload of a match counts. Another one, from the same PC or somebody
+else's, only adds ranks and RR that were missing: a later
 RR can already be the one after the match.
 
 ## Addresses
 
-`POST /api/lobby-ranks/<match>` with `Authorization: Bearer <key>`:
+`POST /api/lobby-ranks/<match>` with
+`Authorization: Vesper <pass>.<signature of the pass>.<signature of the PC>`:
 
 ```json
-{"seen": 1766800000000, "player": "<sender>", "queue": "competitive",
+{"seen": 1766800000000, "player": "<the account that played>", "queue": "competitive",
  "players": [{"id": "<player>", "ours": true, "tier": 24, "rr": 143}]}
 ```
 
 Ten players, five of them `ours`. `tier` null means unknown and 0 unranked.
-`seen` is when the app first saw the match, in ms. Other fields, such as map
+`seen` is when the app first saw the match, in ms. All three parts of the header
+are base64url. The PC signs `vesper ranks 1`, the match ID and the body as it is
+sent, one per line, with ECDSA P-256 and SHA-256. Other fields, such as map
 and side, are ignored. There are no names.
 
 | Status | Meaning | Send again? |
 | --- | --- | --- |
 | 200 | `status` is `verified`, `waiting` or `rejected` | No |
-| 403 `not_allowed` | Not on the list, or another key than the account's. Doesn't say which | After the next match |
+| 403 `not_allowed` | No valid pass, a wrong signature, or blocked. Doesn't say which | After the next match |
 | 422 `not_a_ranked_match` | Incomplete, malformed or not ranked | No |
-| 429 `daily_limit` | More than 200 uploads for this account on this UTC day | The next day |
+| 429 `daily_limit` | More than 200 uploads from this PC on this UTC day | The next day |
 | 503 `unavailable` | Switched off, or a storage error | Later |
 
 `GET /api/lobby-ranks?ids=<match>,<match>` (60 at most) returns the verified
 ranks by match: `{id, tier, rr}` per player. It doesn't say who sent them.
 
-## List and report
+## PCs and report
 
 Run by the owner, signed in to wrangler. `--local` uses the local database.
 
 ```powershell
-node scripts/lobby-ranks.mjs add <label> "Name#TAG" --computers 2
-node scripts/lobby-ranks.mjs reset "Name#TAG"
-node scripts/lobby-ranks.mjs remove "Name#TAG"
 node scripts/lobby-ranks.mjs list
+node scripts/lobby-ranks.mjs block <PC> --uploads
+node scripts/lobby-ranks.mjs unblock <PC>
 node scripts/lobby-ranks.mjs report
 ```
 
-- `add` takes several accounts at once, and one computer each unless
-  `--computers` says more. Used again, it changes the label and the number.
-- `reset` forgets an account's keys, for a new computer or if somebody else was
-  first. The next app that sends for it gets it.
-- `remove` takes it off the list.
-- `--uploads` with either also deletes what the account has sent.
+- `list` shows every PC that has sent, with its matches, accounts and rejected
+  uploads. A PC is a long number here, its first 8 characters are enough. Whose
+  it is isn't known on this side.
+- `block` takes nothing more from it. `--uploads` also deletes what it has sent.
 - `report` counts the uploads, lists the ranks that differ from the match, and
   compares the RR with the RR history.
 
 ## Deployment
 
-1. `npx wrangler d1 execute vlravg-calib --remote --file=migrations/0024_lobby_ranks.sql`
-   (three new tables, nothing else changes)
-2. Push.
-3. `add` the owner's accounts, and send from Vesper soon after. The same for
-   each friend.
+1. Check that `SELECT COUNT(*) FROM lobby_ranks` is 0: the migration drops the
+   three tables of 0024 and makes two new ones.
+2. `npx wrangler d1 execute vlravg-calib --remote --file=migrations/0025_lobby_rank_pcs.sql`
+3. Push.
 
 `LOBBY_RANKS_DISABLED=1` in the Pages settings refuses new uploads. A row is
-about 1 KB, one per match and sender.
+about 1 KB, one per match and PC.
 
 ## Tested
 
-`tests/lobby-ranks.test.mjs`. Also run once under `wrangler pages dev` with a
-local D1 and R2, with an upload that Vesper itself made: account not on the
-list, second and third key, before the match was archived, check on reading,
-and every command of the script.
+`tests/lobby-ranks.test.mjs`, and an upload that Vesper itself made and signed.
 
 ## Not known yet
 

@@ -4,11 +4,24 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { onRequest } from '../functions/api/lobby-ranks/[[path]].js';
 import { LOBBY_RANK_LIMITS, addMissing, readBoard } from '../lib/lobby-ranks.mjs';
-import { addSql, removeSqls, LIST_SQL, UPLOADS_SQL, RANKS_SQL, RR_SQL } from '../scripts/lobby-ranks.mjs';
+import { blockSqls, findSql, LIST_SQL, UPLOADS_SQL, RANKS_SQL, RR_SQL } from '../scripts/lobby-ranks.mjs';
 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const matchId = id(500), me = id(1), enemy = id(6);
-const key = n => `vsp_${String(n).repeat(64)}`;
+// PCs with access, and the key that the access server signs their passes with.
+const EC = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' }, WEEK = 7 * 86400;
+const keys = await Promise.all(Array.from({ length: 5 }, () => crypto.subtle.generateKey(EC, true, ['sign', 'verify'])));
+const code64 = bytes => Buffer.from(bytes).toString('base64url'), utf8 = text => new TextEncoder().encode(text);
+const publicOf = async n => code64(await crypto.subtle.exportKey('raw', keys[n].publicKey));
+const signed = async (n, text) => code64(await crypto.subtle.sign(EC, keys[n].privateKey, utf8(text)));
+const accessKey = await publicOf(0);
+const pcOf = async n => Buffer.from(await crypto.subtle.digest('SHA-256', Buffer.from(await publicOf(n), 'base64url'))).toString('hex');
+// What PC n sends along with an upload. The other fields are for doing it wrong.
+async function proof(n, text, { to = matchId, lasts = WEEK, by = 0, pass = {}, owner = n } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const answer = JSON.stringify({ v: 1, key: await publicOf(owner), nonce: 'A'.repeat(22), now, until: lasts && now + lasts, ...pass });
+  return `Vesper ${code64(utf8(answer))}.${await signed(by, answer)}.${await signed(n, `vesper ranks 1\n${to}\n${text}`)}`;
+}
 const gzip = async value => new Uint8Array(await new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 
 // Players 1 to 5 against 6 to 10. Number 5 is unranked, number 6 Immortal 3.
@@ -35,19 +48,21 @@ async function fixture(t, { archived = match(), env: extra = {} } = {}) {
     async run() { return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
   });
   const objects = new Map();
-  const env = { APP_DB: { prepare: sql => statement(sql) }, MATCH_BUCKET: { async get(key) { const d = objects.get(key); return d ? { arrayBuffer: async () => d.buffer } : null; } }, ...extra };
+  const env = { VESPER_ACCESS_KEY: accessKey, APP_DB: { prepare: sql => statement(sql) }, MATCH_BUCKET: { async get(key) { const d = objects.get(key); return d ? { arrayBuffer: async () => d.buffer } : null; } }, ...extra };
   const archive = async value => {
     objects.set(`matches/${matchId}.json.gz`, await gzip(value));
     db.prepare("INSERT OR IGNORE INTO match_archive (puuid,season_id,match_id,started_at,payload) VALUES (?,?,?,?,X'')").run(me, id(99), matchId, '2026-12-27T18:00:00Z');
   };
   if (archived) await archive(archived);
-  db.exec(addSql(me, 'owner'));
-  const call = async (method, path, { body, auth = key(1) } = {}) => {
-    const headers = auth ? { Authorization: `Bearer ${auth}` } : {};
-    const response = await onRequest({ env, request: new Request(`https://vlravg.test/api/lobby-ranks${path}`, { method, headers, body: typeof body === 'string' ? body : body && JSON.stringify(body) }) });
+  const call = async (method, path, { body, auth } = {}) => {
+    const headers = auth ? { Authorization: auth } : {};
+    const response = await onRequest({ env, request: new Request(`https://vlravg.test/api/lobby-ranks${path}`, { method, headers, body }) });
     return { status: response.status, ...await response.json() };
   };
-  const send = (body, auth, to = matchId) => call('POST', `/${to}`, { body, auth });
+  const send = async (body, pc = 1, to = matchId) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    return call('POST', `/${to}`, { body: text, auth: await proof(pc, text, { to }) });
+  };
   const read = async (ids = matchId) => (await call('GET', `?ids=${ids}`)).data;
   const rr = async n => (await read())[matchId]?.find(p => p.id === id(n));
   return { db, env, archive, call, send, read, rr };
@@ -63,62 +78,61 @@ test('a match that fits is served with exact RR, without its sender', async t =>
 
 const no = { status: 403, error: 'not_allowed' };
 
-test('only accounts on the list may send, and strangers write nothing', async t => {
-  const f = await fixture(t);
-  const everything = () => JSON.stringify(['accounts', 'keys', ''].map(n => f.db.prepare(`SELECT * FROM lobby_rank${n ? `_${n}` : 's'}`).all()));
-  const before = everything();
-  assert.deepEqual(await f.send(board({ player: enemy })), no);
-  for (const auth of ['', 'x', key(1).slice(0, -1), `${key(1)}0`, key('A')]) assert.deepEqual(await f.call('POST', `/${matchId}`, { body: board(), auth }), no);
-  assert.equal(everything(), before);
+test('any account may send from a PC with access, and strangers write nothing', async t => {
+  const f = await fixture(t), text = JSON.stringify(board());
+  const good = await proof(1, text), [pass, passSign, sign] = good.slice(7).split('.');
+  const wrong = [undefined, '', 'x', `Bearer vsp_${'1'.repeat(64)}`, 'Vesper test', `Vesper ${pass}.${passSign}`, `${good}.x`, `Vesper ${pass}.${sign}.${passSign}`,
+    // Removed, run out, signed by somebody else, another kind of answer.
+    await proof(1, text, { lasts: 0 }), await proof(1, text, { lasts: -1 }), await proof(1, text, { by: 2 }), await proof(1, text, { pass: { v: 2 } }), await proof(1, text, { pass: { until: '9' } }),
+    // Somebody else's pass, no key at all, for another match, for other ranks.
+    await proof(2, text, { owner: 1 }), await proof(1, text, { pass: { key: 'AAAA' } }), await proof(1, text, { to: id(501) }), await proof(1, `${text} `)];
+  for (const auth of wrong) assert.deepEqual(await f.call('POST', `/${matchId}`, { body: text, auth }), no, auth);
+  assert.deepEqual(['lobby_ranks', 'lobby_rank_pcs'].map(name => f.db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get().n), [0, 0]);
+  assert.equal((await f.call('POST', `/${matchId}`, { body: text, auth: good })).status, 200);
+  assert.equal((await f.send(board({ player: enemy }), 1, id(501))).status, 200);
+  const { first_used, last_day, ...row } = f.db.prepare(LIST_SQL).get();
+  assert.deepEqual(row, { pc: await pcOf(1), blocked: 0, uploads_that_day: 2, matches: 2, accounts: 2, rejected: 0 });
 });
 
-test('an account belongs to the first key it is used with', async t => {
+test('without another key, only passes of the real access server count', async t => {
   const f = await fixture(t);
-  assert.equal((await f.send(board(), key(1))).status, 200);
-  assert.deepEqual(await f.send(board(), key(2)), no);
-  assert.equal((await f.send(board(), key(1))).status, 200);
-  assert.ok(!JSON.stringify(f.db.prepare('SELECT * FROM lobby_rank_keys').all()).includes(key(1).slice(4)));
-  // The same person's other account, with the same app.
-  f.db.exec(addSql(enemy, 'owner'));
-  assert.equal((await f.send(board({ player: enemy }), key(1))).status, 200);
+  delete f.env.VESPER_ACCESS_KEY;
+  assert.deepEqual(await f.send(board()), no);
 });
 
-test('two apps at once cannot take one place', async t => {
+test('nobody can replace what another PC has sent', async t => {
   const f = await fixture(t);
-  const answers = await Promise.all([1, 2, 3, 4].map(n => f.send(board(), key(n))));
-  assert.deepEqual(answers.map(a => a.status).sort(), [200, 403, 403, 403]);
-  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM lobby_rank_keys').get().n, 1);
+  await f.send(board(), 1);
+  await f.send(board({ change: { 9: { id: id(30) } } }), 2);
+  await f.send(board({ change: { 7: { rr: 99 } } }), 3);
+  assert.equal((await f.rr(7)).rr, 17);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM lobby_ranks').get().n, 3);
 });
 
-test('the owner can allow a second computer, forget keys and take accounts off', async t => {
-  const f = await fixture(t), run = sqls => sqls.forEach(sql => f.db.exec(sql));
-  await f.send(board(), key(1));
-  f.db.exec(addSql(me, 'owner', 2));
-  assert.deepEqual([(await f.send(board(), key(2))).status, (await f.send(board(), key(3))).status, (await f.send(board(), key(1))).status], [200, 403, 200]);
-  const { last_new_key, last_day, ...row } = f.db.prepare(LIST_SQL).get();
-  assert.deepEqual(row, { label: 'owner', player: me, computers: 2, keys: 2, uploads_that_day: 3 });
-  f.db.exec(addSql(me, 'owner'));
-  run(removeSqls(me, { list: false }));
-  assert.deepEqual([(await f.send(board(), key(3))).status, (await f.send(board(), key(1))).status], [200, 403]);
-  run(removeSqls(me));
-  assert.deepEqual(await f.send(board(), key(3)), no);
-  // What was sent stays, unless it is to go too.
-  assert.equal((await f.read())[matchId].length, 10);
-  run(removeSqls(me, { uploads: true }));
+test('the owner can block a PC, delete what it sent, and let it in again', async t => {
+  const f = await fixture(t), run = sqls => sqls.forEach(sql => f.db.exec(sql)), pc = await pcOf(1);
+  await f.send(board(), 1);
+  assert.deepEqual(f.db.prepare(findSql(pc.slice(0, 8))).all().map(r => r.pc), [pc]);
+  run(blockSqls(pc));
+  assert.deepEqual([await f.send(board(), 1), (await f.read())[matchId].length], [no, 10]);
+  run(blockSqls(pc, { uploads: true }));
   assert.deepEqual(await f.read(), {});
-  for (const bad of [["'", 'x'], [me, "x'); DROP TABLE lobby_ranks;--"], [me, ''], [me, 'x', 0], [me, 'x', 1.5], [me, 'x', NaN]]) assert.throws(() => addSql(...bad));
-  assert.throws(() => removeSqls("' OR 1=1"));
+  assert.equal((await f.send(board(), 2)).status, 200);
+  run(blockSqls(pc, { blocked: false }));
+  assert.equal((await f.send(board(), 1)).status, 200);
+  for (const bad of ["' OR 1=1", '%', '', undefined, pc.slice(0, 7), `${pc}0`]) { assert.throws(() => findSql(bad)); assert.throws(() => blockSqls(bad)); }
 });
 
-test('an account has a daily limit', async t => {
+test('a PC has a daily limit', async t => {
   const f = await fixture(t);
   await f.send(board());
-  f.db.prepare('UPDATE lobby_rank_accounts SET uploads=?').run(LOBBY_RANK_LIMITS.uploadsPerDay - 1);
+  f.db.prepare('UPDATE lobby_rank_pcs SET uploads=?').run(LOBBY_RANK_LIMITS.uploadsPerDay - 1);
   assert.equal((await f.send(board())).status, 200);
   assert.deepEqual(await f.send(board()), { status: 429, error: 'daily_limit' });
-  f.db.exec("UPDATE lobby_rank_accounts SET day='2020-01-01'");
+  assert.equal((await f.send(board(), 2)).status, 200);
+  f.db.exec("UPDATE lobby_rank_pcs SET day='2020-01-01'");
   assert.equal((await f.send(board())).status, 200);
-  assert.equal(f.db.prepare('SELECT uploads FROM lobby_rank_accounts').get().uploads, 1);
+  assert.equal(f.db.prepare('SELECT uploads FROM lobby_rank_pcs WHERE pc=?').get(await pcOf(1)).uploads, 1);
 });
 
 test('only a whole ranked match with the sender in it is accepted', async t => {
@@ -129,7 +143,7 @@ test('only a whole ranked match with the sender in it is accepted', async t => {
     board({ change: { 2: { tier: null } } }), board({ change: { 2: { id: '../x' } } }), board({ seen: 'now' }), null, [], 'text', { ...board(), filler: 'x'.repeat(LOBBY_RANK_LIMITS.bytes) }];
   for (const body of wrong) assert.deepEqual(await f.send(body ?? 'null'), { status: 422, error: 'not_a_ranked_match' }, JSON.stringify(body)?.slice(0, 200));
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM lobby_ranks').get().n, 0);
-  assert.equal((await f.send(board(), undefined, 'nothing')).status, 404);
+  assert.equal((await f.send(board(), 1, 'nothing')).status, 404);
   assert.equal(readBoard(board({ change: { 5: { tier: 0, rr: 0 } } })).players[4].rr, null);
 });
 
@@ -183,8 +197,7 @@ test('the first ranks count, later uploads only add what was missing', async t =
   await f.send(board({ change: { 1: { rr: 31 }, 4: { rr: null }, 7: { rr: null } } }));
   assert.deepEqual([(await f.rr(1)).rr, (await f.rr(3)).rr, (await f.rr(4)).rr], [11, 13, null]);
   // From an enemy who uses the app too.
-  f.db.exec(addSql(enemy, 'friend'));
-  await f.send(board({ player: enemy, change: { 1: { rr: 99 } } }), key(2));
+  await f.send(board({ player: enemy, change: { 1: { rr: 99 } } }), 2);
   assert.deepEqual([(await f.rr(1)).rr, (await f.rr(4)).rr, (await f.rr(7)).rr], [11, 14, 17]);
   assert.deepEqual(addMissing([{ id: me, tier: 0, rr: null }], [{ id: me, tier: 0, rr: null }]), [{ id: me, tier: 0, rr: null }]);
 });
@@ -211,14 +224,14 @@ test('the report compares the RR with the RR history', async t => {
   assert.deepEqual({ ...f.db.prepare(UPLOADS_SQL).get() }, { status: 'verified', reason: null, uploads: 1, other_ranks: 0 });
 });
 
-test('the migration makes the same tables as the schema', () => {
-  const tables = file => {
+test('the migrations make the same tables as the schema', () => {
+  const tables = (...files) => {
     const db = new DatabaseSync(':memory:');
-    db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
+    for (const file of files) db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
     const rows = db.prepare("SELECT name,sql FROM sqlite_master WHERE name LIKE 'lobby_rank%' ORDER BY name").all().map(r => ({ ...r }));
     db.close();
     return rows;
   };
-  assert.equal(tables('../schema.sql').length, 3);
-  assert.deepEqual(tables('../migrations/0024_lobby_ranks.sql'), tables('../schema.sql'));
+  assert.equal(tables('../schema.sql').length, 2);
+  assert.deepEqual(tables('../migrations/0024_lobby_ranks.sql', '../migrations/0025_lobby_rank_pcs.sql'), tables('../schema.sql'));
 });

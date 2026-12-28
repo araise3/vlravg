@@ -1,39 +1,32 @@
-// Who may send exact ranks from Vesper, and how well they fit
+// Which PCs send exact ranks from Vesper, and how well they fit
 // (docs/lobby-ranks.md). Run by the owner, signed in to wrangler:
-//   node scripts/lobby-ranks.mjs add <label> <Name#TAG or player ID> [more accounts] [--computers 2]
-//   node scripts/lobby-ranks.mjs reset <Name#TAG or player ID>    forget its keys: the next app that sends gets it
-//   node scripts/lobby-ranks.mjs remove <Name#TAG or player ID>   off the list
 //   node scripts/lobby-ranks.mjs list
+//   node scripts/lobby-ranks.mjs block <PC> [--uploads]   nothing more from it
+//   node scripts/lobby-ranks.mjs unblock <PC>
 //   node scripts/lobby-ranks.mjs report
-// --uploads with reset or remove also deletes what the account has sent.
+// <PC> is what list shows, its first 8 characters are enough. --uploads also
+// deletes what it has sent.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const DATABASE = 'vlravg-calib', SITE = process.env.SITE_ORIGIN || 'https://vlravg.com';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const DATABASE = 'vlravg-calib';
 
-// Values go into the SQL text, so nothing but these shapes gets in.
-function checkedId(id) {
-  if (!UUID.test(id)) throw new Error('That is no player ID.');
-  return id;
+// It goes into the SQL text, so nothing but this shape gets in.
+function checkedPc(pc) {
+  if (!/^[0-9a-f]{8,64}$/.test(pc || '')) throw new Error('A PC is at least the first 8 characters that list shows.');
+  return pc;
 }
-export function addSql(player, label, computers = 1, now = new Date().toISOString()) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/.test(label || '')) throw new Error('The label needs 1 to 40 letters, digits, spaces, dots, dashes or underscores.');
-  if (!Number.isInteger(computers) || computers < 1 || computers > 5) throw new Error('An account can have 1 to 5 computers.');
-  return `INSERT INTO lobby_rank_accounts (player,label,computers,created_at) VALUES ('${checkedId(player)}','${label}',${computers},'${now}') `
-    + 'ON CONFLICT(player) DO UPDATE SET label=excluded.label,computers=excluded.computers';
-}
-// Off the list comes first, so no key can be added in between.
-export const removeSqls = (player, { list = true, uploads = false } = {}) => [
-  ...(list ? [`DELETE FROM lobby_rank_accounts WHERE player='${checkedId(player)}'`] : []),
-  `DELETE FROM lobby_rank_keys WHERE player='${checkedId(player)}'`,
-  ...(uploads ? [`DELETE FROM lobby_ranks WHERE player='${checkedId(player)}'`] : []),
+export const findSql = pc => `SELECT pc FROM lobby_rank_pcs WHERE pc LIKE '${checkedPc(pc)}%'`;
+// Blocked first, so nothing can arrive in between.
+export const blockSqls = (pc, { blocked = true, uploads = false } = {}) => [
+  `UPDATE lobby_rank_pcs SET blocked=${blocked ? 1 : 0} WHERE pc='${checkedPc(pc)}'`,
+  ...(uploads ? [`DELETE FROM lobby_ranks WHERE pc='${checkedPc(pc)}'`] : []),
 ];
-export const LIST_SQL = 'SELECT a.label,a.player,a.computers,COUNT(k.hash) AS keys,MAX(k.first_used) AS last_new_key,a.day AS last_day,a.uploads AS uploads_that_day '
-  + 'FROM lobby_rank_accounts a LEFT JOIN lobby_rank_keys k ON k.player=a.player GROUP BY a.player ORDER BY a.label,a.player';
+export const LIST_SQL = 'SELECT p.pc,p.blocked,p.first_used,p.day AS last_day,p.uploads AS uploads_that_day,COUNT(l.match_id) AS matches,'
+  + "COUNT(DISTINCT l.player) AS accounts,COALESCE(SUM(l.status='rejected'),0) AS rejected FROM lobby_rank_pcs p LEFT JOIN lobby_ranks l ON l.pc=p.pc GROUP BY p.pc ORDER BY p.first_used";
 export const UPLOADS_SQL = 'SELECT status,reason,COUNT(*) AS uploads,SUM(json_array_length(differences)) AS other_ranks FROM lobby_ranks GROUP BY status,reason ORDER BY status,reason';
 export const RANKS_SQL = "SELECT json_extract(d.value,'$.sent') AS sent,json_extract(d.value,'$.match') AS in_match,COUNT(*) AS players FROM lobby_ranks l,json_each(l.differences) d GROUP BY 1,2 ORDER BY players DESC LIMIT 50";
 // The RR before the match, for players whose RR history the site has.
@@ -50,28 +43,16 @@ function query(sql, local) {
   return JSON.parse(out.slice(out.indexOf('[')))[0].results;
 }
 
-async function accountId(text) {
-  if (UUID.test(text.toLowerCase())) return text.toLowerCase();
-  const [name, tag, more] = text.split('#');
-  if (!name || !tag || more !== undefined) throw new Error(`${text} is neither Name#TAG nor a player ID.`);
-  const response = await fetch(`${SITE}/api/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}?track=0`);
-  const id = (await response.json().catch(() => null))?.data?.puuid;
-  if (!response.ok || !id) throw new Error(`${text} wasn't found (${response.status}).`);
-  return id.toLowerCase();
-}
-
 async function main(args) {
   const { values, positionals: [command, ...rest] } = parseArgs({ args, allowPositionals: true,
-    options: { local: { type: 'boolean' }, uploads: { type: 'boolean' }, computers: { type: 'string', default: '1' } } });
+    options: { local: { type: 'boolean' }, uploads: { type: 'boolean' } } });
   const run = sql => query(sql, values.local);
-  if (command === 'add' && rest.length > 1) {
-    const [label, ...accounts] = rest;
-    const sqls = (await Promise.all(accounts.map(accountId))).map(id => addSql(id, label, Number(values.computers)));
-    sqls.forEach(run);
-    console.log(`${label} may send for ${sqls.length} account${sqls.length > 1 ? 's' : ''}, from ${values.computers} computer${values.computers === '1' ? '' : 's'}.`);
-  } else if ((command === 'reset' || command === 'remove') && rest.length === 1) {
-    removeSqls(await accountId(rest[0]), { list: command === 'remove', uploads: values.uploads }).forEach(run);
-    console.log(command === 'remove' ? 'Off the list.' : 'Its keys are forgotten. The next app that sends for it gets it.');
+  if ((command === 'block' || command === 'unblock') && rest.length === 1) {
+    const found = run(findSql(rest[0]));
+    if (found.length !== 1) throw new Error(found.length ? 'More than one PC begins like that.' : 'No PC begins like that.');
+    const blocked = command === 'block';
+    blockSqls(found[0].pc, { blocked, uploads: blocked && values.uploads }).forEach(run);
+    console.log(blocked ? `Blocked.${values.uploads ? ' What it sent is deleted.' : ''}` : 'It may send again.');
   } else if (command === 'list') {
     console.table(run(LIST_SQL));
   } else if (command === 'report') {
@@ -80,7 +61,7 @@ async function main(args) {
       console.table(run(sql));
     }
   } else {
-    throw new Error('Use add <label> <account>, reset <account>, remove <account>, list or report.');
+    throw new Error('Use list, block <PC>, unblock <PC> or report.');
   }
 }
 
