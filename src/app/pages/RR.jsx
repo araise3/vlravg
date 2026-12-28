@@ -697,7 +697,11 @@ function RRMovementPlot({rows,lines,even}){
   const evenDate=m=>new Date(m).toLocaleDateString(undefined,{month:'short',day:'numeric'});
   const evenText=even?`Wins and losses paid about the same over ${even.games} games in a row (${even.wins} wins at +${even.winPayout.toFixed(1)} RR, ${even.losses} losses at −${even.lossPayout.toFixed(1)} RR, evened out to a ${RR_MARGIN_REFERENCE}-round margin)${Number.isFinite(even.startMs)&&Number.isFinite(even.endMs)?`, ${evenDate(even.startMs)} to ${evenDate(even.endMs)}`:''}, starting between ${rrPositionFromElo(even.minRR,even.minTier).label} and ${rrPositionFromElo(even.maxRR,even.maxTier).label}. The line is at the stretch's middle starting rank, ${evenLabel}. Wins and losses paying the same for that long usually means your rank had met your hidden MMR.`:null;
   const payouts=dots.map(row=>Math.abs(row.net)).concat([...gainTrend,...lossTrend].map(e=>e.payout).filter(v=>v!=null));
-  const yAxis=lobbyAxis(payouts,compact?5:7),yMin=Math.max(0,yAxis.min),yMax=yAxis.max;
+  const yAxis=lobbyAxis(payouts,compact?5:7),yMin=Math.max(0,yAxis.min);
+  // Keep the enlarged hover dot clear of the top edge without changing tick spacing.
+  const clearance=(yAxis.max-Math.max(...payouts))/(yAxis.max-yMin)*(bottom-top);
+  if(clearance<10)yAxis.ticks.push(+(yAxis.max+yAxis.ticks[1]-yAxis.ticks[0]).toFixed(6));
+  const yMax=yAxis.ticks.at(-1);
   const x=value=>left+(value-xMin)/(xMax-xMin)*plotWidth;
   const y=value=>bottom-(value-yMin)/(yMax-yMin)*(bottom-top);
   const evenX=even&&even.position>=xMin&&even.position<=xMax?x(even.position):null;

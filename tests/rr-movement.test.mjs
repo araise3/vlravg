@@ -108,6 +108,17 @@ test('full chart labels Immortal RR over the plot',async()=>{
   assert.deepEqual(labels,['100 RR','150 RR','200 RR','250 RR','300 RR','350 RR','400 RR','450 RR']);
 });
 
+test('a payout at the top tick gets headroom without changing the existing tick spacing',async()=>{
+  const matches=[12,18,26].map((myRR,i)=>({
+    myPreRR:2120+i*40,myPreTierId:24,myTierId:24,myRR,partySize:1,won:true,
+  }));
+  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches});
+  assert.match(svg,/>26 RR<.*>28 RR</);
+  const ys=[...svg.matchAll(/class="match-dot win"[^>]*translate\([^,]+, ([\d.]+)px\)/g)].map(m=>Number(m[1]));
+  assert.equal(ys.length,3);
+  assert.ok(Math.min(...ys)>=28+10);
+});
+
 test('the header counts all games and averages wins, without rank buttons',async()=>{
   const matches=[[24,30],[24,60],[24,80],[25,150]].map(([tier,rr])=>({
     myPreRR:2100+rr,myPreTierId:tier,myTierId:tier,myRR:18,partySize:1,won:true,
