@@ -48,15 +48,22 @@ snapshot instead. `/legacy/` has no switch and stays on Europe.
   Jose, Portland) are assumptions from one uncited 2023 list
   (https://theglobalgaming.com/valorant/exact-server-location), which the only
   other page found naming them cites as its source. A wrong city shifts every
-  NA estimate for that server except Austin's.
+  NA estimate for that server except at the measured cities.
 - Reading: Austin, Texas, supplied by the user on December 27, 2026: Texas 7,
   Georgia 17, Illinois 26, N. Virginia 28, N. California 39, Oregon 54 ms.
-- With one reading there is nothing to interpolate: each NA estimate is
-  `distance × 0.016 ms/km` plus Austin's offset for that server, with the 5 ms
-  floor. The contours are therefore circles, the map calls these "Distance
-  estimate from one reading", and nothing validates them. The slope and the
-  ±25% range are the EU map's assumptions. The same model takes further NA
-  readings without a code change.
+- Reading: Dallas, Texas, supplied by the user on December 28, 2026: Texas 3,
+  Georgia 20, Illinois 22, N. Virginia 32, N. California 36, Oregon 49 ms.
+- NA uses the EU model with the same slope, influence and ±25% range, none of
+  them validated for NA. Both readings are in Texas, so elsewhere the estimate
+  is still mostly `distance × 0.016 ms/km` plus a Texas offset. A region with
+  one reading is labelled "Distance estimate from one reading".
+- The floor is 5 ms, or a server's lowest reading if that is lower (Texas: 3
+  ms); a fixed 5 ms would have jumped at Dallas. No EU server is affected.
+- Prospective check: before Dallas was added, Austin alone predicted Texas 5.0,
+  Georgia 14.5, Illinois 21.5, N. Virginia 24.5, N. California 38.6 and Oregon
+  52.0 ms. The mean absolute error was 3.53 ms, versus 3.83 ms for copying
+  Austin's pings. The two eastern servers were 5.5 and 7.5 ms too low: Dallas
+  is nearer to them than Austin is, yet its pings are higher.
 - People pick a state or province. Its reference point is its largest city, or
   the city of its reference reading (Austin for Texas).
 - Shapes: `north-america.js`, from Natural Earth 1:50m

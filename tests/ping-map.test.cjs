@@ -28,7 +28,8 @@ test('country selection preserves exact Berlin and Tbilisi observations for ever
 });
 
 test('the continuous field approaches every screenshot without a jump',()=>{
-  for(const server of model.PING_SERVERS){
+  // Both regions: a 3 ms reading (Dallas) must not meet a 5 ms floor.
+  for(const server of Object.values(model.PING_REGIONS).flatMap(r=>Array.from(r.servers))){
     for(const sample of model.routingModels.get(server.id).samples){
       for(const delta of [-.00001,.00001]){
         const nearby=model.pingSurface([sample.coords[0]+delta,sample.coords[1]],server);

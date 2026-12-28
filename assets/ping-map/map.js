@@ -97,7 +97,8 @@ const routingModels=new Map(PING_SERVERS.map(server=>{
 }));
 function fitRoutingModel(server,observations){
   const samples=observations.map(s=>({...s,offset:s.ms-d3.geoDistance(s.coords,server.coords)*6371*PING_DISTANCE_SLOPE}));
-  return {samples,baseline:d3.median(samples,s=>s.offset)};
+  // 5 ms, or less where a reading shows less, so the surface still meets it.
+  return {samples,baseline:d3.median(samples,s=>s.offset),floor:Math.min(5,d3.min(samples,s=>s.ms))};
 }
 function serverBaseline(server){return routingModels.get(server.id).baseline;}
 function pingSurface(from,server,model=routingModels.get(server.id)){
@@ -112,7 +113,7 @@ function pingSurface(from,server,model=routingModels.get(server.id)){
     const weight=(PING_INFLUENCE_KM/distance)**2;
     correction+=weight*(sample.offset-model.baseline);totalWeight+=weight;
   }
-  return Math.max(5,model.baseline+km*PING_DISTANCE_SLOPE+correction/totalWeight);
+  return Math.max(model.floor,model.baseline+km*PING_DISTANCE_SLOPE+correction/totalWeight);
 }
 function estimatePing(from,server){
   const km=d3.geoDistance(from,server.coords)*6371;

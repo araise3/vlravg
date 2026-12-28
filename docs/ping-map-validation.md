@@ -2,7 +2,7 @@
 
 Reproduce with `node scripts/validate-ping-map.cjs`. Use `--json` for full precision results or `--write docs/ping-map-validation.md` to regenerate this report.
 
-The report covers Europe. North America has a single reading, so its estimates cannot be validated this way.
+The report covers Europe. North America has too few readings to validate this way.
 
 Each of 7 origins is hidden in turn, including all eight of its server readings. Each server model is rebuilt using the other 6 origins only, including recalculating its median routing offset. The current model is evaluated through the actual production ping surface with that training model. Parameters stay fixed at 0.016 ms/km and 1000 km influence; no parameter search is performed.
 
