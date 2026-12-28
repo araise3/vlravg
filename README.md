@@ -42,7 +42,7 @@ Search a Riot ID, a pro player or a PUUID and vlravg loads the whole act: how st
 | **RR&nbsp;Breakdown** | Net RR, RR per win and loss, penalties and refunds, the RR trend over all time or the last 50, 30 or 20 games |
 | **Duos** | Teammates and opponents you keep meeting, with shared win rate and RR |
 | **Lobby&nbsp;Rank** | Your stats by lobby rank, your team against the enemy team |
-| **Servers** | Results per server and an EU ping map built from community readings |
+| **Servers** | Results per server and a ping map for every region, built from community readings |
 | **Clutches** | Your 1vX situations by side, map and agent |
 | **Name&nbsp;History** | Riot IDs the account has used |
 

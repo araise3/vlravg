@@ -46,9 +46,40 @@ colour (Dallas and Texas): one click picks the server and the city. Picking
 another server afterwards keeps the city, and picking another place keeps the
 server. The position in the data is unchanged.
 
+## Asia Pacific, Korea, Brazil and Latin America (29 Dec 2026)
+
+The region buttons are EU, NA, AP, KR, BR and LATAM. No player has sent a
+reading from the last four yet, so their maps are distance estimates and say so
+("informed by distance only, no readings yet").
+
+- Servers: Riot's list
+  (https://support.riotgames.com/en-us/valorant/support-tools/server-select,
+  updated 1 Jun 2026): Hong Kong, Tokyo, Singapore, Sydney, Mumbai, Manila;
+  Seoul; São Paulo; Santiago, Mexico City, Miami. No in-game screenshot has
+  confirmed them, and that page can lag (its EU list has Bahrain where the game
+  has Riyadh). Coordinates are the cities, not datacenter addresses.
+- Which region a country belongs to follows geography, not a list from Riot
+  (Pakistan is in AP, Puerto Rico in LATAM). Mainland China has its own service
+  and is drawn for context only. Sub-Saharan Africa is on no map.
+- Model: a server without readings in its region uses
+  `typical offset + distance × 0.016 ms/km`, at least 5 ms, where the typical
+  offset is the median over every EU and NA reading and server. The range is
+  ±50%, at least ±10 ms, twice the other maps'. A region's first reading
+  replaces the typical offset with its own.
+- Check: predicting each of the nine EU and NA readings this way from the other
+  eight missed by 10.8 ms on average (4.4 ms too low), at worst by 94 ms
+  (Tbilisi to Riyadh). The ±50% range held 91% of the pings, ±25% only 57%.
+  None of this is validated for the four new regions.
+- People pick a country, in Korea and Brazil a province or state. Its reference
+  point is the largest city or capital.
+- Shapes: `asia-pacific.js`, `korea.js`, `brazil.js` and `latin-america.js`,
+  from the same Natural Earth files as NA (Korea from the 1:10m files), each loaded when its region is first picked.
+- Phones start each of these maps so that all its servers show below the region
+  buttons.
+
 ## North America (27 Dec 2026)
 
-The EU/NA switch on the map picks the region. Every server and reading in the
+The region buttons on the map pick the region. Every server and reading in the
 data now has a `region` (`eu` or `na`); NA readings also have a `state`
 (`US-TX`, `CA-ON`). A server is fitted only to its own region's readings, so
 the EU model, its estimates and its validation figures are unchanged. The build
@@ -86,7 +117,7 @@ snapshot instead. `/legacy/` has no switch and stays on Europe.
   Great Lakes) and `ne_50m_admin_0_countries` (Mexico, Central America, the
   Caribbean and Greenland, for context only), public domain, from
   https://github.com/nvkelso/natural-earth-vector/tree/master/geojson.
-  `node scripts/build-na-geography.mjs <folder>` rebuilds it: outlines are
+  `node scripts/build-ping-geography.mjs <folder> [region ...]` rebuilds it: outlines are
   simplified to 4 km with shared borders kept identical, and islands under
   400 km² are dropped. It loads only when NA is picked.
 - Projection: Lambert conformal conic (Europe keeps Mercator). Hawaii, Alaska

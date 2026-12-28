@@ -19,7 +19,11 @@ import { pathToFileURL } from 'node:url';
 // data that is not released yet.
 
 export const PING_MAP_RELEASE_URL = 'https://github.com/araise3/pingmap/releases/latest/download/ping-map-data.json';
-export const PING_MAP_REGIONS = ['eu', 'na'];
+export const PING_MAP_REGIONS = ['eu', 'na', 'ap', 'kr', 'br', 'latam'];
+// People pick a state or province here, a country elsewhere.
+const STATE_REGIONS = ['na', 'kr', 'br'];
+// Regions the map cannot do without; the others start on distance alone.
+const READING_REGIONS = ['eu', 'na'];
 export const PING_MAP_SNAPSHOT = new URL('../assets/ping-map/data.js', import.meta.url);
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -28,8 +32,8 @@ const isCoords = coords => Array.isArray(coords) && coords.length === 2 && coord
 
 // Returns a reason the payload cannot drive the map, or null when it can.
 // The map fits one model per server from its region's readings, so each reading
-// needs a positive ping to every server of its region, and both regions the map
-// draws need servers and a reading (releases before NA lack them).
+// needs a positive ping to every server of its region. Every region the map draws
+// needs servers, and Europe and North America a reading (older releases lack them).
 export function pingDataProblem(data) {
   if (!data || typeof data !== 'object') return 'not an object';
   const { servers, observations } = data;
@@ -50,14 +54,14 @@ export function pingDataProblem(data) {
     if (!isCoords(observation.coords)) return `${observation.city} has invalid coordinates`;
     if (!regionIds.has(observation.region)) return `${observation.city} has no known region`;
     if (typeof observation.country !== 'string' || typeof observation.countryReference !== 'boolean') return `${observation.city} has no country`;
-    if (observation.region === 'na' && typeof observation.state !== 'string') return `${observation.city} has no state`;
+    if (STATE_REGIONS.includes(observation.region) && typeof observation.state !== 'string') return `${observation.city} has no state`;
     for (const id of regionIds.get(observation.region)) {
       if (!finite(observation.pings?.[id]) || observation.pings[id] <= 0) return `${observation.city} has no ping to ${id}`;
     }
   }
   for (const [region, serverIds] of regionIds) {
     if (!serverIds.length) return `no ${region} servers`;
-    if (!observations.some(observation => observation.region === region)) return `no ${region} readings`;
+    if (READING_REGIONS.includes(region) && !observations.some(observation => observation.region === region)) return `no ${region} readings`;
   }
   return null;
 }
