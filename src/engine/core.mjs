@@ -2425,7 +2425,7 @@ function processMatch(m){
       _deaths,
       _kd,
       _acs,
-      _performanceScore:Number.isFinite(p.performance?.score)?p.performance.score:null,
+      _performanceScore:playerPerformanceScore(p),
       _clutchAll:clutchAllByPuuid.get(p.puuid)||null,
     };
   });
@@ -2661,8 +2661,16 @@ function extractStats(p,fallbackRounds=null,roundStats=null){
   const kastTotalRounds=kastRounds!=null&&roundStats.rounds>0?roundStats.rounds:null;
   const kast=kastTotalRounds?roundHalfEven(kastRounds/kastTotalRounds*100):null;
 
-  const performanceScore=Number.isFinite(p.performance?.score)?p.performance.score:null;
+  const performanceScore=playerPerformanceScore(p);
   return{kills:k,deaths:d,assists,score,rounds_played:rounds_played??null,kd,acs,performanceScore,adr,hsPct,dmg,dmgTaken,ddDelta,kast,kastRounds:kastTotalRounds?kastRounds:null,kastTotalRounds};
+}
+
+// A scored game can have a null total alongside its numeric breakdown
+// (Sunset, 25 Dec 2026). Count that as zero, never a missing PS record.
+function playerPerformanceScore({performance}){
+  if(Number.isFinite(performance?.score))return performance.score;
+  if(performance?.score===null&&Object.values(performance.breakdown??{}).some(Number.isFinite))return 0;
+  return null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

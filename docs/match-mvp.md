@@ -15,7 +15,11 @@ Patch summaries report that the two scores picked the same MVP only about
 `pickMvps` in `src/engine/core.mjs`, called from `processMatch`:
 
 - **Performance Score** when every player in the match has a finite
-  `performance.score` (0 counts as reported).
+  score. A numeric zero counts. By the owner's rule, an explicit null score
+  with numeric performance breakdown data also counts as zero, as for Jotaro
+  Kujo in Sunset `36481835-f619-4506-860d-ba4e63cbb1d7`. This is a site
+  interpretation. The archived score stays null. An absent score or a null
+  without breakdown data still counts as missing.
 - **ACS** otherwise: matches from before Patch 13.06, and matches where only
   some players report a score. Mixing the two scales within one match would
   compare unlike numbers.

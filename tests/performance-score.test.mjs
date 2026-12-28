@@ -20,6 +20,16 @@ test('Performance Score reads the live v4 field without dividing by rounds or us
   assert.equal(extractStats({stats:player.stats},20).performanceScore,null);
 });
 
+test('Sunset: a null PS with a scored breakdown counts as zero, missing performance stays unknown',()=>{
+  const breakdown={damage:23.25,adjusted_kills:0.074375,adjusted_deaths:-0.7209375};
+  const score=performance=>extractStats({stats:{kills:2,deaths:19,score:759},performance},24).performanceScore;
+  assert.equal(score({score:null,breakdown}),0);
+  assert.equal(score({score:null,breakdown:{damage:0}}),0);
+  assert.equal(score({score:null,breakdown:{damage:null}}),null);
+  assert.equal(score({breakdown}),null);
+  assert.equal(score({score:355,breakdown}),355);
+});
+
 test('group averages include genuine zero scores and exclude unavailable or invalid data',()=>{
   const matches=[0,300,null,undefined,NaN,Infinity].map(performanceScore=>({
     myStats:{kills:1,deaths:1,performanceScore},won:true,
