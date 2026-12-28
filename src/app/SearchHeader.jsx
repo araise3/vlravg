@@ -346,8 +346,9 @@ export function SearchHeader({nav=null}){
 }
 
 // Under the page tabs a status line slides open while matches load: the
-// current step in the centre, the matches so far on the right (28 Dec 2026, on
-// request). Otherwise it is closed and takes no room. It sits below the tabs,
+// current step on the left, the matches so far on the right. The extra top
+// padding balances the 12px gap above with the card's 16px bottom padding.
+// Otherwise it is closed and takes no room. It sits below the tabs,
 // so they never move. Closing keeps the last text until it is out of sight.
 // Screen readers get every status, also the final ones.
 function HeaderStatus(){
@@ -360,12 +361,10 @@ function HeaderStatus(){
       <div data-slot="header-loading" data-open={open||undefined} aria-hidden="true"
         className="-mt-3 grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,margin-top,opacity] duration-300 ease-out data-open:mt-0 data-open:grid-rows-[1fr] data-open:opacity-100 data-open:delay-150 motion-reduce:transition-none">
         <div className="min-h-0 overflow-hidden">
-          <div className="relative flex h-5 items-center justify-center px-1 text-xs text-muted-foreground tabular-nums">
-            <div className="relative max-w-[55%]">
-              {open&&<Spinner className="absolute top-1/2 right-full mr-2 size-3.5 -translate-y-1/2"/>}
-              <span className="block truncate text-center">{last.current}</span>
-            </div>
-            <div className="absolute right-1"><LoadedCount count={s.allMatches.length}/></div>
+          <div className="flex items-center gap-2 px-1 pt-1 text-xs text-muted-foreground tabular-nums">
+            {open&&<Spinner className="size-3.5 shrink-0"/>}
+            <span className="min-w-0 flex-1 truncate text-left">{last.current}</span>
+            <LoadedCount count={s.allMatches.length}/>
           </div>
         </div>
       </div>
