@@ -28,7 +28,8 @@ game, not because of a rule here.
 1. When a search has finished, alongside the RR backfill, the browser sends the
    matches of the act that still miss a rank to `POST /api/lobby-ranks/heal`,
    newest first, 10 at a time. Only if the act has a match from Vesper.
-2. The site refuses accounts that Vesper has never sent ranks for. For the rest
+2. The site refuses accounts that Vesper has never sent ranks for and that
+   aren't listed (below). For the rest
    it plans each match once: a row in `lobby_rank_heals` for every player whose
    rank is missing. Players who are unranked in the match, and those in the RR
    histories saved here, are filled in at once. This costs no HenrikDev request.
@@ -57,6 +58,31 @@ after 0026. The first run with the updated script picks up existing work.
 Matches younger than 3 days are looked for in the live window first, then in the
 stored history, and twice more after 6 hours each. Older ones are looked for in
 the stored history, up to 5 pages of 100 games. After that the gap stays.
+
+## Listed accounts
+
+30 December 2026, on request: an account can be filled in without searching it
+and without Vesper on its PC. The accounts are rows of
+`lobby_rank_heal_players` in D1, not in this public repository.
+
+```powershell
+node scripts/lobby-ranks.mjs heal "<name#tag>"
+node scripts/lobby-ranks.mjs healed
+node scripts/lobby-ranks.mjs unheal "<name#tag>"
+```
+
+Whenever the collector's queue is empty, at most every five minutes, it first
+looks for their ranked games that are archived, unplanned and not completely
+sent by someone else's Vesper, and has the site plan the newest 50. New games
+follow once they are polled and archived. That usually is while they are younger
+than 3 days, so the live window is asked first, which knows more
+players than the stored history.
+
+`heal` starts with the first saved game of the account's newest act and goes on
+through later acts. `--since 2026-08-19` starts earlier, but old matches are
+rarely complete: of the matches planned until this day, all ranks were
+found in 2 of 66 from October, 4 of 76 from November and 7 of 16 from December.
+Averages over many matches need a third of the lobbies to be exact.
 
 ## Rules
 
@@ -87,6 +113,10 @@ nothing is healed.
 
 ```powershell
 npx wrangler d1 execute vlravg-calib --remote --file=migrations/0026_lobby_rank_heals.sql
+npx wrangler d1 execute vlravg-calib --remote --file=migrations/0027_lobby_rank_heal_players.sql
 ```
+
+0027 has to be there before its code: without it `POST /api/lobby-ranks/heal`
+answers 503.
 
 Tests: `tests/rank-heal.test.mjs`.

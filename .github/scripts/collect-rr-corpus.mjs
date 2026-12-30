@@ -205,6 +205,38 @@ async function collectFeature(row,{origin,fetchImpl,deadline,now,discover}){
   return {outcome:'failed',also:[]};
 }
 
+// Matches of listed accounts (docs/rank-healing.md, "Listed accounts") that
+// miss exact ranks and aren't planned yet, newest first. A match whose sent
+// ranks are complete needs none.
+export const RANK_PLAN_MATCHES=50,RANK_PLAN_BATCH=10; // batch: HEAL.matches in lib/rank-heal.mjs
+const UNPLANNED_SQL=`SELECT a.player,h.match_id FROM lobby_rank_heal_players a
+  CROSS JOIN rr_history h ON h.puuid=a.player AND h.date>=a.since
+  WHERE EXISTS (SELECT 1 FROM match_archive m WHERE m.match_id=h.match_id)
+    AND NOT EXISTS (SELECT 1 FROM lobby_rank_heals d WHERE d.match_id=h.match_id)
+    AND NOT EXISTS (SELECT 1 FROM lobby_ranks l WHERE l.match_id=h.match_id AND l.status='verified'
+      AND NOT EXISTS (SELECT 1 FROM json_each(l.players) p WHERE json_extract(p.value,'$.tier') IS NULL
+        OR (json_extract(p.value,'$.tier')>=3 AND json_extract(p.value,'$.rr') IS NULL))
+      AND NOT EXISTS (SELECT 1 FROM json_each(l.differences) d WHERE json_extract(d.value,'$.match')>=3))
+  ORDER BY h.date DESC LIMIT 500`;
+
+// Has the site plan some of them. Costs no HenrikDev request. `tried` keeps a
+// match that cannot be planned from being sent again in the same run.
+export async function planListedRanks(env,{origin,fetchImpl,tried,sleepImpl,deadline=Infinity,now=Date.now,query=retryOnD1Overload(d1Query)}){
+  const rows=(await query(env,UNPLANNED_SQL,[])).filter(r=>!tried.has(r.player+r.match_id)).slice(0,RANK_PLAN_MATCHES);
+  let planned=0;
+  for(const player of new Set(rows.map(r=>r.player))){
+    const ids=rows.filter(r=>r.player===player).map(r=>r.match_id);
+    for(let i=0;i<ids.length;i+=RANK_PLAN_BATCH){
+      const batch=ids.slice(i,i+RANK_PLAN_BATCH);
+      const {ok,data,reason}=await requestJSON(`${origin}/api/lobby-ranks/heal`,fetchImpl,sleepImpl,{deadline,now,post:{player,ids:batch}});
+      if(!ok||!data.available)throw new Error(reason||'the site does not heal this account');
+      for(const id of batch)tried.add(player+id);
+      planned+=batch.length;
+    }
+  }
+  return planned;
+}
+
 // The scheduler. All D1 reads are injected so tests can run it offline.
 // The browser persists the plan. Only the proxy advances a page or closes
 // a lookup, so an interrupted workflow can resume from this same index.
@@ -590,10 +622,22 @@ export async function main(env=process.env){
   // The daily audit only reads and writes D1 (paced); it runs beside polling.
   const audit=dailyAudit(env).catch(error=>({error:error.message}));
   const tracked=createTrackedLoader(env);
+  const tried=new Set();
+  const loadRanks=async()=>{
+    // Without new plans the queue still holds what is planned already.
+    try{
+      const planned=await planListedRanks(env,{origin,fetchImpl,tried,deadline});
+      if(planned)console.log(`Planned exact ranks of ${planned} matches of listed accounts.`);
+    }catch(error){
+      if(fatal(error)||budget(error))throw error;
+      console.warn(`::warning::Listed accounts could not be planned: ${error.message}`);
+    }
+    return loadRankHeals(env);
+  };
   let fatalError=null;
   try{
     Object.assign(report,await runCollector({origin,fetchImpl,deadline,
-      loadPlayers:()=>tracked.load(),loadGaps:()=>loadOpenGaps(env),loadRanks:()=>loadRankHeals(env),
+      loadPlayers:()=>tracked.load(),loadGaps:()=>loadOpenGaps(env),loadRanks,
       loadFeatures:limit=>loadFeatureQueue(env,limit),loadCandidates:()=>loadCandidates(env),featureLimit}));
   }catch(error){
     if(!fatal(error))throw error;

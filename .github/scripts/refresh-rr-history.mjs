@@ -52,13 +52,14 @@ export function createStorageBreaker(limit = STORAGE_FAILURE_LIMIT) {
 }
 const defaultStorageBreaker = createStorageBreaker();
 
-export async function requestJSON(url, fetchImpl = fetch, sleepImpl = sleep, {deadline=Infinity,now=Date.now,storageBreaker=defaultStorageBreaker}={}) {
+export async function requestJSON(url, fetchImpl = fetch, sleepImpl = sleep, {deadline=Infinity,now=Date.now,storageBreaker=defaultStorageBreaker,post}={}) {
   let transientAttempts = 0, rateLimitAttempts = 0;
   const pause=ms=>sleepImpl(Math.max(0,Math.min(ms,deadline-now())));
   for (;;) {
     if(now()>=deadline){const error=new Error('Collection run budget exhausted');error.code='WORKFLOW_BUDGET';throw error;}
     try {
-      const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
+      const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(30000),
+        ...(post && { method: 'POST', body: JSON.stringify(post) }) });
       const body = await res.json().catch(() => null);
       if (res.status === 429) {
         if (++rateLimitAttempts >= 5) return { ok: false, reason: 'http 429', retryable: true };

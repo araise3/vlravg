@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { onRequest as lobbyRanks } from '../functions/api/lobby-ranks/[[path]].js';
 import { onRequestGet } from '../functions/api/[[path]].js';
 import { HEAL } from '../lib/rank-heal.mjs';
-import { loadRankHeals, runCollector } from '../.github/scripts/collect-rr-corpus.mjs';
+import { RANK_PLAN_BATCH, loadRankHeals, planListedRanks, runCollector } from '../.github/scripts/collect-rr-corpus.mjs';
+import { HEALED_SQL, accountSql, healSql, unhealSql } from '../scripts/lobby-ranks.mjs';
 import { createRequestScheduler } from '../.github/scripts/request-scheduler.mjs';
 import { exactRanks, healExactRanks, putExactRanks, subscribeExactRanks } from '../src/engine/exact-ranks.mjs';
 
@@ -198,6 +199,55 @@ test('after the tab closes the workflow recovers due ranks only, using its own p
   assert.deepEqual(fetchImpl.pools, { workflow: 1, public: 0 });
   assert.deepEqual(await loadRanks(), []);
   assert.equal((await f.read(missed)).find(p => p.id === me).rr, 11);
+});
+
+test('matches of a listed account are planned without a search or an upload from it', async t => {
+  const f = await fixture(t), old = id(503), noMatch = id(504), tried = new Set();
+  const iso = days => new Date(Date.now() - days * DAY).toISOString();
+  const saved = (matchId, date, act = 'now') => f.db.prepare('INSERT INTO rr_history(puuid,match_id,data,date) VALUES(?,?,?,?)')
+    .run(me, matchId, JSON.stringify({ ...entry(matchId, 1, f.started), season: { id: act } }), date);
+  await f.archive(old);
+  saved(first, iso(20)); saved(missed, iso(19)); saved(noMatch, iso(18)); saved(old, iso(90), 'before');
+  // A teammate has sent everything for the first match, so only the second is missing.
+  f.sent(first); f.db.prepare('UPDATE lobby_ranks SET player=?').run(id(2));
+  const posts = [], run = () => planListedRanks({}, { origin: 'https://t', tried, query: async (_, sql, args) => f.db.prepare(sql).all(...args),
+    fetchImpl: async (url, opts) => { posts.push(JSON.parse(opts.body)); return lobbyRanks({ env: f.env, request: new Request(url, opts) }); } });
+  assert.equal(await run(), 0);
+  assert.equal((await f.plan()).available, false, 'not listed');
+
+  f.db.prepare("INSERT INTO rr_players (puuid,region,platform,name,tag) VALUES (?,'eu','pc','It''s Me','Tag')").run(me);
+  const [account] = f.db.prepare(accountSql("it's me#TAG")).all();
+  assert.equal(account.puuid, me);
+  f.db.exec(healSql(me));
+  assert.equal(f.db.prepare('SELECT since FROM lobby_rank_heal_players').get().since, f.db.prepare('SELECT date FROM rr_history WHERE match_id=?').get(first).date, 'from the newest act on');
+  assert.equal(await run(), 1);
+  assert.deepEqual(posts, [{ player: me, ids: [missed] }]);
+  assert.equal(f.urls.length, 0, 'planning asks HenrikDev for nothing');
+  assert.equal(f.row(1).source, 'saved');
+  assert.equal((await loadRankHeals({}, async (_, sql, args) => f.db.prepare(sql).all(...args))).length, 8);
+  assert.deepEqual({ ...f.db.prepare(HEALED_SQL).get(), since: 0 }, { account: "It's Me#Tag", since: 0, ranked: 3, planned: 1, complete: 0, open: 1 });
+  assert.equal(await run(), 0, 'planned once');
+
+  f.db.exec(healSql(me, '2020-01-01'));
+  assert.equal(await run(), 1, 'an earlier date adds the older act');
+  f.db.exec(unhealSql(me));
+  assert.equal((await f.plan()).available, false);
+  for (const bad of ['nobody', '#x', '', undefined]) assert.throws(() => accountSql(bad));
+  assert.throws(() => healSql(me, "2020' OR 1"));
+});
+
+test('a match that cannot be planned is sent once per run, and a refusal stops the planning', async t => {
+  const f = await fixture(t), tried = new Set();
+  assert.equal(RANK_PLAN_BATCH, HEAL.matches);
+  await f.archive(missed, { region: 'moon' });
+  f.save(1); f.db.exec(healSql(me, '2020-01-01'));
+  let posts = 0;
+  const run = () => planListedRanks({}, { origin: 'https://t', tried, sleepImpl: async () => {}, query: async (_, sql, args) => f.db.prepare(sql).all(...args),
+    fetchImpl: async (url, opts) => { posts++; return lobbyRanks({ env: f.env, request: new Request(url, opts) }); } });
+  assert.deepEqual([await run(), await run(), posts], [1, 0, 1]);
+  tried.clear(); f.env.LOBBY_RANKS_DISABLED = '1';
+  await assert.rejects(run());
+  assert.equal(tried.size, 0, 'the next load tries again');
 });
 
 test('before migration 0026 the sent ranks are still served', async t => {
