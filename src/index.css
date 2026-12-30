@@ -356,6 +356,23 @@
 .lobby-seg [aria-checked="true"] .box path { opacity: 1; }
 @media (max-width: 600px) { .lobby-seg button { padding-inline: 7px; } }
 .lobby-tip { min-width: 176px; }
+
+/* The teammate wheel on Duos. All six colours pass the dataviz palette checker
+   on --card, slot 6 beside slot 1 too. */
+:root { --duo-1: #338ced; --duo-2: #e76624; --duo-3: #00a888; --duo-4: #d28e05; --duo-5: #e24d8b; --duo-6: #0aac23; --duo-other: #71717a; }
+.duo-wheel .base { fill: none; stroke: rgb(255 255 255 / .1); }
+.duo-wheel .slice { fill: var(--part); stroke: var(--card); stroke-width: 2; transition: transform .25s cubic-bezier(.16, 1, .3, 1); }
+.duo-wheel .slice.ring { fill: none; stroke: var(--part); stroke-width: 36; }
+.duo-wheel .on .slice { transform: scale(1.045); }
+.duo-wheel .tick { fill: none; stroke: var(--part); }
+.duo-wheel .tick.loss { opacity: .45; }
+.duo-wheel .tick.draw { stroke: rgb(255 255 255 / .6); }
+.duo-wheel .leader { fill: none; stroke: var(--part); stroke-width: 1.25; opacity: .6; }
+.duo-wheel .name { fill: #f4f4f5; font-size: 14px; font-weight: 500; }
+.duo-wheel .count { fill: rgb(255 255 255 / .5); font-size: 12px; font-variant-numeric: tabular-nums; }
+.duo-wheel .part, .duo-names .part { transition: opacity .16s; }
+.duo-wheel .part.dim, .duo-names .part.dim { opacity: .28; }
+@media (prefers-reduced-motion: reduce) { .duo-wheel .slice, .duo-wheel .part, .duo-names .part { transition: none; } }
 .lobby-tip-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 3px; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); }
 .lobby-tip-row.main { margin-top: 0; font-size: 12px; font-weight: 500; color: #f4f4f5; }
 .lobby-tip-row.main > span { display: inline-flex; align-items: center; gap: 6px; }

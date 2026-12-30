@@ -4,6 +4,7 @@ import {
 } from '@/engine/core.mjs';
 import {useEngine} from '@/app/hooks.js';
 import {EmptyState,InlineEmpty,lobbySortValue,LobbyValue,PageHeading,PartyIcon,PlacementToggle,PlayerLink,LobbyRankText,RankIcon,SortableTable,STAT_TABLE_WIDTHS,TableSection,pageEmptyText,toneClass} from '@/app/shared.jsx';
+import {DuoChart} from '@/app/pages/DuoChart.jsx';
 import {cn} from '@/lib/utils';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '@/components/ui/card';
 import {Progress} from '@/components/ui/progress';
@@ -210,6 +211,7 @@ export function DuosPage(){
     <main aria-labelledby="duos-title" className="space-y-6">
       <PageHeading id="duos-title" title="Duos"/>
       {ready&&<PlacementToggle/>}
+      {hasMatches&&<DuoChart teammates={s.allTeammates} parties={s.partySizeData}/>}
       {hasMatches&&s.partySizeData.length>0&&(
         <TableSection label="Party size breakdown"><PerformanceTable id="party-size-list" rows={s.partySizeData} party/></TableSection>
       )}
