@@ -1,4 +1,4 @@
-// Numbers and geometry behind the teammate wheel on the Duos page
+// Numbers and geometry behind the teammate chart on the Duos page
 // (docs/duo-chart.md).
 export const DUO_CHART_MAX=6;          // teammates with a colour of their own
 export const DUO_CHART_MIN_MATCHES=2;
@@ -28,41 +28,39 @@ export function duoChart(teammates,parties){
   return {items,total,teammates:sorted.length,matches,all:parties.reduce((sum,p)=>sum+p.total,0)};
 }
 
-// A point on a circle around 0,0: share 0 is the top, going clockwise.
-export function onCircle(share,r){
-  const angle=(share-.25)*2*Math.PI;
-  return [r*Math.cos(angle),r*Math.sin(angle)];
-}
-const at=(share,r)=>onCircle(share,r).map(v=>(v+0).toFixed(2)).join(' ');
+// A point on a circle around 0,0: angle 0 is the top, going clockwise.
+const onCircle=(angle,r)=>`${(r*Math.sin(angle)+0).toFixed(2)} ${(-r*Math.cos(angle)+0).toFixed(2)}`;
 
-export function donutSlice(from,to,inner,outer){
-  const large=to-from>.5?1:0;
-  return `M${at(from,outer)}A${outer} ${outer} 0 ${large} 1 ${at(to,outer)}L${at(to,inner)}A${inner} ${inner} 0 ${large} 0 ${at(from,inner)}Z`;
+// A slice with an even gap to its neighbours. Its corners are rounded by a
+// round-joined outline of `stroke` in the slice's own colour, so the path
+// itself is drawn that much smaller. A sliver gives up the rounding and then
+// the gap rather than turning inside out.
+export function donutSlice(from,to,{inner,outer,gap,round}){
+  const turn=2*Math.PI,room=(to-from)*turn*inner;
+  const r=Math.max(.5,Math.min(round,(room-gap)/2-.5)),a=inner+r,b=outer-r;
+  const cut=radius=>Math.min((gap/2+r)/radius,(to-from)*turn*.49);
+  const angles=radius=>[from*turn+cut(radius),to*turn-cut(radius)];
+  const [a0,a1]=angles(a),[b0,b1]=angles(b),large=(from,to)=>to-from>Math.PI?1:0;
+  return {stroke:2*r,d:`M${onCircle(b0,b)}A${b} ${b} 0 ${large(b0,b1)} 1 ${onCircle(b1,b)}L${onCircle(a1,a)}A${a} ${a} 0 ${large(a0,a1)} 0 ${onCircle(a0,a)}Z`};
 }
 
-// One tick per match along the slice's edge, oldest first: outward from the
-// base circle for a win, inward for a loss, a short one across it for a draw.
-export function matchTicks({from,to,results},{base,length}){
-  const step=(to-from)/results.length,lines={win:'',loss:'',draw:''};
-  results.forEach((won,i)=>{
-    const share=from+(i+.5)*step;
-    const [kind,a,b]=won===true?['win',base,base+length]:won===false?['loss',base,base-length]:['draw',base-2,base+2];
-    lines[kind]+=`M${at(share,a)}L${at(share,b)}`;
+// How many matches a row of `width` can show and how far apart they stand: the
+// same for every row, so a longer strip means more matches.
+export const STRIP_PITCH_MIN=4,STRIP_PITCH_MAX=11;
+export function stripScale(items,width){
+  const most=Math.max(...items.map(item=>item.results.length));
+  const shown=Math.min(most,Math.max(1,Math.floor(width/STRIP_PITCH_MIN)));
+  return {shown,pitch:Math.min(STRIP_PITCH_MAX,width/shown),cut:shown<most};
+}
+
+// One mark per match from the oldest to the newest: a win stands on the middle
+// line, a loss hangs from it, a draw is a dot on it. Only the newest `shown`.
+export function matchStrip(results,{pitch,shown,height}){
+  const middle=height/2,lines={win:'',loss:'',draw:''};
+  results.slice(-shown).forEach((won,i)=>{
+    const x=((i+.5)*pitch).toFixed(1);
+    const [kind,a,b]=won===true?['win',middle-1.5,1]:won===false?['loss',middle+1.5,height-1]:['draw',middle-1,middle+1];
+    lines[kind]+=`M${x} ${a}V${b}`;
   });
   return lines;
-}
-
-// Names beside the wheel: each at its slice's height where there is room,
-// pushed apart by at least `gap` and kept between -limit and limit.
-export function placeLabels(items,{radius,gap,limit}){
-  const labels=items.map((item,index)=>{
-    const [x,y]=onCircle((item.from+item.to)/2,radius);
-    return {index,side:x<0?-1:1,x,y,at:y};
-  });
-  for(const side of [-1,1]){
-    const list=labels.filter(l=>l.side===side).sort((a,b)=>a.y-b.y);
-    list.forEach((l,i)=>{l.at=Math.max(i?list[i-1].at+gap:-limit,l.y);});
-    for(let i=list.length-1;i>=0;i--)list[i].at=Math.min(i===list.length-1?limit:list[i+1].at-gap,list[i].at);
-  }
-  return labels;
 }

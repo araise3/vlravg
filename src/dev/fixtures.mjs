@@ -2,7 +2,7 @@
 // enter processMatch as v4 API-shaped matches; no API request is made.
 // Open http://localhost:5173/?fixture=demo (or worst, draws, malformed, one,
 // empty, loading, error, climb (Immortal 1 to Radiant over 106 games), crowd
-// or crowd<n> (varied players), duos (regular teammates), or a match count such as 120).
+// or crowd<n> (varied players), duos or duos<n> (regular teammates), or a match count such as 120).
 import {loadFixtureAnalysis} from '@/engine/core.mjs';
 
 export function loadFixture(stressCase='demo'){
@@ -15,7 +15,8 @@ export function loadFixture(stressCase='demo'){
   const crowdCount=crowd?Number(stressCase.slice(5))||169:0;
   // duos: the demo data over 72 games with a set of regular teammates, some
   // rare, so the Duos chart has several slices, an Other and a solo win rate.
-  const duos=stressCase==='duos';
+  const duos=/^duos\d*$/.test(stressCase);
+  const duosCount=duos?Number(stressCase.slice(4))||72:0;
   const demo=stressCase==='demo'||crowd||duos;
   const duoMates=['Alex','Alex','Alex','Alex','WanderingWarrior','WanderingWarrior','WanderingWarrior','Mika','Mika','Noor','Noor','Zoë','Khamzat Chimaev','Boa'];
   const duoMate=(i,j)=>i%23===4?'Guest'+i:duoMates[(i*5+j*3)%duoMates.length];
@@ -115,7 +116,7 @@ export function loadFixture(stressCase='demo'){
     const roundData=demo||climb?clutchRounds(i,players,myRounds,enemyRounds):{};
     return{...roundData,metadata:{match_id:matchId,map:{name:['Abyss','Ascent','Sunset','Lotus','Breeze'][i%5]},cluster:stressWorst?'Singapore':'Frankfurt',started_at:new Date(Date.UTC(2026,10,15,22,30)-i*(climb?27000000:7200000)).toISOString(),game_length_in_ms:(overtime?105:35)*60000,season:{short:'e10a6',id:'fixture-act'}},players,teams:[{team_id:'Red',rounds:{won:myRounds}},{team_id:'Blue',rounds:{won:enemyRounds}}]};
   }
-  const count=['empty','loading','error'].includes(stressCase)?0:stressCase==='one'?1:climb?climbCount:crowd?crowdCount:duos?72:/^\d+$/.test(stressCase)?Number(stressCase):stressWorst?30:12;
+  const count=['empty','loading','error'].includes(stressCase)?0:stressCase==='one'?1:climb?climbCount:crowd?crowdCount:duos?duosCount:/^\d+$/.test(stressCase)?Number(stressCase):stressWorst?30:12;
   const raw=Array.from({length:count},(_,i)=>stressRawMatch(i));
   // demo: two queue dodges (MMR-history entries with match_length 0 and no match) and a refund.
   if(demo){

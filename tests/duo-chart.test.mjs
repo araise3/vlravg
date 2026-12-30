@@ -1,6 +1,6 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {donutSlice,duoChart,DUO_CHART_MAX,matchTicks,placeLabels} from '../src/engine/duo-chart.mjs';
+import {donutSlice,duoChart,DUO_CHART_MAX,matchStrip,stripScale,STRIP_PITCH_MAX,STRIP_PITCH_MIN} from '../src/engine/duo-chart.mjs';
 import {closeRenderer,load,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -11,7 +11,7 @@ const mate=(name,games,wins=0,decided=games)=>({key:name,name,tag:'EU',games,win
 const party=(tier,total)=>({tier,total});
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} is not ${b}`);
 const render=(teammates,parties)=>renderHtml('/src/app/pages/DuoChart.jsx','DuoChart',{teammates,parties});
-const ticksIn=path=>(path.match(/M/g)||[]).length;
+const marksIn=path=>(path.match(/M/g)||[]).length;
 
 test('slices go by matches together, the rest folds into one, and they fill the circle',()=>{
   const chart=duoChart([mate('rare',1),mate('b',30,15),mate('a',50,30),mate('few',2),mate('c',17,9)],[party(1,20),party(2,60),party(3,20)]);
@@ -45,42 +45,42 @@ test('no chart without a teammate met twice',async()=>{
   assert.equal(await render([],[party(1,9)]),'');
 });
 
-test('a slice runs clockwise from the top and takes the long way round past half',()=>{
-  assert.equal(donutSlice(0,.25,55,80),'M0.00 -80.00A80 80 0 0 1 80.00 0.00L55.00 0.00A55 55 0 0 0 0.00 -55.00Z');
-  assert.match(donutSlice(0,.75,55,80),/A80 80 0 1 1 /);
+const DONUT={inner:78,outer:106,gap:3,round:3};
+const points=d=>[...d.matchAll(/(?:[ML]|A\S+ \S+ 0 [01] [01] )(-?[\d.]+) (-?[\d.]+)/g)].map(m=>[Number(m[1]),Number(m[2])]);
+
+test('a slice runs clockwise from the top, inside its own share, and takes the long way round past half',()=>{
+  const quarter=donutSlice(0,.25,DONUT),corners=points(quarter.d);
+  assert.equal(corners.length,4);
+  // With its outline it leaves half the gap free on both sides.
+  const margin=DONUT.gap/2+quarter.stroke/2;
+  for(const [x,y] of corners){assert.ok(x>=margin-.1,`x ${x}`);assert.ok(-y>=margin-.1,`y ${y}`);}
+  const radii=corners.map(([x,y])=>Math.hypot(x,y)+0);
+  near(Math.round(radii[0]+quarter.stroke/2),106);near(Math.round(radii[2]-quarter.stroke/2),78);
+  assert.match(quarter.d,/A103 103 0 0 1 /);
+  assert.match(donutSlice(0,.75,DONUT).d,/A103 103 0 1 1 /);
 });
 
-test('a win points out, a loss in, a draw sits across the edge',()=>{
-  const ticks=matchTicks({from:0,to:1,results:[true,false,null,true]},{base:100,length:10});
-  assert.deepEqual(['win','loss','draw'].map(kind=>ticksIn(ticks[kind])),[2,1,1]);
-  const reach=path=>[...path.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(m=>Math.round(Math.hypot(m[1],m[2])));
-  assert.deepEqual(reach(ticks.win),[100,110,100,110]);
-  assert.deepEqual(reach(ticks.loss),[100,90]);
-  assert.deepEqual(reach(ticks.draw),[98,102]);
-});
-
-test('names keep their distance and stay inside the picture',()=>{
-  // One big slice, then six small ones crowded on the left.
-  const items=[{from:0,to:.7}];
-  for(let i=0;i<6;i++)items.push({from:.7+i*.05,to:.75+i*.05});
-  const labels=placeLabels(items,{radius:140,gap:44,limit:124});
-  for(const side of [-1,1]){
-    const at=labels.filter(l=>l.side===side).map(l=>l.at).sort((a,b)=>a-b);
-    at.slice(1).forEach((y,i)=>assert.ok(y-at[i]>=44-1e-9));
-    assert.ok(at.every(y=>Math.abs(y)<=124));
+test('a sliver of a slice does not turn inside out',()=>{
+  for(const share of [.0005,.002,.005,.01]){
+    const {d,stroke}=donutSlice(0,share,DONUT),[start,end]=points(d);
+    assert.ok(stroke>=1&&!d.includes('NaN'));
+    assert.ok(end[0]>=start[0],`${share}: ${d}`);
   }
 });
 
-test('the card draws a slice, its matches and a name per teammate',async()=>{
-  const html=await render([mate('Alex',50,30),mate('Mika',30,10,29),mate('Noor',2,2),mate('Zoe',18,9),mate('x',1)],[party(1,20),party(2,99),party(3,1)]);
-  assert.equal(html.match(/class="slice"/g).length,4);
-  const ticks=kind=>[...html.matchAll(new RegExp(`class="tick ${kind}" d="([^"]*)"`,'g'))].reduce((sum,m)=>sum+ticksIn(m[1]),0);
-  assert.deepEqual([ticks('win'),ticks('loss'),ticks('draw')],[51,49,1]);
-  assert.match(html,/>2 others<\/text>/);
-  assert.match(html,/>100<\/span><span[^>]*>of 120 matches</);
-  // The picture is hidden from screen readers; the group's label has every number.
-  assert.match(html,/role="group" aria-label="100 matches by teammate\. Alex#EU: 50 matches, 30 won, 20 lost, \+12 RR\. .*2 other teammates: 3 matches\. Arrow keys/);
-  assert.match(html,/A match with several counts for each of them\./);
+test('a win stands up, a loss hangs down, a draw sits on the line',()=>{
+  const marks=matchStrip([true,false,null,true],{pitch:10,shown:4,height:24});
+  assert.deepEqual(marks,{win:'M5.0 10.5V1M35.0 10.5V1',loss:'M15.0 13.5V23',draw:'M25.0 11V13'});
+});
+
+test('strips share one scale and keep the newest matches when they do not fit',()=>{
+  const items=[{results:Array(50).fill(true)},{results:Array(20).fill(true)}];
+  assert.deepEqual(stripScale(items,300),{shown:50,pitch:6,cut:false});
+  assert.equal(stripScale([{results:[true,false]}],300).pitch,STRIP_PITCH_MAX);
+  const scale=stripScale(items,100);
+  assert.deepEqual(scale,{shown:25,pitch:STRIP_PITCH_MIN,cut:true});
+  const marks=matchStrip([...Array(40).fill(false),...Array(24).fill(true),null],{...scale,height:24});
+  assert.deepEqual([marksIn(marks.win),marksIn(marks.loss),marksIn(marks.draw)],[24,0,1]);
 });
 
 test('one teammate is a full ring',async()=>{
