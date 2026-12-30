@@ -15,6 +15,7 @@ import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupInput} from '@/com
 import {Kbd,KbdGroup} from '@/components/ui/kbd';
 import {Popover,PopoverAnchor,PopoverContent,PopoverTrigger} from '@/components/ui/popover';
 import {RecentSearches,useRecentSearches} from '@/app/RecentSearches.jsx';
+import {PlayerSuggestions,ProSuggestions,proSuggestions,usePlayerSuggestions} from '@/app/SearchSuggestions.jsx';
 import {Progress} from '@/components/ui/progress';
 import {Spinner} from '@/components/ui/spinner';
 
@@ -22,6 +23,8 @@ import {Spinner} from '@/components/ui/spinner';
 // submit button) beside the act picker. Pros are found by typing their name
 // (an exact handle opens their main account); the browsable pro library
 // popover beside the act picker was removed on 16 Dec 2026, on request.
+// Typing suggests recent searches, pros and known accounts since 30 Dec 2026
+// (docs/player-suggestions.md).
 // The landing page is the search row alone (16 Dec 2026, on request: no
 // headline, example pros or feature line); once a player loads it moves into a
 // Card with the account's rank and region badges and the status line.
@@ -228,7 +231,13 @@ export function SearchHeader({nav=null}){
   const [showRecent,setShowRecent]=useState(false);
   const historyButton=useRef(null);
   const history=useRecentSearches(showRecent==='all'?'':searchText,s);
-  const recentOpen=showRecent==='all'||(showRecent&&history.matches.length>0);
+  // Under the recent searches, while typing: pros, then accounts vlravg knows.
+  const listed=new Set(history.matches.map(row=>row.puuid.toLowerCase()));
+  const pros=showRecent?proSuggestions(history.query,s.proLibraryState,listed):[];
+  pros.forEach(row=>listed.add(row.puuid));
+  const players=usePlayerSuggestions(history.query,{open:!!showRecent,skip:listed});
+  const options=history.matches.length+pros.length+players.length;
+  const recentOpen=showRecent==='all'||(showRecent&&options>0);
   const compactTracker=useCompactTracker(inputRef,info,searchText);
   useSignal(s.searchShakeSignal,()=>{setShaking(false);requestAnimationFrame(()=>setShaking(true));});
   useSignal(s.searchFocusSignal,()=>inputRef.current?.focus());
@@ -286,17 +295,24 @@ export function SearchHeader({nav=null}){
         </InputGroupAddon>
       </InputGroup>
       </PopoverAnchor>
-      <PopoverContent align="start" sideOffset={6} collisionPadding={10} aria-label="Search history"
+      <PopoverContent align="start" sideOffset={6} collisionPadding={10} aria-label="Search suggestions"
         className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) overflow-y-auto p-1 scrollbar-list"
         onOpenAutoFocus={event=>event.preventDefault()} onCloseAutoFocus={event=>event.preventDefault()}
         onEscapeKeyDown={()=>inputRef.current?.focus()}
         onInteractOutside={event=>{
           if(event.target===inputRef.current||historyButton.current?.contains(event.target))event.preventDefault();
         }}>
-        {history.matches.length?<RecentSearches history={history} onPick={()=>setShowRecent(false)}/>:
-          <p className="px-3 py-4 text-sm text-muted-foreground">No recent searches yet.</p>}
+        {options?(
+          <div ref={history.list} onKeyDown={history.navigate}>
+            <RecentSearches history={history} onPick={()=>setShowRecent(false)}/>
+            <ProSuggestions rows={pros} query={history.query} onPick={()=>setShowRecent(false)}/>
+            <PlayerSuggestions rows={players} onPick={()=>setShowRecent(false)}/>
+          </div>
+        ):showRecent==='all'&&<p className="px-3 py-4 text-sm text-muted-foreground">No recent searches yet.</p>}
       </PopoverContent>
       </Popover>
+      {/* The list opens without taking focus, so say that it is there. */}
+      <span role="status" className="sr-only">{history.query&&recentOpen?`${options} ${options===1?'suggestion':'suggestions'}, use the arrow keys`:''}</span>
       {!landing&&(
         <div role="group" className="flex gap-2 max-sm:w-full" aria-label="Search options" data-slot="search-options">
           <ActPicker className={cn(height,'shrink-0')}/>

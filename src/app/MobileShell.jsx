@@ -7,6 +7,7 @@ import {useEngine,useSearchText,useSignal} from '@/app/hooks.js';
 import {PageLink,RankIcon,Sep,WIP_PAGES,WipBadge} from '@/app/shared.jsx';
 import {ActPicker,StatusBar} from '@/app/SearchHeader.jsx';
 import {RecentSearches,useRecentSearches} from '@/app/RecentSearches.jsx';
+import {PlayerSuggestions,usePlayerSuggestions} from '@/app/SearchSuggestions.jsx';
 import {ProAccount,proAccountLabel} from '@/app/pro-library.jsx';
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
@@ -85,6 +86,8 @@ export function MobileSearchSheet({open,onOpenChange}){
   const query=history.query;
   const pros=query&&s.proLibraryState==='ready'?proSearchResults(query):[];
   const hidden=pros.length-Math.min(pros.length,PRO_LIMIT);
+  // Above the pros here: that list can run to 50 rows.
+  const players=usePlayerSuggestions(query,{open,skip:new Set([...history.matches,...pros].map(row=>row.puuid.toLowerCase()))});
   const looksLikeId=/#/.test(query)||/^[0-9a-f-]{30,}$/i.test(query);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -116,7 +119,10 @@ export function MobileSearchSheet({open,onOpenChange}){
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] scrollbar-thin">
-          <RecentSearches history={history} onPick={()=>{submitted.current=false;onOpenChange(false);}}/>
+          <div ref={history.list} onKeyDown={history.navigate}>
+            <RecentSearches history={history} onPick={()=>{submitted.current=false;onOpenChange(false);}}/>
+            <PlayerSuggestions rows={players} onPick={()=>{submitted.current=false;onOpenChange(false);}}/>
+          </div>
           {query&&(
             <>
               <div className="flex items-baseline justify-between px-2 pt-1 pb-2 text-xs text-muted-foreground">

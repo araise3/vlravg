@@ -87,6 +87,7 @@ import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acqui
 import { maxUnits, MATCH_LIST_MAX_SIZE } from "../../lib/upstream-cost.mjs";
 import { publicQuotaEvent, recordPublicQuotaEvent } from "../../lib/public-quota-audit.mjs";
 import { withD1RetryContext } from "../../lib/d1-retry.mjs";
+import { handleSuggest } from "../../lib/player-suggest.mjs";
 
 const UPSTREAM = "https://api.henrikdev.xyz";
 const PREFIX = "/api";
@@ -651,6 +652,9 @@ export async function onRequestGet(rawContext) {
     res.headers.set('Cache-Control','no-store');res.headers.set('Retry-After','3600');
     return res;
   }
+  // Search suggestions: D1 only, on the binding without overload retries.
+  if(new URL(request.url).pathname===PREFIX+'/player-suggest')
+    return handleSuggest({request,env:rawContext.env,waitUntil:job=>rawContext.waitUntil?.(job)});
   const henrikKey=workflow?env.HENRIK_WORKFLOW_KEY:env.HENRIK_KEY;
   const admission={pool:null};
   let response=await handleGet(context,{workflow,henrikKey,admission});

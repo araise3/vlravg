@@ -7,7 +7,7 @@ import {PlayerName} from '@/app/shared.jsx';
 
 export function useRecentSearches(text,{PLAYER,TAG}){
   const [rows,setRows]=useState(recentSearches);
-  const list=useRef(null);
+  const list=useRef(null); // around every list the arrow keys walk through
   useEffect(()=>{
     const refresh=()=>setRows(recentSearches());
     const sync=e=>{if(!e.key||e.key===HISTORY_KEY)refresh();};
@@ -22,7 +22,7 @@ export function useRecentSearches(text,{PLAYER,TAG}){
   const matches=query?rows.filter(r=>(r.name+'#'+r.tag).toLowerCase().includes(query.toLowerCase())):rows;
   const navigate=event=>{
     if(!['ArrowDown','ArrowUp'].includes(event.key)||event.nativeEvent.isComposing)return;
-    const buttons=Array.from(list.current?.querySelectorAll('[data-recent-player]')||[]);
+    const buttons=Array.from(list.current?.querySelectorAll('[data-search-option]')||[]);
     if(!buttons.length)return;
     event.preventDefault();
     const i=buttons.indexOf(event.target),down=event.key==='ArrowDown';
@@ -43,10 +43,10 @@ function CardPortrait({id,name}){
 }
 
 export function RecentSearches({history,onPick}){
-  const {matches,list,navigate,query}=history;
+  const {matches,query}=history;
   if(!matches.length)return null;
   return (
-    <div ref={list} onKeyDown={navigate} className="@container">
+    <div className="@container">
       <div className="flex min-h-9 flex-wrap items-center justify-between pl-3 text-xs text-muted-foreground @max-[13rem]:pl-1">
         <span className="flex items-center gap-2 font-medium"><History className="size-3.5 @max-[13rem]:hidden" aria-hidden="true"/>Recent searches</span>
         {!query&&<Button type="button" variant="ghost" size="sm" className="h-7 px-2.5 text-xs font-normal" onClick={clearSearches}>Clear all</Button>}
@@ -54,7 +54,7 @@ export function RecentSearches({history,onPick}){
       <ul aria-label="Recent searches" className="px-0.5 pb-0.5">
         {matches.map(({puuid,name,tag,cardId,region})=>(
           <li key={puuid} className="flex items-center rounded-lg transition-colors hover:bg-white/[.06] focus-within:bg-white/[.06]">
-            <Button type="button" variant="ghost" data-recent-player="" aria-label={`Search ${name}#${tag}`}
+            <Button type="button" variant="ghost" data-search-option="" aria-label={`Search ${name}#${tag}`}
               className="h-12 min-w-0 flex-1 justify-start gap-3 pr-1 pl-2.5 hover:bg-transparent dark:hover:bg-transparent @max-[13rem]:px-0"
               onClick={()=>{onPick();setSearchText(puuid);submitSearch();}}>
               <CardPortrait id={cardId} name={name}/>
