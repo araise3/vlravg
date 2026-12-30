@@ -1,39 +1,83 @@
 // Held-out check of the RR payout even point (docs/rr-even-point.md).
-// Usage: node scripts/rr-even-point-holdout.mjs <dir>, where <dir> holds cr0.json … cr9.json:
-// `wrangler d1 execute vlravg-calib --remote --json` results of
-//   SELECT puuid, json_extract(data,'$.season.short') AS s, json_extract(data,'$.elo') AS elo,
-//     json_extract(data,'$.rr') AS rr, json_extract(data,'$.tier.id') AS tier,
-//     json_extract(data,'$.last_change') AS ch, json_extract(data,'$.is_placement_match') AS pl, date
-//   FROM rr_history WHERE puuid IN (<40 players>) AND date>='2026-10-01' ORDER BY puuid,date
-// for players with 50+ rr_history rows since 2026-10-15. Fits the even point on every other
-// game of a player's act and measures the win−loss payout gap on the remaining games.
+// Usage: node scripts/rr-even-point-holdout.mjs <dir> [shuffle seed]
+// <dir> holds games.csv.gz and features.csv.gz, a compact export of rr_games
+// and rr_match_features: .local/rr-corpus/snapshots/2026-12-28-compact, made
+// by the export.mjs in it (player numbers only, no PUUIDs or names).
+// Splits each act of 80+ clean games into random halves, finds the even point
+// in one half with the site's own function and measures the gap between win and
+// loss payout in the other half. Only players of the test half are used: the
+// settings were chosen on the others.
 import {readFileSync} from 'node:fs';
-const S=process.argv[2];if(!S){console.error("usage: node scripts/rr-even-point-holdout.mjs <dir>");process.exit(1);}
-const rows=[];for(let i=0;i<10;i++){try{const j=JSON.parse(readFileSync(`${S}/cr${i}.json`));rows.push(...j[0].results);}catch(e){console.log('bad',i);}}
-const by=new Map();for(const r of rows){(by.get(r.puuid)??by.set(r.puuid,[]).get(r.puuid)).push(r);}
-const total=r=>r.tier>=24&&Number.isFinite(r.rr)?2100+r.rr:r.elo;
-const fit=pts=>{const n=pts.length;if(n<3)return null;const mx=pts.reduce((s,p)=>s+p[0],0)/n,my=pts.reduce((s,p)=>s+p[1],0)/n;
-  const sxx=pts.reduce((s,p)=>s+(p[0]-mx)**2,0);if(!sxx)return null;const sxy=pts.reduce((s,p)=>s+(p[0]-mx)*(p[1]-my),0);
-  const m=sxy/sxx,b=my-m*mx,res=pts.reduce((s,p)=>s+(p[1]-(m*p[0]+b))**2,0);return{n,m,b,se:Math.sqrt(res/Math.max(1,n-2)/sxx)};};
-const detect=(pts,T)=>{const W=fit(pts.filter(p=>p[1]>0)),L=fit(pts.filter(p=>p[1]<0).map(p=>[p[0],-p[1]]));
-  if(!W||!L||W.n<8||L.n<8)return null;const dm=W.m-L.m,t=dm/Math.hypot(W.se,L.se);if(!(t<=-T))return null;
-  const x=(L.b-W.b)/dm,xs=pts.map(p=>p[0]);if(x<Math.min(...xs)||x>Math.max(...xs))return null;return{x,t,W,L};};
-const av=a=>a.reduce((s,v)=>s+v,0)/a.length;
-for(const T of [2,3,4]){
-  let players=0,fired=0,near=[],far=[],nearN=0;
-  for(const [p,rs] of by){
-    const e=rs.filter(r=>r.s==='e11a6'&&!r.pl&&Number.isFinite(r.ch)&&r.ch!==0&&r.tier>=3);
-    if(e.length<30)continue;players++;
-    const pts=e.map(r=>[total(r)-r.ch,r.ch]);
-    if(detect(pts,T))fired++;
-    // held-out: fit on even indexes, test odd
-    const d=detect(pts.filter((_,i)=>i%2===0),T);if(!d)continue;
-    const test=pts.filter((_,i)=>i%2===1);
-    const gapAt=(lo,hi)=>{const s=test.filter(q=>q[0]>=lo&&q[0]<hi);const w=s.filter(q=>q[1]>0).map(q=>q[1]),l=s.filter(q=>q[1]<0).map(q=>-q[1]);return w.length>=2&&l.length>=2?av(w)-av(l):null;};
-    const g=gapAt(d.x-40,d.x+40);if(g!=null){near.push(g);nearN++;}
-    const gLow=gapAt(-1e9,d.x-80),gHigh=gapAt(d.x+80,1e9);if(gLow!=null)far.push(['below',gLow]);if(gHigh!=null)far.push(['above',gHigh]);
+import {gunzipSync} from 'node:zlib';
+import {rrPayoutEvenPoint,rrMarginAdjusted} from '../src/engine/core.mjs';
+
+const [dir,seedArg]=process.argv.slice(2);
+if(!dir){console.error('usage: node scripts/rr-even-point-holdout.mjs <dir> [seed]');process.exit(1);}
+// Calls each(cells) per line without building one string of the whole file.
+function readCsv(name,each){
+  const bytes=gunzipSync(readFileSync(`${dir}/${name}.csv.gz`));
+  let from=0,columns=null;
+  while(from<bytes.length){
+    let to=bytes.indexOf(10,from);if(to<0)to=bytes.length;
+    const cells=bytes.latin1Slice(from,to).split(',');from=to+1;
+    if(!columns)columns=Object.fromEntries(cells.map((c,i)=>[c,i]));else if(cells.length>1)each(cells,columns);
   }
-  const below=far.filter(f=>f[0]==='below').map(f=>f[1]),above=far.filter(f=>f[0]==='above').map(f=>f[1]);
-  const med=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[s.length>>1]:NaN;};
-  console.log(`t<=-${T}: players ${players}, even point shown for ${fired} (${(fired/players*100).toFixed(0)}%). Held-out (fit on half, test other half): near ±40 n=${near.length} median win-loss gap ${med(near).toFixed(1)}, mean |gap| ${av(near.map(Math.abs)).toFixed(1)}; >80 below: n=${below.length} median ${med(below).toFixed(1)}; >80 above: n=${above.length} median ${med(above).toFixed(1)}`);
 }
+const scores=new Map();
+readCsv('features',(c,k)=>scores.set(c[k.id],{myR:c[k.rw]===''?null:+c[k.rw],opR:c[k.rl]===''?null:+c[k.rl],party:+c[k.party]}));
+const isTest=player=>(Math.imul(player,2654435761)>>>16&1)===1;
+const acts=new Map();
+readCsv('games',(c,k)=>{
+  const player=+c[k.player],tier=+c[k.tier_before],change=+c[k.change],score=scores.get(c[k.id]);
+  if(!isTest(player)||tier<3||+c[k.tier]<3||c[k.rr_before]===''||!change||c[k.placement]!=='0'||c[k.penalty]!=='0'||score?.party===5)return;
+  const key=`${player}/${c[k.season]}`,rr=+c[k.rr_before];
+  if(!acts.has(key))acts.set(key,[]);
+  acts.get(key).push({net:change,penalty:0,m:{myPreRR:tier>=24?2100+rr:(tier-3)*100+rr,myPreTierId:tier,won:change>0,
+    startedAtMs:+c[k.at],myR:score?.myR,opR:score?.opR,myRRDetails:{bonus:+c[k.bonus]||0}}});
+});
+
+let state=Number(seedArg||1);
+const random=()=>{state=(state+0x6D2B79F5)|0;let t=Math.imul(state^(state>>>15),1|state);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
+const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const quantile=(a,q)=>[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(q*a.length))];
+const variance=a=>{const m=mean(a);return a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1)/a.length;};
+// Win minus loss payout of some games with its sampling variance, bonuses evened out over the half.
+function gapOf(half,pick){
+  const paid={true:[],false:[]};
+  for(const won of[true,false]){
+    const own=half.filter(row=>row.m.won===won),usual=own.length?mean(own.map(row=>row.m.myRRDetails.bonus)):0;
+    own.filter(pick).forEach(row=>paid[won].push(rrMarginAdjusted(row)-(won?1:-1)*(row.m.myRRDetails.bonus-usual)));
+  }
+  return paid.true.length>=5&&paid.false.length>=5?{gap:mean(paid.true)-mean(paid.false),error:variance(paid.true)+variance(paid.false)}:null;
+}
+// Root mean square of the true gap: the measured one without its sampling error.
+const trueGap=list=>list.length?Math.sqrt(Math.max(0,mean(list.map(g=>g.gap**2))-mean(list.map(g=>g.error)))).toFixed(2):'—';
+const NAMES=['Iron–Gold','Platinum–Diamond','Ascendant','Immortal','Radiant'];
+const groupOf=tier=>tier<=14?0:tier<=20?1:tier<=23?2:tier<=26?3:4;
+const groups=NAMES.map(()=>({acts:0,shown:0,repeated:0,moves:[],inside:[],outside:[]}));
+for(const rows of acts.values()){
+  if(rows.length<80)continue;
+  rows.sort((a,b)=>a.m.startedAtMs-b.m.startedAtMs);
+  const group=groups[groupOf(quantile(rows.map(r=>r.m.myPreTierId),.5))],a=[],b=[];
+  rows.forEach(row=>(random()<.5?a:b).push(row));
+  const point=rrPayoutEvenPoint(a),other=rrPayoutEvenPoint(b);
+  group.acts++;
+  if(point){
+    group.shown++;
+    const gap=gapOf(b,row=>row.m.startedAtMs>=point.startMs&&row.m.startedAtMs<=point.endMs);
+    if(gap)group.inside.push(gap);
+    if(other){
+      const move=Math.abs(other.position-point.position);
+      group.moves.push(move);if(move<=50)group.repeated++;
+    }
+  }
+  for(let i=0;i+24<=b.length;i+=24){
+    const from=b[i].m.startedAtMs,to=b[i+23].m.startedAtMs;
+    if(point&&point.startMs<=to&&point.endMs>=from)continue;
+    const gap=gapOf(b,row=>row.m.startedAtMs>=from&&row.m.startedAtMs<=to);
+    if(gap)group.outside.push(gap);
+  }
+}
+console.log('rank | acts | with a line | line within 50 RR in the other half | moves (median, p90) | true gap in lines | outside');
+groups.forEach((g,i)=>g.acts&&console.log([NAMES[i],g.acts,`${(100*g.shown/g.acts).toFixed(0)}%`,`${(100*g.repeated/g.shown).toFixed(0)}%`,
+  `${quantile(g.moves,.5)}, ${quantile(g.moves,.9)}`,trueGap(g.inside),trueGap(g.outside)].join(' | ')));

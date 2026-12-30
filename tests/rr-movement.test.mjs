@@ -137,17 +137,25 @@ test('the header counts all games and averages wins, without rank buttons',async
   assert.doesNotMatch(svg,/aria-pressed|Starting rank"/);
 });
 
-const {rrPayoutEvenPoint:evenPoint}=runInNewContext(html.slice(start,end)+'\n({rrPayoutEvenPoint})',{avgLabelShort:()=>''});
+const {rrPayoutEvenPoint}=runInNewContext(html.slice(start,end)+'\n({rrPayoutEvenPoint})',{avgLabelShort:()=>''});
+const evenPoint=rows=>JSON.parse(JSON.stringify(rrPayoutEvenPoint(rows)));
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/rr-even-point-player.json',import.meta.url),'utf8'));
 const fixtureRows=fixture.games.map(([pre,net,tier])=>({net,penalty:0,m:{myPreRR:pre,myPreTierId:tier,won:net>0?true:net<0?false:null}}));
 const apart=JSON.parse(readFileSync(new URL('./fixtures/rr-even-point-apart.json',import.meta.url),'utf8'));
 const apartRows=apart.games.map(([pre,net,tier,myR,opR,penalty,minutes])=>({net,penalty,m:{myPreRR:pre,myPreTierId:tier,myR,opR,won:net>0,startedAtMs:minutes*60000}}));
-// Games in play order: `gap` RR between wins and losses, alternating win/loss.
-const stretch=(n,gap,{penalty=0,from=2300}={})=>Array.from({length:n},(_,i)=>({net:i%2?-(18+(i%4===1?.5:-.5)):18+gap,penalty,m:{myPreRR:from+i*2,won:!(i%2),startedAtMs:i*3600000}}));
+// Games in play order, alternating win/loss: [games, RR between win and loss payout, first starting RR] per part.
+// Payouts wobble by `noise` RR in a fixed pattern.
+const play=(parts,{penalty=0,noise=1}={})=>{
+  const rows=[];
+  for(const [games,gap,from] of parts)for(let k=0;k<games;k++){
+    const i=rows.length,won=!(i%2),wobble=noise*[.9,-.4,-1.1,.6,.2,-.8,1,-.4][(i*5+(i>>3))%8];
+    rows.push({net:won?18+gap/2+wobble:-(18-gap/2+wobble),penalty,m:{myPreRR:from+k*2,won,startedAtMs:i*3600000}});
+  }
+  return rows;
+};
 
 test('even point: a real act where wins and losses paid the same for a stretch of games',()=>{
   const even=evenPoint(fixtureRows);
-  assert.ok(even);
   // The stretch: 34 games from 588 to 774 RR, wins +18.9 and losses −18.7 on average; the line sits at its middle.
   assert.equal(even.games,34);
   assert.equal(even.position-2100,670);
@@ -156,27 +164,52 @@ test('even point: a real act where wins and losses paid the same for a stretch o
 });
 
 test('even point: none where wins and losses close in but stay apart, as the old line fit claimed',()=>{
-  // The old fit drew "Even at 380 RR" for this player; in play order the gap never got under 2.2 RR.
+  // The line fit of before 22 Nov 2026 drew "Even at 380 RR" for this player.
   assert.equal(evenPoint(apartRows),null);
 });
 
-test('even point: needs a sustained stretch, not a few even games',()=>{
-  assert.ok(evenPoint(stretch(24,0)),'24 even games in a row');
-  assert.equal(evenPoint(stretch(24,3)),null,'3 RR apart throughout');
-  assert.equal(evenPoint(stretch(19,0)),null,'19 games is too short a stretch');
-  // A short even patch between apart games is not enough. (Windows overlapping its edges can
-  // stretch a patch by a few games, so this one is well short of 20.)
-  const patch=[...stretch(12,6),...stretch(10,0,{from:2330}).map(r=>({...r,m:{...r.m,startedAtMs:r.m.startedAtMs+12*3600000}})),...stretch(12,6,{from:2370}).map(r=>({...r,m:{...r.m,startedAtMs:r.m.startedAtMs+30*3600000}}))];
-  assert.equal(evenPoint(patch),null);
+test('even point: need a sustained stretch, not a crossing or a few even games',()=>{
+  assert.ok(evenPoint(play([[40,0,2300]])));
+  assert.equal(evenPoint(play([[40,5,2300]])),null,'5 RR apart throughout');
+  assert.equal(evenPoint(play([[19,0,2300]])),null,'19 games is too short a stretch');
+  assert.equal(evenPoint(play([[24,8,2300],[24,-8,2350]])),null,'the payouts cross but never stay even');
+  assert.equal(evenPoint(play([[24,8,2300],[10,0,2350],[24,8,2370]])),null,'10 even games between uneven ones');
   // Order is play order, not rank order.
-  assert.equal(evenPoint([...stretch(24,0)].reverse()).games,24);
+  assert.equal(evenPoint([...play([[40,0,2300]])].reverse()).games,40);
 });
 
-test('even point leaves party-penalized games out',()=>{
-  assert.equal(evenPoint(stretch(24,0,{penalty:.25})),null);
-  const clean=evenPoint(stretch(24,0));
-  const mixed=evenPoint([...stretch(24,0),{net:2,penalty:.5,m:{myPreRR:2310,won:true,startedAtMs:5}}]);
-  assert.equal(mixed.position,clean.position);
+test('even point: of several even stretches, the one with the most games',()=>{
+  const first=evenPoint(play([[44,0,2300],[30,9,2400],[30,0,2500]]));
+  const last=evenPoint(play([[30,0,2300],[30,9,2400],[44,0,2500]]));
+  assert.ok(first.games>=36&&first.position<2400,JSON.stringify(first));
+  assert.ok(last.games>=36&&last.position>2500,JSON.stringify(last));
+});
+
+test('even point: no line at a rank that was also played while payouts were apart',()=>{
+  // The second even stretch goes back over the ranks where wins paid 9 RR more.
+  // It is the longer one, but gets no line, so the first is drawn.
+  const even=evenPoint(play([[34,0,2210],[60,9,2330],[40,0,2355]]));
+  assert.ok(even.position<2300,JSON.stringify(even));
+});
+
+test('even point: one odd payout does not break a stretch, and wild payouts give no line',()=>{
+  const odd=play([[40,0,2300]]);
+  odd[20]={...odd[20],net:45};
+  assert.ok(evenPoint(odd));
+  assert.equal(evenPoint(play([[24,0,2300]],{noise:14})),null);
+});
+
+test('even point leave party-penalized games out and even out performance bonuses',()=>{
+  const clean=play([[40,0,2300]]);
+  assert.equal(evenPoint(play([[40,0,2300]],{penalty:.25})),null);
+  const mixed=evenPoint([...clean,{net:2,penalty:.5,m:{myPreRR:2310,won:true,startedAtMs:5}}]);
+  assert.equal(mixed.position,evenPoint(clean).position);
+  // Wins paying 17, or 23 with a 6 RR bonus, average 18.5 against losses of 18.5.
+  const bonus=play([[48,0,300]],{noise:0}).map((r,i)=>r.m.won?{net:i%8===0?23:17,penalty:0,m:{...r.m,myPreTierId:6,myRRDetails:{bonus:i%8===0?6:0}}}:{...r,net:-18.5,m:{...r.m,myPreTierId:6}});
+  const even=evenPoint(bonus);
+  assert.equal(even.games,48);
+  assert.equal(even.winPayout.toFixed(1),'18.5');
+  assert.equal(even.bonus,true);
 });
 
 test('chart draws the even line with its explanation, and none without an even stretch',async()=>{
@@ -188,8 +221,15 @@ test('chart draws the even line with its explanation, and none without an even s
   assert.match(svg,/Faint dots are your actual payouts\. At the even point, a win gains as much as a loss costs\./);
   assert.match(svg,/>Even at 670 RR</);
   // The explanation is the even line's accessible label; no paragraph above the chart (removed on request).
-  assert.match(svg,/aria-label="Wins and losses paid about the same over 34 games in a row \(20 wins at \+18\.9 RR, 14 losses at −18\.7 RR, evened out to a 4-round margin\), starting between [^"]*588 RR and [^"]*774 RR\. The line is at the stretch&#x27;s middle starting rank, [^"]*670 RR\./);
+  assert.match(svg,/aria-label="Wins and losses paid about the same over 34 games in a row \(20 wins at \+18\.9 RR, 14 losses at −18\.7 RR, evened out to a 4-round margin\), starting between [^"]*588 RR and [^"]*774 RR\. The line is at the middle of the stretch, [^"]*670 RR\./);
   assert.doesNotMatch(svg,/data-even-point/);
   const apartMatches=apartRows.map(row=>({...row.m,myTierId:row.m.myPreTierId,myRR:row.net,partySize:1}));
   assert.doesNotMatch(await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches:apartMatches}),/even-line|Estimated even point/);
+});
+
+test('chart draws one even line, for the stretch with the most games',async()=>{
+  const matches=play([[34,0,2300],[30,9,2400],[44,0,2500]]).map(row=>({...row.m,myPreTierId:25,myTierId:25,myRR:row.net,partySize:1}));
+  const svg=await renderHtml('/src/app/pages/RR.jsx','RRMovementChart',{matches});
+  assert.equal([...svg.matchAll(/class="even-line"/g)].length,1);
+  assert.match(svg,/same over (3[6-9]|4\d) games in a row/);
 });

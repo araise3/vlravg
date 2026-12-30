@@ -307,7 +307,8 @@ group) before the 5-games / 30 RR average and its act mean; games without a
 known score keep their raw payout. The dots stay actual payouts; tooltips and
 the footnote say the line is at a typical 4-round margin. The even point
 used raw payouts until 22 Nov 2026, when it became a sustained stretch of
-even play on margin-adjusted payouts (docs/rr-even-point.md). Asked whether margins "balance out" with enough games:
+even play on margin-adjusted payouts (docs/rr-even-point.md; since 28 Dec 2026
+an adaptive model). Asked whether margins "balance out" with enough games:
 over a whole act they largely do (the act mean barely moves), but each point
 averages at most 5 nearby games, where one blowout shifts it by about 0.5 RR;
 the holdout gain above is measured at that scale.

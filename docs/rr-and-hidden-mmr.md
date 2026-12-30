@@ -135,9 +135,9 @@ Win/loss comes from the sign of `last_change`; placements are counted apart.
   Iron–Silver (down to −50) and is mostly positive from Platinum up, so
   placements are excluded from payout averages, as the site already does.
 
-The data cannot tell whether `last_change` already includes the performance
-bonus (see [rr-update-details.md](rr-update-details.md)); the site keeps
-showing both verbatim.
+`last_change` already includes the performance bonus (settled 28 Dec 2026 on
+the full corpus): in 97.6% of 53,130 bonus games that stayed in their rank, RR
+moved by exactly `last_change`. The site shows both verbatim.
 
 ## 4. What this means for the RR page
 

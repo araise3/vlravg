@@ -4491,73 +4491,145 @@ function rrPayoutSegments(estimates){
   return segments;
 }
 
-// Even point (redefined 22 Nov 2026, on request): a sustained stretch of play
-// where RR per win and RR per loss are equal. Riot pays more for wins than it
-// takes for losses while hidden MMR sits above the displayed rank and the
-// reverse above it, so wins and losses paying the same game after game
-// usually means the rank has met hidden MMR. Until 22 Nov this was the
-// crossing of two straight lines fitted against starting rank over the whole
-// act; that drew "Even" where the lines met by extrapolation while the games
-// there were still apart (Ethan#FARM: 2.2–2.9 RR apart at the top of the act,
-// marked "Even at 380 RR").
-// Games in play order, party-penalized ones left out (their payout is scaled
-// down), each payout evened out to the reference margin like the curves.
-// A window of RR_EVEN_WINDOW consecutive games with at least
-// RR_EVEN_MIN_SIDE wins and losses is even when its average win and average
-// loss are within RR_EVEN_MAX_GAP RR. Consecutive even windows form a stretch,
-// trimmed until each half of it is even too; the longest stretch of at least
-// RR_EVEN_MIN_GAMES games is the even point,
-// placed at its games' median starting RR. Thresholds were set on two
-// players (docs/rr-even-point.md), not validated on the corpus.
-const RR_EVEN_WINDOW=16;
-const RR_EVEN_MIN_SIDE=4;
-const RR_EVEN_MAX_GAP=1.5;
+// Even point (a sustained stretch since 22 Nov 2026, adaptive since 28 Dec
+// 2026, both on request): the stretch of play where RR per win and RR per loss
+// are equal. Riot pays more for wins than it takes for losses while hidden MMR
+// sits above the displayed rank and the reverse above it, so wins and losses
+// paying the same game after game usually means the rank has met hidden MMR.
+// A crossing of the two drawn curves is not enough: each of their points holds
+// at most 5 games and they cross by chance (docs/rr-even-point.md).
+//
+// The gap between win and loss payout is followed game by game with a
+// local-level model (Kalman filter and smoother). Every game is a reading of
+// the gap: how far its payout lies above (win) or below (loss) the player's
+// payout level, doubled. From the player's own games the model learns how
+// noisy payouts are and how fast the gap drifts, so steady payouts are read
+// closely and erratic ones (Iron to Gold) averaged over more games. Unusual
+// payouts count less. A stretch is even where the estimated gap stays small,
+// its average and the average of each half are near zero, and the model is
+// sure enough of it. The chart is by rank, not time, so all the act's games
+// around the line must be about even too: a rank also played while payouts
+// were apart gets no line. Of several such stretches only the one with the
+// most games is drawn (30 Dec 2026, on request).
+// Settings were chosen on one half of the corpus' players and checked on the other.
+const RR_EVEN_MAX_GAP=1.5;       // average gap of a stretch and of each half
+const RR_EVEN_EDGE_GAP=2.5;      // estimated gap at any game of a stretch
+const RR_EVEN_SURE_GAP=2;        // the gap is within this…
+const RR_EVEN_MIN_SURE=.6;       // …with at least this probability, on average
 const RR_EVEN_MIN_GAMES=20;
+const RR_EVEN_MIN_SIDE=4;
+const RR_EVEN_RANK_REACH=50;     // all games starting this close to a line…
+const RR_EVEN_RANK_GAP=2.5;      // …may pay at most this far apart
+// Drift per game relative to a payout's noise (variances), and the usual value.
+const RR_GAP_DRIFTS=[1e-5,3e-5,1e-4,3e-4,1e-3,3e-3,1e-2,3e-2];
+const RR_GAP_DRIFT_USUAL=3e-3;
+const RR_GAP_DRIFT_SPREAD=1.5;   // of its logarithm
+const RR_GAP_TAIL=5;             // degrees of freedom: how much unusual payouts lose weight
+const RR_GAP_PASSES=4;
+
+// One filter pass, and the smoothed gap with its variance when `smooth`.
+function rrGapFilter(readings,weights,drift,smooth){
+  const n=readings.length,gap=[],spread=[],before=[],beforeSpread=[];
+  let mean=0,variance=25,fit=0,squares=0;
+  for(let i=0;i<n;i++){
+    if(i)variance+=drift;
+    before.push(mean);beforeSpread.push(variance);
+    const total=variance+1/weights[i],error=readings[i]-mean,gain=variance/total;
+    squares+=error*error/total;fit-=Math.log(total)/2;
+    mean+=gain*error;variance*=1-gain;
+    gap.push(mean);spread.push(variance);
+  }
+  const noise=Math.max(squares/n,1e-6);
+  fit-=n/2*Math.log(noise);
+  if(smooth)for(let i=n-2;i>=0;i--){
+    const back=spread[i]/beforeSpread[i+1];
+    gap[i]+=back*(gap[i+1]-before[i+1]);
+    spread[i]+=back*back*(spread[i+1]-beforeSpread[i+1]);
+  }
+  return{fit,noise,gap,spread};
+}
+// The gap (win payout minus loss payout) at each game, in play order, with its
+// standard error. games: {won, payout}.
+function rrPayoutGap(games){
+  const mean=list=>list.reduce((sum,value)=>sum+value,0)/list.length;
+  const side=won=>games.filter(game=>game.won===won).map(game=>game.payout);
+  let level=(mean(side(true))+mean(side(false)))/2,weights=games.map(()=>1),result=null;
+  for(let pass=1;pass<=RR_GAP_PASSES;pass++){
+    const readings=games.map(game=>2*(game.won?1:-1)*(game.payout-level));
+    let best=null;
+    for(const drift of RR_GAP_DRIFTS){
+      const score=rrGapFilter(readings,weights,drift,false).fit-((Math.log(drift/RR_GAP_DRIFT_USUAL))/RR_GAP_DRIFT_SPREAD)**2/2;
+      if(!best||score>best.score)best={drift,score};
+    }
+    result=rrGapFilter(readings,weights,best.drift,true);
+    if(pass===RR_GAP_PASSES)break;
+    const {gap,noise}=result;
+    weights=readings.map((reading,i)=>(RR_GAP_TAIL+1)/(RR_GAP_TAIL+(reading-gap[i])**2/noise));
+    level=games.reduce((sum,game,i)=>sum+weights[i]*(game.payout-(game.won?1:-1)*gap[i]/2),0)/weights.reduce((sum,w)=>sum+w,0);
+  }
+  return{gap:result.gap,error:result.spread.map(v=>Math.sqrt(v*result.noise))};
+}
+// Standard normal distribution function (Abramowitz and Stegun 26.2.17).
+function normalCdf(x){
+  const t=1/(1+.2316419*Math.abs(x));
+  const tail=.3989423*Math.exp(-x*x/2)*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));
+  return x>0?1-tail:tail;
+}
+// The even point of one act: its longest even stretch, or null. Party-penalized games are left
+// out (their payout is scaled down). Each payout is evened out to the reference
+// margin like the curves, and its performance bonus (part of last_change) to
+// the player's average bonus for that outcome.
 function rrPayoutEvenPoint(rows){
   const games=rows
     .filter(row=>!(row.penalty>0)&&Number.isFinite(row.net)&&row.net!==0&&Number.isFinite(row.m.myPreRR)&&(row.m.won===true||row.m.won===false))
-    .map((row,index)=>({row,index,won:row.net>0,payout:rrMarginAdjusted(row)}))
+    .map((row,index)=>({row,index,won:row.net>0,payout:rrMarginAdjusted(row),bonus:row.m.myRRDetails?.bonus||0}))
     .sort((a,b)=>(a.row.m.startedAtMs||0)-(b.row.m.startedAtMs||0)||a.index-b.index);
-  if(games.length<Math.max(RR_EVEN_WINDOW,RR_EVEN_MIN_GAMES))return null;
-  const mean=list=>list.reduce((sum,game)=>sum+game.payout,0)/list.length;
-  const even=[];
-  for(let i=0;i+RR_EVEN_WINDOW<=games.length;i++){
-    const window=games.slice(i,i+RR_EVEN_WINDOW),wins=window.filter(game=>game.won),losses=window.filter(game=>!game.won);
-    even.push(wins.length>=RR_EVEN_MIN_SIDE&&losses.length>=RR_EVEN_MIN_SIDE&&Math.abs(mean(wins)-mean(losses))<=RR_EVEN_MAX_GAP);
+  if(games.length<RR_EVEN_MIN_GAMES)return null;
+  const mean=list=>list.reduce((sum,value)=>sum+value,0)/list.length;
+  for(const won of[true,false]){
+    const own=games.filter(game=>game.won===won);
+    if(own.length<RR_EVEN_MIN_SIDE)return null;
+    const usual=mean(own.map(game=>game.bonus));
+    own.forEach(game=>{game.payout-=(won?1:-1)*(game.bonus-usual);});
   }
-  // Windows that overlap a stretch's edges can pull in a few games just
-  // outside it, so each half of a stretch must also be even on its own; the
-  // edge whose half is further apart loses a game until both halves are.
-  const gapOf=list=>{
-    const wins=list.filter(game=>game.won),losses=list.filter(game=>!game.won);
-    return wins.length&&losses.length?mean(wins)-mean(losses):Infinity;
+  const {gap,error}=rrPayoutGap(games);
+  const sure=gap.map((value,i)=>normalCdf((RR_EVEN_SURE_GAP-value)/error[i])-normalCdf((-RR_EVEN_SURE_GAP-value)/error[i]));
+  const average=(from,to)=>Math.abs(mean(gap.slice(from,to)));
+  const evenAt=position=>{
+    const paid=won=>games.filter(game=>game.won===won&&Math.abs(game.row.m.myPreRR-position)<=RR_EVEN_RANK_REACH).map(game=>game.payout);
+    const wins=paid(true),losses=paid(false);
+    return wins.length>0&&losses.length>0&&Math.abs(mean(wins)-mean(losses))<=RR_EVEN_RANK_GAP;
   };
-  const trim=(first,last)=>{
-    while(last-first+1>=RR_EVEN_MIN_GAMES){
-      const mid=first+((last-first+1)>>1);
-      const head=Math.abs(gapOf(games.slice(first,mid))),tail=Math.abs(gapOf(games.slice(mid,last+1)));
-      if(head<=RR_EVEN_MAX_GAP&&tail<=RR_EVEN_MAX_GAP)return{first,last};
-      if(head>=tail)first++;else last--;
+  let longest=null;
+  for(let i=0;i<games.length;i++){
+    if(Math.abs(gap[i])>RR_EVEN_EDGE_GAP)continue;
+    let first=i,end=i+1;
+    while(end<games.length&&Math.abs(gap[end])<=RR_EVEN_EDGE_GAP)end++;
+    i=end;
+    // The end whose half is further apart loses a game until both halves are even.
+    while(end-first>=RR_EVEN_MIN_GAMES){
+      const middle=first+((end-first)>>1),head=average(first,middle),tail=average(middle,end);
+      if(head<=RR_EVEN_MAX_GAP&&tail<=RR_EVEN_MAX_GAP)break;
+      if(head>=tail)first++;else end--;
     }
-    return null;
-  };
-  let best=null;
-  for(let i=0;i<even.length;){
-    if(!even[i]){i++;continue;}
-    let j=i;
-    while(j+1<even.length&&even[j+1])j++;
-    const found=trim(i,j+RR_EVEN_WINDOW-1);
-    if(found&&(!best||found.last-found.first>=best.last-best.first))best=found;
-    i=j+1;
+    if(end-first<RR_EVEN_MIN_GAMES||mean(sure.slice(first,end))<RR_EVEN_MIN_SURE)continue;
+    if(longest&&end-first<longest.games)continue;
+    const stretch=games.slice(first,end),paid=won=>stretch.filter(game=>game.won===won).map(game=>game.payout);
+    const wins=paid(true),losses=paid(false);
+    if(!wins.length||!losses.length)continue;
+    const byStart=stretch.map(game=>game.row.m).sort((a,b)=>a.myPreRR-b.myPreRR),mid=byStart.length>>1;
+    const middle=byStart.length%2?byStart[mid].myPreRR:(byStart[mid-1].myPreRR+byStart[mid].myPreRR)/2;
+    // The stretch's middle starting RR, or the nearest one in its middle half
+    // where the act's games were even too.
+    const position=[middle,...byStart.slice(byStart.length>>2,Math.ceil(byStart.length*.75)).map(m=>m.myPreRR)
+      .sort((a,b)=>Math.abs(a-middle)-Math.abs(b-middle))].find(evenAt);
+    if(position==null)continue;
+    const nearest=byStart.reduce((a,b)=>Math.abs(b.myPreRR-position)<Math.abs(a.myPreRR-position)?b:a),tierOf=m=>m.myPreTierId??m.myTierId;
+    longest={position,tier:tierOf(nearest),games:stretch.length,wins:wins.length,losses:losses.length,winPayout:mean(wins),lossPayout:mean(losses),
+      minRR:byStart[0].myPreRR,maxRR:byStart.at(-1).myPreRR,minTier:tierOf(byStart[0]),maxTier:tierOf(byStart.at(-1)),
+      startMs:stretch[0].row.m.startedAtMs??null,endMs:stretch.at(-1).row.m.startedAtMs??null,bonus:stretch.some(game=>game.bonus>0)};
   }
-  if(!best)return null;
-  const stretch=games.slice(best.first,best.last+1),wins=stretch.filter(game=>game.won),losses=stretch.filter(game=>!game.won);
-  const byStart=stretch.map(game=>game.row.m).sort((a,b)=>a.myPreRR-b.myPreRR),starts=byStart.map(m=>m.myPreRR);
-  const mid=starts.length>>1,position=starts.length%2?starts[mid]:(starts[mid-1]+starts[mid])/2;
-  const nearest=stretch.reduce((a,b)=>Math.abs(b.row.m.myPreRR-position)<Math.abs(a.row.m.myPreRR-position)?b:a).row.m;
-  return{position,games:stretch.length,wins:wins.length,losses:losses.length,winPayout:mean(wins),lossPayout:mean(losses),
-    minRR:starts[0],maxRR:starts.at(-1),minTier:byStart[0].myPreTierId??byStart[0].myTierId,maxTier:byStart.at(-1).myPreTierId??byStart.at(-1).myTierId,startMs:stretch[0].row.m.startedAtMs??null,endMs:stretch.at(-1).row.m.startedAtMs??null,
-    tier:nearest.myPreTierId??nearest.myTierId};
+  return longest;
 }
 
 // Match range per RR page card (all time or the 50/30/20 most recent): each
