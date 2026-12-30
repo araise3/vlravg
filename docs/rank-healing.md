@@ -93,9 +93,10 @@ Averages over many matches need a third of the lobbies to be exact.
   A player of no planned match costs no request.
 - Browser requests wait until 40 units of the public key's window are free, like the RR
   backfill, so searches come first. `node scripts/lobby-ranks.mjs fast 3` lifts that
-  for 3 hours (12 at most, `fast 0` ends it): healing then uses the site key like a
-  search, down to the 12 units kept for account lookups. Searches that need live data
-  wait more often meanwhile. Meant for a large backlog (30 December 2026, on request).
+  for 3 hours (12 at most, `fast 0` ends it): healing then uses the whole site key,
+  the 12 units otherwise kept for account lookups included (owner's decision).
+  Searches wait more often meanwhile, even for a saved profile, though a waiting
+  account lookup gets the next free slot. Meant for a large backlog (30 December 2026, on request).
   The collector keeps to its own key.
 - Other players' histories aren't saved, only the ranks around the planned match.
   Rank and RR after the match are saved too (`tier_after`, `rr_after`), but

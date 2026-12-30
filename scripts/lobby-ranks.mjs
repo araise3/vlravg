@@ -9,7 +9,7 @@
 //     game of the account's newest act unless --since says otherwise
 //   node scripts/lobby-ranks.mjs unheal <name#tag>   plans no more of its matches
 //   node scripts/lobby-ranks.mjs fast <hours>   lets healing use the whole site
-//     key except the account lookups' reserve, 12 hours at most; 0 ends it
+//     key, the account lookups' reserve included, 12 hours at most; 0 ends it
 //   node scripts/lobby-ranks.mjs healed   the listed accounts and how far they are
 // <PC> is what list shows, its first 8 characters are enough. --uploads also
 // deletes what it has sent.

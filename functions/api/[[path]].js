@@ -83,7 +83,7 @@ import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
 import { SITE_NAME_LOOKUP_RUN } from "../../lib/workflow-quota-audit.mjs";
 import { maintenance } from "../../lib/site-flags.mjs";
 import { matchKey, hasInlinePayload, readArchivedPayload, mapLimit } from "../../lib/match-store.mjs";
-import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acquireProfilePermit, acquireBackfillPermit, observePublicQuota, releaseWorkflowLease, releasePublicLease, RESET_GUARD_MS, NO_HEADER_429_WAIT_MS } from "../../lib/upstream-pacing.mjs";
+import { acquireWorkflowPermit, observeWorkflowQuota, acquirePublicPermit, acquireProfilePermit, acquireBackfillPermit, acquireFastHealPermit, observePublicQuota, releaseWorkflowLease, releasePublicLease, RESET_GUARD_MS, NO_HEADER_429_WAIT_MS } from "../../lib/upstream-pacing.mjs";
 import { maxUnits, MATCH_LIST_MAX_SIZE } from "../../lib/upstream-cost.mjs";
 import { publicQuotaEvent, recordPublicQuotaEvent } from "../../lib/public-quota-audit.mjs";
 import { withD1RetryContext } from "../../lib/d1-retry.mjs";
@@ -966,7 +966,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   let permit;
   try{
     if(namePool||workflow)permit=await acquireWorkflowPermit(env.APP_DB,{units:cost});
-    else permit=await (route.rrBackfill||route.rankHeal&&!match.fast?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
+    else permit=await (match.fast?acquireFastHealPermit:route.rrBackfill||route.rankHeal?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
   }catch(error){logGateFailure('admission',requestPath,error);return json({error:'Upstream quota storage unavailable'},503);}
   if(workflow&&!permit.retryAfterMs)admission.pool='workflow';
   const upstreamKey=namePool?env.HENRIK_WORKFLOW_KEY:henrikKey;
