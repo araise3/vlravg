@@ -5,8 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { onRequest as lobbyRanks } from '../functions/api/lobby-ranks/[[path]].js';
 import { onRequestGet } from '../functions/api/[[path]].js';
 import { HEAL } from '../lib/rank-heal.mjs';
+import { PUBLIC_PROFILE_RESERVE } from '../lib/upstream-pacing.mjs';
 import { RANK_PLAN_BATCH, loadRankHeals, planListedRanks, runCollector } from '../.github/scripts/collect-rr-corpus.mjs';
-import { HEALED_SQL, accountSql, healSql, unhealSql } from '../scripts/lobby-ranks.mjs';
+import { HEALED_SQL, accountSql, fastSql, healSql, unhealSql } from '../scripts/lobby-ranks.mjs';
 import { createRequestScheduler } from '../.github/scripts/request-scheduler.mjs';
 import { exactRanks, healExactRanks, putExactRanks, subscribeExactRanks } from '../src/engine/exact-ranks.mjs';
 
@@ -234,6 +235,22 @@ test('matches of a listed account are planned without a search or an upload from
   assert.equal((await f.plan()).available, false);
   for (const bad of ['nobody', '#x', '', undefined]) assert.throws(() => accountSql(bad));
   assert.throws(() => healSql(me, "2020' OR 1"));
+});
+
+test('for a while healing may use the site key down to the reserve of account lookups', async t => {
+  const f = await fixture(t), window = left => f.db.prepare("UPDATE rate_quota SET remaining=?,reset_at=?,next_start_at=0,leases='[]'").run(left, Date.now() + 50e3);
+  f.sent(first); await f.plan(); f.answer(({ player }) => [entry(missed, player, f.started)]);
+  await f.ask(2);
+  window(30);
+  assert.equal((await f.ask(3)).status, 429, 'waits for a quiet window');
+  f.db.exec(fastSql('1'));
+  window(30);
+  assert.equal((await f.ask(3)).status, 200);
+  window(PUBLIC_PROFILE_RESERVE + 2);
+  assert.equal((await f.ask(4)).status, 429, 'the reserve stays');
+  f.db.exec(fastSql('1', Date.now() - 2 * 3600e3)); window(30);
+  assert.equal((await f.ask(4)).status, 429, 'it ends by itself');
+  for (const bad of ['13', '-1', 'x', '', undefined]) assert.throws(() => fastSql(bad));
 });
 
 test('a match that cannot be planned is sent once per run, and a refusal stops the planning', async t => {

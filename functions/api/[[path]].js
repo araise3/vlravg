@@ -77,7 +77,7 @@ import { backfillState, saveBackfillPage, saveStoredBackfillPage, saveStoredMatc
 import { beginCoverageScan, readCoverageScan, recordCoveragePage, finishCoverageScan, noteMissingMatch, unavailableMatches } from "../../lib/match-coverage.mjs";
 import { collectRR, collectStoredRR, mergeRRUpdate, saveMatchFeatures, trackRRAccount, healRR, storedGapEntries, HEAL_PAGE_SIZE, HEAL_MAX_PAGES } from "../../lib/rr-corpus.mjs";
 import { rrBackfillState, saveRRBackfillPage, BACKFILL_PAGE_SIZE } from "../../lib/rr-backfill.mjs";
-import { HEAL, healPath, healStep, saveHeal } from "../../lib/rank-heal.mjs";
+import { HEAL, healPath, healsFast, healStep, saveHeal } from "../../lib/rank-heal.mjs";
 import { discoverMatchPlayers } from "../../lib/rr-activity.mjs";
 import { workflowAuthorized } from "../../lib/workflow-auth.mjs";
 import { SITE_NAME_LOOKUP_RUN } from "../../lib/workflow-quota-audit.mjs";
@@ -755,6 +755,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
     try{match.step=await healStep(env.APP_DB,match[1]);}
     catch{return storageFailure('Rank healing unavailable');}
     if(!match.step)return rankHealResponse({open:false,matches:{}});
+    match.fast=!workflow&&await healsFast(env.APP_DB);
     url.search=match.step.page?`?page=${match.step.page}&size=${HEAL.size}`:'';
   }
   if(route.rrCollect||route.rrFeature){
@@ -965,7 +966,7 @@ async function handleGet(context,{workflow,henrikKey,admission={}}){
   let permit;
   try{
     if(namePool||workflow)permit=await acquireWorkflowPermit(env.APP_DB,{units:cost});
-    else permit=await (route.rrBackfill||route.rankHeal?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
+    else permit=await (route.rrBackfill||route.rankHeal&&!match.fast?acquireBackfillPermit:profileLookup?acquireProfilePermit:acquirePublicPermit)(env.APP_DB,{units:cost});
   }catch(error){logGateFailure('admission',requestPath,error);return json({error:'Upstream quota storage unavailable'},503);}
   if(workflow&&!permit.retryAfterMs)admission.pool='workflow';
   const upstreamKey=namePool?env.HENRIK_WORKFLOW_KEY:henrikKey;

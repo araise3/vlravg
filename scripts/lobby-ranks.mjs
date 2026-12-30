@@ -8,6 +8,8 @@
 //     missing ranks without a search (docs/rank-healing.md), from the first saved
 //     game of the account's newest act unless --since says otherwise
 //   node scripts/lobby-ranks.mjs unheal <name#tag>   plans no more of its matches
+//   node scripts/lobby-ranks.mjs fast <hours>   lets healing use the whole site
+//     key except the account lookups' reserve, 12 hours at most; 0 ends it
 //   node scripts/lobby-ranks.mjs healed   the listed accounts and how far they are
 // <PC> is what list shows, its first 8 characters are enough. --uploads also
 // deletes what it has sent.
@@ -16,6 +18,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { FAST_STATE } from '../lib/rank-heal.mjs';
 
 const DATABASE = 'vlravg-calib';
 
@@ -50,6 +53,10 @@ export function healSql(puuid, since) {
   const act = `SELECT json_extract(data,'$.season.id') FROM rr_history WHERE puuid=${text(puuid)} AND date IS NOT NULL ORDER BY date DESC LIMIT 1`;
   const from = since ? text(since) : `COALESCE((SELECT MIN(date) FROM rr_history WHERE puuid=${text(puuid)} AND json_extract(data,'$.season.id')=(${act})),strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
   return `INSERT INTO lobby_rank_heal_players (player,since,added_at) VALUES (${text(puuid)},${from},strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(player) DO UPDATE SET since=excluded.since`;
+}
+export function fastSql(hours, now = Date.now()) {
+  if (!/^\d+(\.\d+)?$/.test(hours || '') || Number(hours) > 12) throw new Error('From 0 to 12 hours.');
+  return `INSERT INTO rr_collector_state (name,value,updated_at) VALUES (${text(FAST_STATE)},${text(new Date(now + hours * 3600e3).toISOString())},strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`;
 }
 export const unhealSql = puuid => `DELETE FROM lobby_rank_heal_players WHERE player=${text(puuid)}`;
 // ranked: saved ranked games since then. planned: those with healed rows.
@@ -86,6 +93,9 @@ async function main(args) {
     const [{ puuid, name, tag }] = found;
     run(command === 'heal' ? healSql(puuid, values.since) : unhealSql(puuid));
     console.log(command === 'heal' ? `${name}#${tag} is listed.` : `${name}#${tag} is no longer listed. What is filled in stays.`);
+  } else if (command === 'fast' && rest.length === 1) {
+    run(fastSql(rest[0]));
+    console.log(Number(rest[0]) ? `Healing may use the site key for ${rest[0]} hours.` : 'Healing waits for quiet windows again.');
   } else if (command === 'healed') {
     console.table(run(HEALED_SQL));
   } else if (command === 'list') {
@@ -96,7 +106,7 @@ async function main(args) {
       console.table(run(sql));
     }
   } else {
-    throw new Error('Use list, block <PC>, unblock <PC>, report, heal <name#tag>, unheal <name#tag> or healed.');
+    throw new Error('Use list, block <PC>, unblock <PC>, report, heal <name#tag>, unheal <name#tag>, fast <hours> or healed.');
   }
 }
 
