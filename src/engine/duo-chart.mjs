@@ -2,7 +2,7 @@
 // (docs/duo-chart.md).
 export const DUO_CHART_MAX=6;          // teammates with a colour of their own
 export const DUO_CHART_MIN_MATCHES=2;
-export const DUO_CHART_MIN_SHARE=.05;
+export const DUO_CHART_MIN_SHARE=.03;
 
 // `teammates`: the engine's allTeammates. `parties`: its partySizeData, where
 // size 1 is solo. A match with two teammates counts for both, so the slices

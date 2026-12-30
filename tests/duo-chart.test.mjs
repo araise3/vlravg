@@ -15,7 +15,7 @@ const marksIn=path=>(path.match(/M/g)||[]).length;
 
 test('slices go by matches together, the rest folds into one, and they fill the circle',()=>{
   const chart=duoChart([mate('rare',1),mate('b',30,15),mate('a',50,30),mate('few',2),mate('c',17,9)],[party(1,20),party(2,60),party(3,20)]);
-  // "few" has 2 matches, but under 5% of the 100.
+  // "few" has 2 matches, but under 3% of the 100.
   assert.deepEqual(chart.items.map(i=>[i.key,i.games,i.slot]),[['a',50,1],['b',30,2],['c',17,3],['other',3,0]]);
   assert.equal(chart.items[3].other,2);
   assert.equal(chart.items[0].from,0);assert.equal(chart.items.at(-1).to,1);

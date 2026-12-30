@@ -17,8 +17,9 @@ the ticks were noise and could not be compared. Win rates are in the tables belo
 - **Data**: the engine's `allTeammates` (with `results`, the time and result of each
   match together) and `partySizeData`: the same matches as the tables below,
   including the placement switch. No requests.
-- **Slices**: up to 6 teammates with at least 2 matches and 5% of the total. The
-  rest is one grey slice, "4 others". Nobody with 2 matches: no card.
+- **Slices**: up to 6 teammates with at least 2 matches and 3% of the total. The
+  rest is one grey slice, "4 others". It was 5% at first, which left much of the
+  donut grey. Nobody with 2 matches: no card.
 - **Several teammates in one match**: it counts for each of them, so the slices add
   up to more than the matches played. The middle shows the real number of
   matches with a party, out of all, and the card says so when the two differ.
@@ -29,9 +30,11 @@ the ticks were noise and could not be compared. Win rates are in the tables belo
   record (wins–losses, then draws), matches and total RR in the middle. The arrow
   keys do the same. The group's label gives screen readers every number.
 - **Under 680 px** of card width the rows go below the donut, each strip under its name.
-- **Colours**: `--duo-1` … `--duo-6`, checked with the dataviz palette validator on
-  `--card`: lightness, chroma, neighbours for colour-blind (worst 9.9; tritan 7.2)
-  and normal vision (worst 18.2), contrast, and slot 6 beside slot 1.
+- **Colours**: `--duo-1` … `--duo-6`, vivid on request (30 Dec 2026; a softer set came
+  before), checked with the dataviz palette validator on `--card`: lightness, chroma,
+  neighbours for red-green colour-blind (worst 17.1) and normal vision (worst 18.3),
+  contrast, and slot 6 beside slot 1. Teal and green are close for the rare blue-yellow
+  colour blindness (4.5); the names and the gap tell them apart.
 
 Checked in the browser with `?fixture=duos` (72 matches), `duos312`, `duos900` and
 `worst` at 1280 px, `duos312` at 768 and 375 px. Not checked: a real account or a real

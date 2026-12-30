@@ -362,7 +362,7 @@
 
 /* The teammate donut and its match strips on Duos. All six colours pass the
    dataviz palette checker on --card, slot 6 beside slot 1 too. */
-:root { --duo-1: #5b8def; --duo-2: #d9734e; --duo-3: #2fa58c; --duo-4: #c48a2c; --duo-5: #cf5f8f; --duo-6: #7f9f3a; --duo-other: #8b8b94; }
+:root { --duo-1: #2b7fff; --duo-2: #ff2d8a; --duo-3: #a04dff; --duo-4: #ff5a1f; --duo-5: #00aeb5; --duo-6: #4caf00; --duo-other: #8b8b94; }
 .duo-chart .part { transition: opacity .16s; }
 .duo-chart .part.dim { opacity: .3; }
 .duo-donut .slice { fill: var(--part); stroke: var(--part); stroke-linejoin: round; }
