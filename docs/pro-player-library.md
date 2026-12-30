@@ -188,11 +188,22 @@ the ~400 rows. Pros are found by name only:
   account by PUUID (`findExactProAccount` in `src/engine/core.mjs`, unchanged).
 - **Phone search sheet**: once something is typed, pros whose handle, team or
   PUUID match are listed live under the field (first 50, in match order), each
-  with an avatar in the league colour, a Main/Alt badge, team and country, or
-  the PUUID when the search matched it. An empty field lists nothing.
+  on one line: handle, Main/Alt badge, team and country, or the PUUID when the
+  search matched it. (The circles with the first letter in the league colour
+  were removed on 30 Dec 2026, on request.) An empty field lists nothing.
 
 `src/app/pro-library.jsx` now holds only that result row (`ProAccount`,
-`proAccountLabel`) and the league colours. The 22–24 Nov 2026 list design
+`proAccountLabel`). The 22–24 Nov 2026 list design
 (team groups, region tabs and logos, one-line desktop rows, the
 `PRO_FIRST_ROWS` opening-speed fix) is in git history before this date.
 `assets/teams/` and `assets/regions/` are no longer shown by the site.
+
+## No suggestions in the search box
+
+For one day (30 Dec 2026) the search box also suggested accounts from
+`rr_players` and up to four matching pros while you typed. The user had both
+removed: saved names can be out of date (of 24,664 accounts, 1,565 had their name
+updated in the last 30 days and the rest 30 to 90 days ago). The route
+`/api/player-suggest`, its index and its exclusion list are gone
+(`migrations/0029_drop_player_suggestions.sql`); commit `1b6fce6` has the code.
+The phone search sheet still lists pros, as it did before.

@@ -74,12 +74,11 @@ test('show-all, sort direction and Tracker.gg links are shadcn Buttons; the sort
   assert.match(source('app/MobileShell.jsx'),/<Button variant="outline" size="sm" asChild className="[^"]*">\s*<a href=\{info\.trackerHref\}/);
 });
 
-test('list rows are shadcn Items: pro players with an avatar initial, the More sheet, replay rows',async()=>{
+test('list rows are shadcn Items: pro players, the More sheet, replay rows',async()=>{
   const shell=source('app/MobileShell.jsx');
   assert.match(shell,/<Item asChild size="sm"[^>]*>\s*<button type="button"/);
-  // The pro row content (avatar initial, handle, team and country) is shared with the desktop list.
+  // The pro row content (handle, team and country) is shared with the desktop list.
   assert.match(shell,/<Item asChild size="sm"[^>]*>\s*<button type="button"[^\n]*\n\s*<ProAccount /);
-  assert.match(source('app/pro-library.jsx'),/<AvatarFallback[^>]*>\{row\.handle\.slice\(0,1\)\}<\/AvatarFallback>/);
   assert.match(shell,/<Item asChild size="sm"[^>]*>\s*<PageLink page=\{target\}/);
   // Vertical rules between inline items are shadcn Separators.
   // A span, since it sits inside inline text and the match card's button.
