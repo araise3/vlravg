@@ -314,6 +314,9 @@
 .lobby-chart .win { fill: var(--lobby-win); }
 .lobby-chart .loss { fill: var(--lobby-loss); }
 .lobby-chart .draw { fill: var(--lobby-draw); }
+/* Under the lines the dots are only texture: grey and faint, so the lines stand
+   out (30 Dec 2026, on request). A pointed-at dot shows its result's colour. */
+.lobby-scatter-svg.with-trend .match-dot:not(.active) { fill: #a1a1aa; opacity: .22; }
 .lobby-chart .trend { fill: none; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
 .lobby-chart .trend.win { stroke: var(--lobby-line-win); }
 .lobby-chart .trend.loss { stroke: var(--lobby-line-loss); }

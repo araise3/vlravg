@@ -118,7 +118,9 @@ in `src/engine/lobby-charts.mjs`). They look like the Charts
 tab of the user's Ascend, whose sizes and colours were measured in the running
 app; two looks of our own were turned down the same day. "Performance vs. lobby
 rank" has a dot per match and smooth lines for all matches, wins and losses,
-switched by the framed checkboxes. ACS is the first statistic and the one selected
+switched by the framed checkboxes. While a line is on, the dots are faint grey so the
+lines stand out (30 Dec 2026, on request); a pointed-at dot takes its result's colour,
+and with every line off all dots do. ACS is the first statistic and the one selected
 (30 Dec 2026, on request). "Average lobby rank" has a bar per match in
 the colour of its rank with the average of the last ten as a line, or one area,
 for the lobby, your team or the enemy. A third chart, "Team vs. enemy
