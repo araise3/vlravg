@@ -8,18 +8,30 @@ export const LOBBY_CHART_MIN=3;
 export const ROLLING_GAMES=10;
 const IMMORTAL_FLOOR=2400;
 
-// Matches with an exact average for `side` ('lobby', 'team' or 'enemy'), oldest
-// first, each with the average of up to ROLLING_GAMES matches ending there.
-export function lobbyTimeline(matches,side='lobby'){
-  const points=matches.filter(m=>m.exact?.[side]&&Number.isFinite(m.startedAtMs))
-    .sort((a,b)=>a.startedAtMs-b.startedAtMs)
-    .map(match=>({match,rank:match.exact[side],value:rankPoints(match.exact[side])}));
+// Each point with the average of up to ROLLING_GAMES points ending there.
+function withRolling(points){
   let sum=0;
   points.forEach((p,i)=>{
     sum+=p.value-(points[i-ROLLING_GAMES]?.value??0);
     p.rolling=sum/Math.min(i+1,ROLLING_GAMES);
   });
   return points;
+}
+const sidePoint=(match,side)=>({match,rank:match.exact[side],value:rankPoints(match.exact[side])});
+// Matches with an exact average for `side` ('lobby', 'team' or 'enemy'), oldest
+// first, each with the average of the last matches.
+export function lobbyTimeline(matches,side='lobby'){
+  return withRolling(matches.filter(m=>m.exact?.[side]&&Number.isFinite(m.startedAtMs))
+    .sort((a,b)=>a.startedAtMs-b.startedAtMs).map(match=>sidePoint(match,side)));
+}
+// The matches with exact averages of both teams: your team's point as above, with
+// the enemy team's as `enemy`. `order` 'rank' sorts them by the player's own rank
+// and RR going into the match, lowest first; matches without it are left out.
+export function lobbyTeamTimeline(matches,order='date'){
+  const list=matches.filter(m=>m.exact?.team&&m.exact.enemy&&Number.isFinite(m.startedAtMs)&&(order==='date'||Number.isFinite(m.myPreRR)))
+    .sort((a,b)=>(order==='rank'?a.myPreRR-b.myPreRR:0)||a.startedAtMs-b.startedAtMs);
+  const enemies=withRolling(list.map(m=>sidePoint(m,'enemy')));
+  return withRolling(list.map(m=>sidePoint(m,'team'))).map((point,i)=>({...point,enemy:enemies[i]}));
 }
 
 // Rank bands between min and max, each 100 RR wide up to Immortal 3 as in
@@ -45,11 +57,12 @@ export function lobbyRankBands(points,min,max){
     .filter(band=>band.end>band.start);
 }
 
+// In the selector's order. ACS is first and selected (30 Dec 2026, on request).
 export const LOBBY_METRICS=[
+  {key:'acs',label:'ACS',of:s=>s.acs,text:v=>String(Math.round(v))},
   {key:'kd',label:'K/D',of:s=>s.deaths>0?s.kills/s.deaths:s.kills,text:v=>v.toFixed(2),
     // Over several matches all kills by all deaths, as in the tables.
     mean:list=>{const sum=key=>list.reduce((n,p)=>n+p.match.myStats[key],0);return sum('kills')/(sum('deaths')||1);}},
-  {key:'acs',label:'ACS',of:s=>s.acs,text:v=>String(Math.round(v))},
   {key:'ps',label:'PS',of:s=>s.performanceScore,text:v=>String(Math.round(v))},
   {key:'adr',label:'ADR',of:s=>s.adr,text:v=>String(Math.round(v))},
   {key:'kast',label:'KAST%',of:s=>s.kast,text:v=>Math.round(v)+'%'},

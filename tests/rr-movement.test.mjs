@@ -2,7 +2,7 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { closeRenderer,renderHtml } from './helpers/react-render.mjs';
+import { closeRenderer,load,renderHtml } from './helpers/react-render.mjs';
 
 after(closeRenderer);
 
@@ -96,6 +96,13 @@ test('the axis keeps a little room around the starting ranks played',()=>{
   const wide=axis([2121,2170].map(myPreRR=>({m:{myPreRR}})));
   assert.deepEqual([...wide.positions,wide.min,wide.max],[2121,2170,2096,2195]);
   assert.equal(axis([{m:{myPreRR:10}}]).min,0);
+});
+
+test('rank icons sit on their own 100 RR, whatever was played there',async()=>{
+  const {rrPayoutRankBands}=await load('/src/app/pages/RR.jsx');
+  assert.deepEqual(rrPayoutRankBands([26,24,23,24,25,27]),[
+    {tier:23,start:2000,end:2100},{tier:24,start:2100,end:2200},{tier:25,start:2200,end:2300},
+    {tier:26,start:2300,end:2400},{tier:27,start:2400,end:Infinity}]);
 });
 
 test('full chart labels Immortal RR over the plot',async()=>{

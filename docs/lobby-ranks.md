@@ -113,15 +113,24 @@ Otherwise the estimated rank stays, without RR. The Overview card says how many
 lobbies count ("148 of 293"), the tables say so in the tooltip. Lobbies are sorted
 into the rank their match card shows.
 
-The Lobby Rank page has two charts after Ascend's (`LobbyCharts.jsx`, the numbers
+The Lobby Rank page has two charts after Ascend's and one of its own (`LobbyCharts.jsx`, the numbers
 in `src/engine/lobby-charts.mjs`). They look like the Charts
 tab of the user's Ascend, whose sizes and colours were measured in the running
 app; two looks of our own were turned down the same day. "Performance vs. lobby
 rank" has a dot per match and smooth lines for all matches, wins and losses,
-switched by the framed checkboxes. "Average lobby rank" has a bar per match in
+switched by the framed checkboxes. ACS is the first statistic and the one selected
+(30 Dec 2026, on request). "Average lobby rank" has a bar per match in
 the colour of its rank with the average of the last ten as a line, or one area,
-for the lobby, your team or the enemy. One 20 / 50 / 100 / All choice covers
-both. A click opens the match. From 35 matches on, a strip below the average
+for the lobby, your team or the enemy. A third chart, "Team vs. enemy
+rank" (30 Dec 2026, on request), has two bars per match, your team's average in
+blue and the enemy team's in red, each with its last-ten line, for matches with
+exact ranks of both teams; where the pairs would get too thin, as on phones, it
+opens on the newest matches and the strip shows the rest. "By rank" (same day, on
+request) sorts the matches by the player's own rank and RR going into them, lowest
+first, and the lines then average ten neighbours in that order. The dot plot "Team and enemy ranks", which accounts
+without exact ranks had too, was removed for it. All three charts show every match; the "Charts"
+heading with its 20 / 50 / 100 / All choice was removed on 30 Dec 2026, on
+request. A click opens the match. From 35 matches on, a strip below the average
 (`src/app/ZoomStrip.jsx`) zooms: drag an end or the middle, double-click for
 everything. "RR trend" and "Estimated RR payout by starting rank" on the RR page
 have the same strip, and since the evening their look too. The mouse wheel zooms all

@@ -363,11 +363,14 @@ All hand-built charts follow one system, checked against the dataviz method:
   header (title, one-line description, range control on the right) (20 Nov 2026: a `CardAction` link, badge or figure is centred on the title row; `CardAction` no longer spans the description row), key
   figures, the framed chart, then notes in small muted text. The RR page
   splits its key figures off (20 Nov 2026, on request): an "RR summary" card
-  at the top holds five tiles in the Act stats grid look (`RRSummary`): Net RR (with the
-  match count it sums), RR / Win and RR / Loss (with the eligible win and
-  loss counts), W–L–D (draws always shown, in the draw yellow `text-draw`, even at zero; with a win/loss/draw split bar) and win rate (with a
-  shadcn `Progress` bar), then the performance bonus note. Phones put Net RR
-  across the full width above two rows of two. `StatStrip` and its
+  at the top holds six tiles in the Act stats grid look (`RRSummary`, redone
+  30 Dec 2026, on request): Net RR (with the match count it sums) and the win
+  rate share the first row; RR / Win and RR / Loss (with the eligible win and
+  loss counts), RR penalties and refunds the second, then the performance bonus
+  note. The win rate counts every match in the range, as "RR by your rank" does,
+  with the icon and win rate of up to four ranks below it. The W–L–D tile is
+  gone. Phones put Net RR and the win rate across the full width, each on its
+  own row, above two rows of two. `StatStrip` and its
   `.stat-strip` CSS are gone. Since 21 Nov 2026 the summary, "RR trend" and
   "RR by session" cards each have their own match range: a small menu in the
   card header (`RRRangeSelect`: all time with the match count, Last 50 above
@@ -398,7 +401,10 @@ All hand-built charts follow one system, checked against the dataviz method:
   line (no rank column, right RR scale or dashed thresholds), and 20 / 30 / 50
   / All as segment buttons (`RRRangeSegments`). Payout: RR over the plot, rank
   icons below it, Win and Loss switches with their averages in place of the
-  legend and end labels, and a tooltip on dots and curves again. Zooming to one
+  legend and end labels, and a tooltip on dots and curves again. Since 30 Dec
+  2026 (on request) its dots are half as strong, and each icon is centred on its
+  rank's own 100 RR (`rrPayoutRankBands`; Immortal 1 to 3 at 50, 150 and 250 RR),
+  not on the ranks that happened to be played. Zooming to one
   rank (buttons, double click) is gone since the wheel and the strip zoom. The lobby charts and
   these two share the zoom strip and the wheel zoom (`useWheelZoom`): it zooms
   around the pointer, and scrolling down over a chart that shows everything
@@ -684,9 +690,7 @@ player RR. The "RR" they used to show was only the average's decimal part read
 as RR into a division. It was hidden from Immortal 1 up on 20 Nov 2026 and
 removed everywhere on 28 Dec 2026 (user decision): the Overview lobby rank card
 (with its bar), table lobby values (`LobbyValue`), the Duos matchup, match cards
-and their tooltips, the match-history day headers, and the Lobby Rank chart,
-whose team gap (`lobbyTeamsGapLabel`) says "Enemy higher", "Team higher" or
-"Even". They all go through `lobbyRankText` or `tierRR(v).tier` in `core.mjs`.
+and their tooltips, and the match-history day headers. They all go through `lobbyRankText` or `tierRR(v).tier` in `core.mjs`.
 
 Real RR stay: the player's own rank (app bar, RR page, pre-match rank) comes from
 the MMR history. Match cards of matches that Vesper sent exact ranks for, and

@@ -264,6 +264,7 @@
 
 /* RR by session: the outcome bar colours above, grown both ways from zero. */
 .rr-session-svg .value { font-size: 11px; font-weight: 600; fill: var(--chart-ink); }
+.rr-session-svg .bar.draw { fill: var(--draw); }
 .rr-session-svg g:focus-visible { outline: none; }
 .rr-session-svg g:focus-visible .bar { stroke: var(--foreground); stroke-width: 1.5; }
 
@@ -295,12 +296,6 @@
 @media (max-width: 639px) { .score-margin-svg .count { font-size: 8.5px; letter-spacing: -.02em; } }
 .rr-movement-svg .even-hit-area, .rr-movement-svg .estimate-hit-area { fill: transparent; }
 
-/* Lobby team ranks (dot plot): blue = your team, red = enemy. */
-.lobby-teams-svg .row-hit { fill: transparent; }
-.lobby-teams-svg .row:hover .row-hit,
-.lobby-teams-svg .row:focus-visible .row-hit { fill: rgb(255 255 255 / .04); }
-.lobby-teams-svg .label { fill: var(--foreground); font-weight: 600; font-size: 13px; }
-.lobby-teams-svg .count { font-size: 11px; }
 /* The two charts of exact lobby ranks (LobbyCharts.jsx), with the colours and
    sizes of the user's Ascend. */
 :root { --lobby-win: #10b981; --lobby-loss: #f43f5e; --lobby-draw: #71717a; --lobby-line-all: #c084fc; --lobby-line-win: #34d399; --lobby-line-loss: #fb7185; }
@@ -309,9 +304,12 @@
 .lobby-chart .pointer { stroke: rgb(255 255 255 / .14); stroke-width: 1; pointer-events: none; }
 .lobby-chart .ringed { stroke: #111216; stroke-width: 1.25; pointer-events: none; }
 .lobby-chart .average-line { fill: none; stroke: #e0e7ff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.lobby-chart .average-line.team { stroke: #93c5fd; }
+.lobby-chart .average-line.enemy { stroke: #fca5a5; }
 .lobby-chart .area-line { fill: none; stroke: #2dd4bf; stroke-width: 1.75; stroke-linejoin: round; }
 .lobby-chart .match-dot { stroke: #111216; stroke-width: 1; opacity: .95; }
 .lobby-chart.with-trend .match-dot { stroke-width: .6; opacity: .4; }
+.rr-movement-svg.with-trend .match-dot { opacity: .2; }
 .lobby-chart .match-dot.active { opacity: 1; }
 .lobby-chart .win { fill: var(--lobby-win); }
 .lobby-chart .loss { fill: var(--lobby-loss); }
@@ -361,12 +359,14 @@
 .lobby-tip-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 3px; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); }
 .lobby-tip-row.main { margin-top: 0; font-size: 12px; font-weight: 500; color: #f4f4f5; }
 .lobby-tip-row.main > span { display: inline-flex; align-items: center; gap: 6px; }
-.lobby-teams-svg .gap { stroke: var(--chart-axis); stroke-width: 2; stroke-linecap: round; }
-.lobby-teams-svg .dot { stroke: var(--card); stroke-width: 2; }
-.lobby-teams-svg .dot.team { fill: var(--series-1); }
-.lobby-teams-svg .dot.enemy { fill: var(--chart-loss); }
-.lobby-teams-svg .diff { fill: var(--chart-ink); font-size: 12px; font-weight: 500; }
-.lobby-teams-svg .tick { font-size: 11px; }
+.lobby-tip-teams { min-width: 196px; padding: 2px; }
+.lobby-tip-teams .when { font-size: 11px; font-weight: 400; color: rgb(255 255 255 / .45); }
+.lobby-tip-teams .group { display: grid; gap: 5px; margin: 7px 0; padding: 7px 0; border-block: 1px solid rgb(255 255 255 / .08); }
+.lobby-tip-teams .strong { font-weight: 500; }
+.lobby-tip-teams .strong:not(.text-positive, .text-negative) { color: #f4f4f5; }
+.lobby-tip-team { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 7px; font-size: 12px; color: rgb(255 255 255 / .7); }
+.lobby-tip-team .swatch { width: 4px; height: 13px; border-radius: 2px; }
+.lobby-tip-team .rank { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; font-variant-numeric: tabular-nums; color: #f4f4f5; }
 
 /* Chart frame: the plot sits on its own inset panel inside the card, so the
    chart reads as one object instead of floating between text blocks. It
@@ -382,6 +382,8 @@
 /* Chart tooltip: value first, label second. */
 .chart-tooltip { position: absolute; z-index: 20; pointer-events: none; min-width: 150px; max-width: 260px; padding: 8px 10px; border: 1px solid #34343a; border-radius: 8px; background: #1c1c20; box-shadow: 0 8px 24px rgb(0 0 0 / .45); font-size: 12px; line-height: 1.45; color: var(--chart-ink); }
 .chart-tooltip .tt-value { color: var(--foreground); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Outranks the rule above, which a plain utility class cannot. */
+.chart-tooltip .tt-value.text-draw { color: var(--draw); }
 .chart-tooltip .tt-row { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .chart-tooltip .tt-key { width: 12px; height: 2px; border-radius: 1px; flex-shrink: 0; }
 .chart-tooltip .tt-muted { color: var(--chart-muted); font-size: 11px; }

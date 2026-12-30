@@ -54,6 +54,11 @@ test('the session chart draws one bar per session, a summary and accessible labe
   assert.match(html,/aria-label="Session 1 of 3, [^"]+: \+42 RR over 2 games, 2 wins, 0 losses"/);
   assert.match(html,/aria-label="Session 3 of 3, [^"]+: 0 RR over 1 game, 0 wins, 0 losses, 1 draw"/);
   assert.match(text,/A new session starts after a break of more than 3 hours\./);
+  // A 0 is yellow, in the summary, on the bar and in the tooltip (30 Dec 2026, on request).
+  const even=await renderHtml(PAGE,'RRSessionChart',{matches:[m('a',0,20,true),m('b',1,-20,false)]});
+  assert.equal((even.match(/<dd class="[^"]*text-draw[^"]*">0/g)||[]).length,3);
+  const css=readFileSync(new URL('../src/index.css',import.meta.url),'utf8');
+  assert.match(css,/\.rr-session-svg \.bar\.draw \{ fill: var\(--draw\); \}/);
   const empty=await renderHtml(PAGE,'RRSessionChart',{matches:[m('a',0,null,true)]});
   assert.match(empty,/No recorded RR changes in this range\./);
 });

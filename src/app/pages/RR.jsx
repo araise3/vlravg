@@ -2,7 +2,7 @@ import {Fragment,memo,useRef,useState} from 'react';
 import {
   avgLabel,avgLabelShort,rColor,buildRRScoreRows,computeRRStats,rrDuoInfo,rrMovementRows,rrMovementXAxis,
   RR_MARGIN_REFERENCE,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrMoved,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
-  scoreMarginDistribution,setRRRange,winRateLabel,winRateTone,
+  decidedWinRate,scoreMarginDistribution,setRRRange,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useEngine,useIsMobile} from '@/app/hooks.js';
@@ -12,7 +12,6 @@ import {lobbyAxis,smoothPath} from '@/engine/lobby-charts.mjs';
 import {useWheelZoom,ZOOM_FROM,ZoomStrip} from '@/app/ZoomStrip.jsx';
 import {cn} from '@/lib/utils';
 import {Card,CardAction,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
-import {Progress} from '@/components/ui/progress';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 
 const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
@@ -425,6 +424,8 @@ export function RRSessionChart({matches}){
   const timeLabel=t=>new Date(t).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   const labelStep=rrSessionLabelStep(rows.length,slot,compact?52:64);
   const kind=net=>net>0?'win':net<0?'loss':'draw';
+  // A net RR of 0 is yellow like its bar (30 Dec 2026, on request).
+  const netTone=net=>net===0?'text-draw':toneClass(net,0);
   const record=r=>`${r.wins}–${r.losses}${r.draws?`–${r.draws}`:''}`;
   const rankAfter=r=>r.postRR==null?null:rrPositionFromElo(r.postRR,r.postTierId);
   const describe=r=>{
@@ -452,10 +453,10 @@ export function RRSessionChart({matches}){
       <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground max-sm:text-xs" aria-label="Session summary">
         {[
           ['Sessions',String(rows.length),''],
-          ['Avg per session',rrSigned(average,1),toneClass(average,0)],
+          ['Avg per session',rrSigned(average,1),netTone(average)],
           ['Net gain in',`${winning} of ${rows.length}`,''],
-          ['Best',`${rrSigned(best.net,0)} (${dateLabel(best.startMs)})`,toneClass(best.net,0)],
-          ['Worst',`${rrSigned(worst.net,0)} (${dateLabel(worst.startMs)})`,toneClass(worst.net,0)],
+          ['Best',`${rrSigned(best.net,0)} (${dateLabel(best.startMs)})`,netTone(best.net)],
+          ['Worst',`${rrSigned(worst.net,0)} (${dateLabel(worst.startMs)})`,netTone(worst.net)],
         ].map(([label,value,tone])=>(
           <div key={label} className="flex gap-1.5"><dt>{label}</dt><dd className={cn('font-medium text-foreground tabular-nums',tone)}>{value}</dd></div>
         ))}
@@ -493,7 +494,7 @@ export function RRSessionChart({matches}){
             // with games and record, then the rank after. Date and times stay
             // in the bar's aria-label; the axis shows the date.
             <ChartTooltip x={cx(active)} y={Math.max(0,Math.min(y(0),y(tip.net))-30)} width={width} side={heading==='right'?'left':heading==='left'?'right':undefined} className="tt-compact">
-              <div className="tt-row"><span className={cn('tt-value',toneClass(tip.net,0))}>{rrSigned(tip.net,0)}</span>
+              <div className="tt-row"><span className={cn('tt-value',netTone(tip.net))}>{rrSigned(tip.net,0)}</span>
                 <span className="tt-muted">{plural(tip.games,'game','games')}, {record(tip)}</span></div>
               {tipRank&&<div className="tt-row"><RankIcon tier={tipRank.tier} size={14}/>{avgLabelShort(tipRank.tier)} {tipRank.rr} RR</div>}
             </ChartTooltip>
@@ -568,40 +569,40 @@ export function RRPenaltyBreakdown({adjust}){
   );
 }
 
-// The range's seven headline figures as tiles in the Act stats grid look:
-// value first, then a quiet line or mini bar that says what it is built from.
-// Net RR spans two columns: three rows of two below it on phones, two rows of
-// four from tablets up (the card is capped near 860px, too narrow for seven).
+// Up to this many ranks fit under the win rate; the table below has them all.
+const RR_SUMMARY_RANKS=4;
+// The range's six headline figures as tiles in the Act stats grid look: value
+// first, then a quiet line that says what it is built from. Net RR and the win
+// rate span two columns, the rest is a row of four (two by two on phones). The
+// win rate counts every match, as in "RR by your rank", and names it per rank
+// (30 Dec 2026, on request, when the W–L–D tile went).
 export function RRSummary({matches,net,netCount,dodges=[]}){
   const summary=computeRRStats(matches);
   const adjust=rrAdjustmentStats(matches,dodges);
-  const {wins,losses,draws}=summary;
-  const games=wins+losses+draws;
+  const {wins,losses}=summary;
+  const won=matches.filter(m=>m.won===true).length,winRate=decidedWinRate(won,won+matches.filter(m=>m.won===false).length);
+  const byRank=rrRankRows(matches).filter(row=>row.tier>=3&&row.stats.winRate!=null);
+  const ranks=[...byRank].sort((a,b)=>b.stats.n-a.stats.n).slice(0,RR_SUMMARY_RANKS).sort((a,b)=>a.tier-b.tier);
   const penaltyCount=adjust.dodges+adjust.afkMatches;
   const penaltyBreakdown=<RRPenaltyBreakdown adjust={adjust}/>;
-  const recordTitle=`${plural(wins,'win','wins')}, ${plural(losses,'loss','losses')}, ${plural(draws,'draw','draws')}`;
-  const dash=<span className="text-muted-foreground/60">–</span>;
   const tiles=[
     {label:'Net RR',value:net==null?'—':rrSigned(net,0),tone:net==null?'text-muted-foreground':toneClass(net,0),wide:true,
       title:'How far your rank moved in these matches, placements and 5-stacks included. Losses stopped by a Rank Shield or at 0 RR, rank-up bonuses and refunds count as they showed on your rank.',
       foot:net==null?'No recorded changes':`across ${plural(netCount,'match','matches')}`},
+    {label:'Win rate',value:winRateLabel(winRate),tone:toneOf(winRateTone(winRate)),wide:true,
+      title:'Wins divided by wins plus losses across all matches in this range; draws excluded. Below: the same for each rank you had.',
+      foot:ranks.length?(
+        <ul className="flex flex-wrap gap-x-3.5 gap-y-1" aria-label="Win rate by your rank">
+          {ranks.map(({tier,stats})=>(
+            <li key={tier} className="flex items-center gap-1.5"><RankIcon tier={tier} size={16}/><span className="sr-only">{avgLabel(tier)}</span>
+              <span className={toneOf(winRateTone(stats.winRate))}>{winRateLabel(stats.winRate)}</span></li>
+          ))}
+        </ul>
+      ):winRate==null?'No decided matches':`across ${plural(matches.length,'match','matches')}`},
     {label:'RR / Win',value:summary.avgGain==null?'—':rrSigned(summary.avgGain,1),tone:summary.avgGain==null?'text-muted-foreground':'text-positive',
       title:'Average RR from eligible wins; excludes placements, unrated ranks and full 5-stacks',foot:plural(wins,'win','wins')},
     {label:'RR / Loss',value:summary.avgLoss==null?'—':rrSigned(-summary.avgLoss,1),tone:summary.avgLoss==null?'text-muted-foreground':'text-negative',
       title:'Average RR from eligible losses; excludes placements, unrated ranks and full 5-stacks',foot:plural(losses,'loss','losses')},
-    // Draws always show, in the site's draw yellow, even at zero.
-    {label:'W–L–D',title:`Eligible matches: ${recordTitle}`,
-      value:<span aria-label={recordTitle}>{wins}{dash}{losses}{dash}<span className="text-draw">{draws}</span></span>,
-      foot:games?(
-        <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={recordTitle}>
-          {[[wins,'var(--chart-win)'],[losses,'var(--chart-loss)'],[draws,'var(--chart-draw)']].filter(([n])=>n>0).map(([n,color],i)=>(
-            <div key={i} className="h-full first:rounded-l-full last:rounded-r-full" style={{flexGrow:n,flexBasis:0,background:color}}/>
-          ))}
-        </div>
-      ):'No eligible matches'},
-    {label:'Win rate',value:winRateLabel(summary.winRate),tone:toneOf(winRateTone(summary.winRate)),
-      title:'Wins divided by wins plus losses; draws excluded',
-      foot:summary.winRate==null?'No decided matches':<Progress value={summary.winRate} className="h-1.5 bg-muted" indicatorClassName="rounded-full bg-foreground/70" aria-label={`${winRateLabel(summary.winRate)} win rate`}/>},
     // Dodges plus reported AFK penalties; the value's tooltip breaks them down
     // and counts party penalties, a fraction rather than RR (rrAdjustmentStats).
     {label:'RR penalties',
@@ -665,6 +666,12 @@ export function RRMovementChart({matches}){
   );
 }
 
+// Where each rank's icon belongs: every division is 100 RR wide, Immortal 1 to 3
+// included (0, 100 and 200 RR; 30 Dec 2026, checked on 15,000 saved Immortal+ payouts).
+// Immortal 3 is centred on 200 to 300 RR, Radiant on what is above.
+export function rrPayoutRankBands(tiers){
+  return [...new Set(tiers)].sort((a,b)=>a-b).map(tier=>({tier,start:(tier-3)*100,end:tier===27?Infinity:(tier-2)*100}));
+}
 function RRMovementPlot({rows,lines,even}){
   const [ref,measured]=useElementWidth();
   const compact=useIsMobile(),id=useSvgId();
@@ -706,26 +713,8 @@ function RRMovementPlot({rows,lines,even}){
   const y=value=>bottom-(value-yMin)/(yMax-yMin)*(bottom-top);
   const evenX=even&&even.position>=xMin&&even.position<=xMax?x(even.position):null;
   // Rank bands come from the rank attached to each match; at Immortal+ the
-  // regional thresholds are not fixed 100-RR divisions.
-  const tierGroups=[...new Set(rows.map(movementTier))].sort((a,b)=>a-b).map(tier=>{
-    const values=rows.filter(row=>movementTier(row)===tier).map(row=>row.m.myPreRR);
-    return{tier,min:Math.min(...values),max:Math.max(...values)};
-  });
-  const rankBoundary=(previous,next)=>{
-    const midpoint=(previous.max+next.min)/2,snapped=Math.round(midpoint/100)*100;
-    return snapped>=previous.max&&snapped<=next.min?snapped:midpoint;
-  };
-  const rankBands=tierGroups.map((group,index)=>{
-    const previous=tierGroups[index-1],next=tierGroups[index+1];
-    return{tier:group.tier,start:previous?rankBoundary(previous,group):axis.min,end:next?rankBoundary(group,next):axis.max};
-  });
-  // Display Immortal 3 as the 200–300 RR band (its icon's place only).
-  const immo3=rankBands.findIndex(band=>band.tier===26);
-  if(immo3!==-1){
-    rankBands[immo3].start=2300;rankBands[immo3].end=2400;
-    if(immo3>0)rankBands[immo3-1].end=2300;
-    if(immo3<rankBands.length-1)rankBands[immo3+1].start=2400;
-  }
+  // RR go on counting from Immortal 1.
+  const rankBands=rrPayoutRankBands(rows.map(movementTier));
   // RR over the plot as in "Performance vs. lobby rank". Below Immortal every
   // division starts at 0 again, so whole divisions are named by the icons only.
   const range=xMax-xMin,step=[5,10,25,50,100,200].find(s=>range/s<=(compact?5:9))??500,columns=[];

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {rrRankRows} from '../src/engine/core.mjs';
-import {exactOver,rankPoints} from '../src/engine/exact-ranks.mjs';
 import {closeRenderer,load,renderHtml,settle} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -70,29 +69,6 @@ test('result table keeps regulation and overtime separate with eligible actual p
   assert.equal(scoreRows([]).length,0);
 });
 
-test('team/enemy rank chart rows name the higher team and keep one-sided data',()=>{
-  const source=html.slice(html.indexOf('function lobbyTeamsChartRows('),html.indexOf('/* ── STATUS'));
-  const {lobbyTeamsChartRows,lobbyTeamsGapLabel}=runInNewContext(source+'\n({lobbyTeamsChartRows,lobbyTeamsGapLabel})',{exactOver,rankPoints});
-  const rows=lobbyTeamsChartRows([
-    {tier:13,total:4,teamRankSum:52.4,teamRankCount:4,enemyRankSum:53.48,enemyRankCount:4},
-    {tier:20,total:2,teamRankSum:41,teamRankCount:2,enemyRankSum:0,enemyRankCount:0},
-  ]);
-  assert.equal(rows[0].gap,27);
-  assert.equal(lobbyTeamsGapLabel(rows[0].gap),'Enemy higher');
-  assert.equal(lobbyTeamsGapLabel(-12),'Team higher');
-  assert.equal(lobbyTeamsGapLabel(0),'Even');
-  assert.equal(rows[1].enemy,null);assert.equal(rows[1].gap,null);
-  assert.equal(lobbyTeamsGapLabel(null),'—');
-  // With exact ranks for a third of the group, both sides and the gap have RR.
-  const exact=(total,extra)=>lobbyTeamsChartRows([{tier:24,total,teamRankSum:48,teamRankCount:2,enemyRankSum:48,enemyRankCount:2,
-    exactTeams:[{tier:23,rr:90}],exactEnemies:[{tier:24,rr:20}],...extra}])[0];
-  const row=exact(3);
-  assert.deepEqual([row.team,row.enemy,row.gapRR],[23.4,23.7,30]);
-  assert.equal(lobbyTeamsGapLabel(row.gap,row.gapRR),'Enemy +30 RR');
-  assert.equal(lobbyTeamsGapLabel(-6,-6),'Team +6 RR');
-  assert.equal(exact(4).gapRR,undefined);
-});
-
 test('win rates show one decimal and colour by the shown value',()=>{
   assert.equal(winRateLabel(2/3*100),'66.7%');
   assert.equal(winRateLabel(50),'50.0%');
@@ -155,18 +131,16 @@ test('the RR summary card sits above the trend chart as tiles with what each fig
   const matches=[m(20,true),m(18,true),m(-15,false),m(-21,false),m(-17,false),m(0,undefined),m(30,true,{partySize:5})];
   const html=await renderHtml('/src/app/pages/RR.jsx','RRSummary',{matches,net:15,netCount:7});
   const tiles=[...html.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>/g)].map(t=>t[1].replace(/<[^>]+>/g,''));
-  assert.deepEqual(tiles,['Net RR','RR / Win','RR / Loss','W–L–D','Win rate','RR penalties','Refunds']);
+  assert.deepEqual(tiles,['Net RR','Win rate','RR / Win','RR / Loss','RR penalties','Refunds']);
   const text=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
-  // The 5-stack win counts toward Net RR only; averages and the record use eligible matches.
-  assert.match(text,/Net RR \+15 across 7 matches RR \/ Win \+19\.0 2 wins RR \/ Loss −17\.7 3 losses W–L–D 2 – 3 – 1 Win rate 40.0% RR penalties 0 None in this range Refunds 0 No refunds/);
+  // The 5-stack win counts toward Net RR and the win rate; the averages use eligible matches.
+  assert.match(text,/Net RR \+15 across 7 matches Win rate 50\.0% Platinum 1 50\.0% RR \/ Win \+19\.0 2 wins RR \/ Loss −17\.7 3 losses RR penalties 0 None in this range Refunds 0 No refunds/);
   assert.match(html,/class="[^"]* col-span-2[ "]/);
-  // Draws always show, yellow, even at zero.
-  assert.match(html,/<span class="text-draw">1<\/span>/);
-  const noDraws=await renderHtml('/src/app/pages/RR.jsx','RRSummary',{matches:matches.filter(x=>x.won!==undefined),net:15,netCount:6});
-  assert.match(noDraws.replace(/<[^>]+>/g,' ').replace(/\s+/g,' '),/W–L–D 2 – 3 – 0 /);
-  assert.match(noDraws,/<span class="text-draw">0<\/span>/);
-  assert.match(html,/aria-label="2 wins, 3 losses, 1 draw" style="[^"]*"|role="img" aria-label="2 wins, 3 losses, 1 draw"/);
-  assert.match(html,/data-slot="progress"[^>]*aria-label="40\.0% win rate"|aria-label="40\.0% win rate"[^>]*data-slot="progress"/);
+  // The ranks with the most games, lowest first; unranked games count in the total only.
+  const ranked=[[0,false],[23,false],[24,true],[24,true],[24,false],[25,true],[25,false],[26,false],[26,false],[27,true],[27,true]]
+    .map(([myTierId,won])=>m(won?18:-18,won,{myTierId}));
+  const perRank=(await renderHtml('/src/app/pages/RR.jsx','RRSummary',{matches:ranked,net:0,netCount:11})).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+  assert.match(perRank,/Win rate 45\.5% Immortal 1 66\.7% Immortal 2 50\.0% Immortal 3 0\.0% Radiant 100\.0% RR/);
   // RR penalties: dodges plus the reported AFK total, with a count below and the
   // breakdown in a tooltip; refunds get their own tile.
   const details=afk=>({afkPenalty:afk,penalty:null});

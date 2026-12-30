@@ -25,7 +25,7 @@ so the new chart shows the net result of each sitting.
   22 Nov 2026 the card is shown at the top of Match History, not the RR
   Breakdown): one
   bar per session from a zero line, green up for a net gain and red down for a
-  net loss (a zero session is a thin yellow mark). Above the chart:
+  net loss (a zero session is a thin yellow mark, and its 0 is yellow in the tooltip). Above the chart:
   - number of sessions
   - average net RR per session
   - how many sessions ended with a net gain

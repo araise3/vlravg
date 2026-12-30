@@ -12,7 +12,7 @@
 
 import {validateCompact,COMPACT_MAX_JSON_BYTES} from '../../lib/replay-compact.mjs';
 import {recordSearch} from './search-history.mjs';
-import {exactMatch,exactOver,exactRanks,healExactRanks,rankPoints,subscribeExactRanks,wantExactRanks} from './exact-ranks.mjs';
+import {exactMatch,exactOver,exactRanks,healExactRanks,subscribeExactRanks,wantExactRanks} from './exact-ranks.mjs';
 import {replayClutches,alignReplayKills,sameClutches} from './replay-clutches.mjs';
 
 /* ── UI STATE ────────────────────────────────────────────── */
@@ -4255,13 +4255,12 @@ function buildKdRankBuckets(bucketFn,{includeLobby,matches=statMatches}={}){
     const info=bucketFn(m);
     if(!info)return;
     const t=info.tier;
-    if(!rb[t])rb[t]={totalKills:0,totalDeaths:0,wins:0,decided:0,total:0,label:info.label,icon:info.icon,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,exactLobbies:[],exactTeams:[],exactEnemies:[],teamRankSum:0,teamRankCount:0,enemyRankSum:0,enemyRankCount:0,rrTotal:0,rrCount:0,dmgSum:0,adrRounds:0,adrCount:0};
+    if(!rb[t])rb[t]={totalKills:0,totalDeaths:0,wins:0,decided:0,total:0,label:info.label,icon:info.icon,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,exactLobbies:[],teamRankSum:0,teamRankCount:0,enemyRankSum:0,enemyRankCount:0,rrTotal:0,rrCount:0,dmgSum:0,adrRounds:0,adrCount:0};
     rb[t].total++;
     if(m.won===true||m.won===false)rb[t].decided++;
     if(Number.isFinite(m.myRR)){rb[t].rrTotal+=rrMoved(m);rb[t].rrCount++;}
     if(includeLobby&&m.avgRank!=null){rb[t].lobbySum+=m.avgRank;rb[t].lobbyCount++;}
     if(m.exact?.lobby)rb[t].exactLobbies.push(m.exact.lobby);
-    if(m.exact?.team&&m.exact.enemy){rb[t].exactTeams.push(m.exact.team);rb[t].exactEnemies.push(m.exact.enemy);}
     if(m.avgTeamRank!=null){rb[t].teamRankSum+=m.avgTeamRank;rb[t].teamRankCount++;}
     if(m.avgEnemyRank!=null){rb[t].enemyRankSum+=m.avgEnemyRank;rb[t].enemyRankCount++;}
     if(m.won===true)rb[t].wins++;
@@ -4809,32 +4808,6 @@ function setLobbyRankPartySize(value){
   emit();
 }
 
-// Dot plot: one row per lobby-rank group on a shared rank axis, your team's and
-// the enemy team's average rated rank joined by a line, labelled with who is
-// higher. With exact ranks for enough of a group's matches, both averages and the
-// gap have RR (`teamExact`, `enemyExact`, `gapRR`); otherwise only a rank
-// (see lobbyRankText). On this axis a whole number is the middle of a rank.
-function lobbyTeamsChartRows(rows){
-  return rows.map(b=>{
-    const teamExact=exactOver(b.exactTeams,b.total),enemyExact=exactOver(b.exactEnemies,b.total);
-    if(teamExact&&enemyExact){
-      const at=rank=>rankPoints(rank)/100-.5,gapRR=rankPoints(enemyExact)-rankPoints(teamExact);
-      return{tier:b.tier,total:b.total,team:at(teamExact),enemy:at(enemyExact),gap:gapRR,teamExact,enemyExact,gapRR};
-    }
-    const team=b.teamRankCount?b.teamRankSum/b.teamRankCount:null;
-    const enemy=b.enemyRankCount?b.enemyRankSum/b.enemyRankCount:null;
-    // In hundredths of a rank, so teams that differ by less count as even.
-    const gap=team!=null&&enemy!=null?Math.round((enemy-team)*100):null;
-    return{tier:b.tier,total:b.total,team,enemy,gap};
-  });
-}
-function lobbyTeamsGapLabel(gap,gapRR=null){
-  if(gap==null)return '—';
-  if(gap===0)return 'Even';
-  if(gapRR!=null)return `${gap>0?'Enemy':'Team'} +${Math.abs(gapRR)} RR`;
-  return gap>0?'Enemy higher':'Team higher';
-}
-
 /* ── STATUS ──────────────────────────────────────────────── */
 function setStatus(msg,spin=false){
   statusText=msg;
@@ -5113,7 +5086,7 @@ export {
   nameHistoryActRange,computeWintradeSignals,decidedWinRate,
   winRateLabel,winRateTone,rrSigned,computeRRStats,isRREligible,rrPositionFromElo,
   rrMovementRows,rrMovementXAxis,rrPayoutEstimates,rrMarginAdjusted,RR_MARGIN_REFERENCE,rrPayoutEvenPoint,rrPayoutSegments,rrScopedMatches,RR_RANGES,RR_SESSION_RANGES,
-  rrDuoInfo,rrMove,rrMoved,rrDayMove,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,lobbyTeamsChartRows,
-  lobbyTeamsGapLabel,METADATA_RETRY_MS,loadMatchMapMetadata,loadAgentMetadata,parseAgentMetadata,matchAward,pickMvps,placeText,matchCardPlayerRank,dayHeaderLabel,
+  rrDuoInfo,rrMove,rrMoved,rrDayMove,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,
+  METADATA_RETRY_MS,loadMatchMapMetadata,loadAgentMetadata,parseAgentMetadata,matchAward,pickMvps,placeText,matchCardPlayerRank,dayHeaderLabel,
   scoreMarginDistribution,dayPerformance,clusterRegion,rrTransferCandidate,rrWindowIds,
 };

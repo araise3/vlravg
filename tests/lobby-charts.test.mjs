@@ -1,6 +1,6 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,lobbyTimeline,lobbyTrend,metricMean,resample,smoothPath,zoomAround,zoomWindow} from '../src/engine/lobby-charts.mjs';
+import {LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,lobbyTeamTimeline,lobbyTimeline,lobbyTrend,metricMean,resample,smoothPath,zoomAround,zoomWindow} from '../src/engine/lobby-charts.mjs';
 import {closeRenderer,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
@@ -97,10 +97,51 @@ test('both charts are there only for accounts with exact ranks',async()=>{
   assert.equal(await page(Array.from({length:30},(_,i)=>match(i,null))),'');
   assert.equal(await page([match(0,r(24,1)),match(1,r(24,2))]),'');
   const html=await page([...Array.from({length:12},(_,i)=>match(i,r(24,i*10))),match(20,null)]);
-  assert.match(text(html),/Charts .*Performance vs\. lobby rank 12 games Avg 70% Win 70% Loss 70% .*Average lobby rank Immortal 1, 55 RR 12 \/ 13 games Bars Area Lobby Team Enemy/);
+  assert.match(text(html),/^Performance vs\. lobby rank 12 games Avg 206 Win 205 Loss 206 ACS K\/D PS .*Average lobby rank Immortal 1, 55 RR 12 \/ 13 games Bars Area Lobby Team Enemy/);
   assert.equal((html.match(/class="match-bar"/g)||[]).length,12);
   assert.equal((html.match(/class="match-dot /g)||[]).length,12);
   assert.match(html,/class="trend all"/);
+});
+
+test('your team and the enemy have their own chart with two bars per match',async()=>{
+  const teams=(i,team,enemy)=>match(i,r(24,50),{exact:{lobby:r(24,50),team,enemy}});
+  const matches=[teams(1,r(24,30),r(24,10)),teams(0,r(23,90),r(24,20)),teams(2,r(24,40),null)];
+  const points=lobbyTeamTimeline(matches);
+  assert.deepEqual(points.map(p=>[p.match.matchId,p.value,p.enemy.value,p.rolling,p.enemy.rolling]),[['m0',2390,2420,2390,2420],['m1',2430,2410,2410,2415]]);
+  assert.equal(points[0].enemy.match,points[0].match);
+  const html=await renderHtml(PAGE,'LobbyTimelineChart',{points,view:'teams',side:'teams'});
+  assert.equal((html.match(/class="match-bar team"/g)||[]).length,2);
+  assert.equal((html.match(/class="match-bar enemy"/g)||[]).length,2);
+  assert.match(html,/class="average-line team".*class="average-line enemy"/s);
+  assert.match(html,/aria-label="Average rank of your team and the enemy team by match, 2 matches\./);
+  // The tooltip names both teams with their colours, who was higher, and by rank your own rank.
+  const tip=text(await renderHtml(PAGE,'TeamsTip',{point:points[1],gap:20,own:r(23,90)}));
+  assert.match(tip,/^Bind, 13–7 (Dec 2|2 Dec) Your team Immo 1 30 RR Enemy team Immo 1 10 RR Your team higher 20 RR You before the match Asc 3 90 RR$/);
+  assert.match(text(await renderHtml(PAGE,'TeamsTip',{point:points[0],gap:-30,own:null})),/Enemy higher 30 RR$/);
+  assert.match(text(await renderHtml(PAGE,'TeamsTip',{point:points[0],gap:0,own:null})),/Difference None$/);
+  // 150 pairs don't fit legibly, so the newest are shown first; 100 do.
+  const window=async n=>[...(await renderHtml(PAGE,'LobbyTimelineChart',{view:'teams',points:lobbyTeamTimeline(Array.from({length:n},(_,i)=>teams(i,r(24,30),r(24,10))))}))
+    .matchAll(/aria-valuenow="(\d+)"/g)].map(found=>+found[1]);
+  assert.deepEqual(await window(100),[0,100]);
+  const [from,to]=await window(150);
+  assert.ok(from>30&&from<50&&to===150);
+  const card=list=>renderHtml(PAGE,'LobbyCharts',{s:{lobbyRankMatches:list,PUUID:'x'}});
+  assert.match(text(await card(matches)),/Bars Area Lobby Team Enemy .*Team vs\. enemy rank 2 \/ 3 games By rank By date/);
+  assert.doesNotMatch(text(await card([0,1,2].map(i=>teams(i,r(24,0),null)))),/Team vs\. enemy/);
+});
+
+test('by rank, the pairs go up from your lowest rank and RR before a match to your highest',async()=>{
+  const at=(i,myPreRR,myPreTierId)=>match(i,r(24,50),{myPreRR,myPreTierId,exact:{lobby:r(24,50),team:r(24,i),enemy:r(24,20)}});
+  // Immortal 1 at 5 RR, Ascendant 3 at 90, Ascendant 3 at 12, one unknown, Immortal 2 at 110.
+  const matches=[at(0,2105,24),at(1,2090,23),at(2,2012,23),at(3,null,null),at(4,2210,25)];
+  const points=lobbyTeamTimeline(matches,'rank');
+  assert.deepEqual(points.map(p=>p.match.matchId),['m2','m1','m0','m4']);
+  assert.deepEqual(points.map(p=>p.rolling),[2402,2401.5,2401,2401.75]);
+  assert.equal(lobbyTeamTimeline(matches).length,5);
+  const html=await renderHtml(PAGE,'LobbyTimelineChart',{points,view:'teams',side:'teams',order:'rank'});
+  assert.match(html,/sorted by your own rank before each match/);
+  assert.match(text(html),/Asc 3 12 .*Immo 2 110/);
+  assert.doesNotMatch(text(html),/Dec/);
 });
 
 test('long timelines have a zoom strip, short ones do not',async()=>{

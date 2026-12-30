@@ -1,10 +1,11 @@
 import {useRef,useState} from 'react';
-import {avgLabel,avgLabelShort,loadAgentMetadata,loadMatchMapMetadata,rColor} from '@/engine/core.mjs';
-import {LOBBY_CHART_MIN,LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,lobbyTimeline,lobbyTrend,metricMean,resample,smoothPath} from '@/engine/lobby-charts.mjs';
+import {avgLabel,avgLabelShort,loadAgentMetadata,loadMatchMapMetadata,rColor,rrPositionFromElo} from '@/engine/core.mjs';
+import {LOBBY_CHART_MIN,LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,lobbyTeamTimeline,lobbyTimeline,lobbyTrend,metricMean,resample,smoothPath} from '@/engine/lobby-charts.mjs';
 import {exactAverage,rankPoints} from '@/engine/exact-ranks.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useIsMobile,useMetadata} from '@/app/hooks.js';
 import {MatchCard} from '@/app/pages/Matches.jsx';
+import {RankIcon} from '@/app/shared.jsx';
 import {rrTrendDateTicks} from '@/app/pages/RR.jsx';
 import {ChartCard,TrendGradient,LineToggles,movedTo,ResultDot,Segments,Tip,resultOf,useJustChanged,useSvgId} from '@/app/ChartCard.jsx';
 import {useWheelZoom,ZOOM_FROM,ZoomStrip} from '@/app/ZoomStrip.jsx';
@@ -22,11 +23,10 @@ const RESULT_TEXT={win:'Win',loss:'Loss',draw:'Draw'};
 const dateLabel=m=>new Date(m.startedAtMs).toLocaleDateString(undefined,{month:'short',day:'numeric'});
 const matchLabel=m=>[m.mapName,Number.isInteger(m.myR)&&Number.isInteger(m.opR)?`${m.myR}–${m.opR}`:null].filter(Boolean).join(', ');
 const rankLabel=rank=>`${avgLabel(rank.tier)}, ${rank.rr} RR`;
+// The player's own rank going into the match.
+const ownRank=m=>rrPositionFromElo(m.myPreRR,m.myPreTierId??m.myTierId);
 const shortRank=rank=>`${avgLabelShort(rank.tier)} ${rank.rr}`;
 const FOCUS='relative rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
-
-const SPANS=['20','50','100'];
-const lastOf=(points,span)=>span==='all'?points:points.slice(-Number(span));
 
 // One tab stop per chart: the arrow keys go from match to match, Enter opens
 // one. With a finger the first tap shows the match and the second opens it.
@@ -48,23 +48,37 @@ function useMatchPicker(count,onOpen){
   return {active:at,setActive,press,click,keys};
 }
 const SIDES=[['lobby','Lobby'],['team','Team'],['enemy','Enemy']];
-const ZOOM_MIN=10;
+const ZOOM_MIN=10,PAIR_SLOT=7;
 
-export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{}}){
+// The chart "Team vs. enemy rank" (`teams` view; 30 Dec 2026, on request, in place
+// of the dot plot "Team and enemy ranks"): two bars per match by date, or by the
+// player's own rank going into it (`order` 'rank'), your team's average and the enemy's, in the teams' colours.
+const TEAM_COLORS={team:'var(--series-1)',enemy:'var(--chart-loss)'};
+
+export function LobbyTimelineChart({points,view='bars',side='lobby',order='date',onOpen=()=>{}}){
   const [ref,measured]=useElementWidth();
   const compact=useIsMobile(),id=useSvgId(),n=points.length;
-  const [zoomed,setZoom]=useState(null),zoom=zoomed?.n===n?zoomed.view:[0,n];
-  const [svgRef,wheelZoom]=useWheelZoom(),morph=useJustChanged(`${side} ${n}`);
+  const [zoomed,setZoom]=useState(null);
+  const [svgRef,wheelZoom]=useWheelZoom(),morph=useJustChanged(`${side} ${order} ${n}`);
   const {active:picked,setActive,press,click,keys}=useMatchPicker(n,i=>onOpen(points[i].match));
-  const values=points.map(p=>p.value),low=Math.min(...values),high=Math.max(...values),pad=Math.max(20,(high-low)*.15);
+  const teams=view==='teams',byRank=order==='rank',marks=teams?points.flatMap(p=>[p,p.enemy]):points;
+  const values=marks.map(p=>p.value),low=Math.min(...values),high=Math.max(...values),pad=Math.max(20,(high-low)*.15);
   const min=Math.max(0,Math.floor((low-pad)/20)*20),max=Math.ceil((high+pad)/20)*20;
   const zoomable=n>=ZOOM_FROM,height=zoomable?240:215,top=16,bottom=height-(zoomable?42:24),left=compact?66:74,right=compact?6:16;
-  const width=Math.max(left+right+2,measured||862),plot=width-left-right,[from,to]=zoom,slot=plot/(to-from);
+  const width=Math.max(left+right+2,measured||862),plot=width-left-right;
+  // Pairs of bars need PAIR_SLOT pixels a match; where all don't fit, the newest show first.
+  const fits=teams&&zoomable?Math.max(ZOOM_MIN,Math.floor(plot/PAIR_SLOT)):n;
+  const zoom=zoomed?.n===n?zoomed.view:[Math.max(0,n-fits),n],[from,to]=zoom,slot=plot/(to-from);
   const y=value=>bottom-(value-min)/(max-min)*(bottom-top),x=i=>left+(i+.5-from)*slot;
-  const changeZoom=next=>{setActive(null);setZoom(next&&{n,view:next});};
+  const changeZoom=next=>{setActive(null);setZoom({n,view:next??[0,n]});};
   wheelZoom.current=zoomable?{view:zoom,setView:changeZoom,total:n,least:ZOOM_MIN,left,width:plot,svgWidth:width}:null;
-  const barWidth=Math.max(1.5,Math.min(18,slot*.7));
-  const bands=lobbyRankBands(points,min,max),tierAt=value=>(bands.find(band=>value<band.end)??bands.at(-1)).tier;
+  // Two bars share the slot, with a hairline between them.
+  const pairGap=teams?Math.min(2,slot*.08):0,barWidth=teams?Math.max(1,Math.min(14,(slot*.78-pairGap)/2)):Math.max(1.5,Math.min(18,slot*.7));
+  const bar=(center,value)=>{
+    const h=Math.max(2,bottom-y(value)),r=Math.min(4,barWidth/2);
+    return `M${(center-barWidth/2).toFixed(1)},${bottom} v${(-h+r).toFixed(1)} a${r},${r} 0 0 1 ${r},${-r} h${(barWidth-2*r).toFixed(1)} a${r},${r} 0 0 1 ${r},${r} v${(h-r).toFixed(1)} Z`;
+  };
+  const bands=lobbyRankBands(marks,min,max),tierAt=value=>(bands.find(band=>value<band.end)??bands.at(-1)).tier;
   const step=[20,50,100,200,500,1000].find(s=>(max-min)/s<=7.5)??2000,ticks=[];
   for(let value=Math.ceil(min/step)*step;value<=max;value+=step)ticks.push(value);
   const tickLabel=value=>{
@@ -72,7 +86,7 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
     return avgLabelShort(tierAt(value))+(rr||value>=IMMORTAL_POINTS?` ${rr}`:'');
   };
   const first=Math.max(0,Math.floor(from)),shown=points.slice(first,Math.ceil(to));
-  const dates=rrTrendDateTicks(shown,plot,compact?76:120,p=>dateLabel(p)).map(tick=>({...tick,at:x(first+tick.i)})).filter(tick=>tick.at>=left&&tick.at<=width-right);
+  const dates=rrTrendDateTicks(shown,plot,compact?(byRank?100:76):120,m=>byRank?shortRank(ownRank(m)):dateLabel(m)).map(tick=>({...tick,at:x(first+tick.i)})).filter(tick=>tick.at>=left&&tick.at<=width-right);
   const active=picked!=null&&picked+1>from&&picked<to?picked:null,tip=active!=null?points[active]:null;
   const tipX=active!=null?Math.max(left,Math.min(width-right,x(active))):0;
   const indexAt=event=>{
@@ -80,12 +94,12 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
     if(zoomable&&py>height-22)return null;
     return Math.max(0,Math.min(n-1,Math.floor(((event.clientX-box.left)*width/box.width-left)/slot+from)));
   };
-  const describe=p=>`${dateLabel(p.match)}, ${matchLabel(p.match)}, ${RESULT_TEXT[resultOf(p.match)]}: ${rankLabel(p.rank)}`;
+  const describe=p=>`${dateLabel(p.match)}, ${matchLabel(p.match)}, ${RESULT_TEXT[resultOf(p.match)]}: ${teams?`your team ${rankLabel(p.rank)}, enemy team ${rankLabel(p.enemy.rank)}${byRank?`, your rank before ${rankLabel(ownRank(p.match))}`:''}`:rankLabel(p.rank)}`;
   const line=points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const team=tip?.match.exact.team,enemy=tip?.match.exact.enemy,gap=team&&enemy?Math.round(rankPoints(team)-rankPoints(enemy)):null;
   return (
     <div ref={ref} className={FOCUS} tabIndex={0} role="group"
-      aria-label={`Average rank by match, ${n} matches, from ${rankLabel(points[0].rank)} to ${rankLabel(points.at(-1).rank)}. Arrow keys go through the matches, Enter opens one.`}
+      aria-label={`${teams?`Average rank of your team and the enemy team by match, ${n} matches${byRank?', sorted by your own rank before each match':''}`:`Average rank by match, ${n} matches, from ${rankLabel(points[0].rank)} to ${rankLabel(points.at(-1).rank)}`}. Arrow keys go through the matches, Enter opens one.`}
       onKeyDown={keys} onBlur={()=>setActive(null)}>
       <svg ref={svgRef} className={cn('chart-svg lobby-chart lobby-timeline-svg',morph&&'morph')} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
         style={{touchAction:'pan-y'}} onPointerMove={e=>e.pointerType!=='touch'&&setActive(indexAt(e))} onPointerDown={e=>press(indexAt(e))}
@@ -95,6 +109,9 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
           {[...new Set(points.map(p=>p.rank.tier))].map(tier=>(
             <linearGradient key={tier} id={id+tier} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={rColor(tier)} stopOpacity=".78"/><stop offset="1" stopColor={rColor(tier)} stopOpacity=".18"/></linearGradient>
           ))}
+          {teams&&Object.entries(TEAM_COLORS).map(([key,color])=>(
+            <linearGradient key={key} id={id+key} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".85"/><stop offset="1" stopColor={color} stopOpacity=".2"/></linearGradient>
+          ))}
           <TrendGradient id={id+'area'}/>
         </defs>
         <g aria-hidden="true">
@@ -102,15 +119,20 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
         {ticks.map(value=><text key={value} x={left-8} y={y(value)+4} textAnchor="end">{tickLabel(value)}</text>)}
         <g clipPath={`url(#${id}plot)`}>
           {tip&&<line className="pointer" x1={x(active)} y1={top} x2={x(active)} y2={bottom}/>}
-          <g className={cn('layer',view!=='bars'&&'off')}>
-              {points.map((p,i)=>{
-                const h=Math.max(2,bottom-y(p.value)),r=Math.min(4,barWidth/2);
-                return <path key={p.match.matchId??i} className={cn('match-bar',i===active&&'active')} fill={i===active?rColor(p.rank.tier):`url(#${id+p.rank.tier})`}
-                  d={`M${(x(i)-barWidth/2).toFixed(1)},${bottom} v${(-h+r).toFixed(1)} a${r},${r} 0 0 1 ${r},${-r} h${(barWidth-2*r).toFixed(1)} a${r},${r} 0 0 1 ${r},${r} v${(h-r).toFixed(1)} Z`}/>;
+          <g className={cn('layer',view==='area'&&'off')}>
+              {points.flatMap((p,i)=>{
+                const key=p.match.matchId??i,on=i===active,look=cn('match-bar',on&&'active');
+                if(!teams)return [<path key={key} className={look} fill={on?rColor(p.rank.tier):`url(#${id+p.rank.tier})`} d={bar(x(i),p.value)}/>];
+                const offset=(barWidth+pairGap)/2;
+                return [
+                  <path key={key} className={cn(look,'team')} fill={on?TEAM_COLORS.team:`url(#${id}team)`} d={bar(x(i)-offset,p.value)}/>,
+                  <path key={key+'-enemy'} className={cn(look,'enemy')} fill={on?TEAM_COLORS.enemy:`url(#${id}enemy)`} d={bar(x(i)+offset,p.enemy.value)}/>,
+                ];
               })}
-              <path className="average-line" d={smoothPath(points.map((p,i)=>[x(i),y(p.rolling)]))}/>
+              <path className={cn('average-line',teams&&'team')} d={smoothPath(points.map((p,i)=>[x(i),y(p.rolling)]))}/>
+              {teams&&<path className="average-line enemy" d={smoothPath(points.map((p,i)=>[x(i),y(p.enemy.rolling)]))}/>}
           </g>
-          <g className={cn('layer',view==='bars'&&'off')}>
+          <g className={cn('layer',view!=='area'&&'off')}>
               <path className="area" d={`${line} L${x(n-1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`} fill={`url(#${id}area)`}/>
               <path className="area-line" d={line}/>
               {tip&&<circle className="ringed" cx={x(active)} cy={y(tip.value)} r={4} fill="#2dd4bf"/>}
@@ -119,10 +141,10 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
         {dates.map(({i,label,anchor,at})=><text key={i} x={at} y={bottom+(zoomable?16:18)} textAnchor={anchor}>{label}</text>)}
         </g>
         {zoomable&&<ZoomStrip view={zoom} setView={changeZoom} total={n} least={ZOOM_MIN} left={left} width={plot} y={height-18}
-          lines={[points.map((p,i)=>[i+.5,(p.value-min)/(max-min)])]}/>}
+          lines={(teams?[points,points.map(p=>p.enemy)]:[points]).map(list=>list.map((p,i)=>[i+.5,(p.value-min)/(max-min)]))}/>}
       </svg>
       <span className="sr-only" aria-live="polite">{tip?describe(tip):''}</span>
-      {tip&&(
+      {tip&&!teams&&(
         <Tip x={tipX} y={Math.max(0,y(tip.value)-46)} width={width} plotMiddle={left+plot/2}>
           <div className="lobby-tip-row main"><span><ResultDot match={tip.match}/><span style={{color:rColor(tip.rank.tier)}}>{rankLabel(tip.rank)}</span></span>
             {gap!=null&&<span className={gap>0?'text-positive':gap<0?'text-negative':undefined}>{gap>0?'+':gap<0?'−':''}{Math.abs(gap)} RR</span>}</div>
@@ -130,6 +152,29 @@ export function LobbyTimelineChart({points,view='bars',side='lobby',onOpen=()=>{
           <div className="lobby-tip-row"><span>{matchLabel(tip.match)}</span><span>{dateLabel(tip.match)}</span></div>
         </Tip>
       )}
+      {tip&&teams&&(
+        <Tip x={tipX} y={Math.max(0,Math.min(y(Math.max(tip.value,tip.enemy.value))-46,bottom-TEAMS_TIP_HEIGHT))} width={width} plotMiddle={left+plot/2}>
+          <TeamsTip point={tip} gap={gap} own={byRank?ownRank(tip.match):null}/>
+        </Tip>
+      )}
+    </div>
+  );
+}
+
+// The match, then both teams' averages under each other, then who was higher.
+const TEAMS_TIP_HEIGHT=134;
+export function TeamsTip({point,gap,own}){
+  const row=(key,text,rank)=>(
+    <div className="lobby-tip-team"><span className="swatch" style={{background:TEAM_COLORS[key]}}/><span>{text}</span>
+      <span className="rank"><RankIcon tier={rank.tier} size={14}/>{shortRank(rank)} RR</span></div>
+  );
+  return (
+    <div className="lobby-tip-teams">
+      <div className="lobby-tip-row main"><span><ResultDot match={point.match}/>{matchLabel(point.match)}</span><span className="when">{dateLabel(point.match)}</span></div>
+      <div className="group">{row('team','Your team',point.rank)}{row('enemy','Enemy team',point.enemy.rank)}</div>
+      <div className="lobby-tip-row"><span>{gap>0?'Your team higher':gap<0?'Enemy higher':'Difference'}</span>
+        <span className={cn('strong',gap>0?'text-positive':gap<0&&'text-negative')}>{gap?`${Math.abs(gap)} RR`:'None'}</span></div>
+      {own&&<div className="lobby-tip-row"><span>You before the match</span><span className="strong">{shortRank(own)} RR</span></div>}
     </div>
   );
 }
@@ -208,26 +253,18 @@ function OpenedMatch({match,s,onClose}){
 const Empty=({children})=><p className="py-10 text-center text-xs text-muted-foreground">{children}</p>;
 
 export function LobbyCharts({s}){
-  const [span,setSpan]=useState('all'),[side,setSide]=useState('lobby'),[view,setView]=useState('bars');
-  const [metricKey,setMetric]=useState('kast'),[trends,setTrends]=useState(['all','win','loss']);
+  const [side,setSide]=useState('lobby'),[view,setView]=useState('bars'),[versus,setVersus]=useState('date');
+  const [metricKey,setMetric]=useState(LOBBY_METRICS[0].key),[trends,setTrends]=useState(['all','win','loss']);
   const [opened,setOpened]=useState(null);
   const matches=s.lobbyRankMatches||[];
-  const all=lobbyTimeline(matches);
-  if(all.length<LOBBY_CHART_MIN)return null;
+  if(lobbyTimeline(matches).length<LOBBY_CHART_MIN)return null;
   const metric=LOBBY_METRICS.find(m=>m.key===metricKey);
-  const spans=[...SPANS.filter(n=>Number(n)<all.length),'all'],chosen=spans.includes(span)?span:'all';
-  const recent=new Set(lastOf(all,chosen).map(p=>p.match));
-  const dots=lobbyPerformance(matches,metric).filter(p=>recent.has(p.match));
-  const shown=lobbyTimeline(matches,side).filter(p=>recent.has(p.match));
-  const rated=chosen==='all'?matches.filter(m=>m.avgRank!=null).length:recent.size;
+  const dots=lobbyPerformance(matches,metric),shown=lobbyTimeline(matches,side),pairs=lobbyTeamTimeline(matches,versus);
+  const rated=matches.filter(m=>m.avgRank!=null).length;
   const average=shown.length?exactAverage(shown.map(p=>p.rank)):null;
   const toggle=key=>setTrends(trends.includes(key)?trends.filter(k=>k!==key):[...trends,key]);
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-lg font-semibold tracking-tight">Charts</h2><p className="mt-0.5 text-xs text-muted-foreground">Click any match to open it.</p></div>
-        {spans.length>1&&<Segments value={chosen} options={spans.map(n=>[n,n==='all'?'All':n])} onChange={setSpan} label="How many matches"/>}
-      </div>
       <ChartCard id="lobby-performance-title" title="Performance vs. lobby rank" note={`${dots.length} games`} controls={<>
         <LineToggles shown={trends} onToggle={toggle} options={TRENDS.map(([key,text])=>{
           const mean=metricMean(metric,key==='all'?dots:dots.filter(p=>resultOf(p.match)===key));
@@ -248,6 +285,15 @@ export function LobbyCharts({s}){
           ?<LobbyTimelineChart points={shown} view={view} side={side} onOpen={setOpened}/>
           :<Empty>Not enough matches with exact ranks.</Empty>}
       </ChartCard>
+      {lobbyTeamTimeline(matches).length>=2&&(
+        <ChartCard id="lobby-versus-title" title="Team vs. enemy rank" note={`${pairs.length} / ${rated} games`} controls={
+          <Segments value={versus} options={[['rank','By rank'],['date','By date']]} onChange={setVersus} label="Order of the bars"/>
+        }>
+          {pairs.length>=2
+            ?<LobbyTimelineChart points={pairs} view="teams" side="teams" order={versus} onOpen={setOpened}/>
+            :<Empty>Not enough matches with your rank before them.</Empty>}
+        </ChartCard>
+      )}
       <OpenedMatch match={opened} s={s} onClose={()=>setOpened(null)}/>
     </>
   );

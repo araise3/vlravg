@@ -1,6 +1,6 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {lobbyRankText,lobbyTeamsChartRows,lobbyTeamsGapLabel,tierRR} from '../src/engine/core.mjs';
+import {lobbyRankText,tierRR} from '../src/engine/core.mjs';
 import {closeRenderer,renderHtml} from './helpers/react-render.mjs';
 
 // Lobby averages from tier ids have no RR: it would only be the average's
@@ -19,17 +19,7 @@ test('a lobby average is its rank alone',()=>{
   assert.equal(lobbyRankText(26.8,true),'Rad');
 });
 
-test('the team gap names the higher team, without RR',()=>{
-  const rows=lobbyTeamsChartRows([
-    {tier:22,total:2,teamRankSum:44,teamRankCount:2,enemyRankSum:44.6,enemyRankCount:2},
-    {tier:25,total:1,teamRankSum:25.4,teamRankCount:1,enemyRankSum:24.9,enemyRankCount:1},
-    {tier:13,total:1,teamRankSum:13,teamRankCount:1,enemyRankSum:13.001,enemyRankCount:1},
-  ]);
-  assert.deepEqual(rows.map(r=>lobbyTeamsGapLabel(r.gap)),['Enemy higher','Team higher','Even']);
-  assert.equal(lobbyTeamsGapLabel(null),'—');
-});
-
-test('the Overview lobby rank card, table values and the Lobby Rank chart show no RR',async()=>{
+test('the Overview lobby rank card and table values show no RR',async()=>{
   for(const [overall,name] of [[25.6,'Immortal 3'],[22.3,'Ascendant 2']]){
     const statMatches=Array.from({length:6},()=>({partySize:1,avgRank:overall}));
     const html=await renderHtml('/src/app/pages/Overview.jsx','LobbyRankCard',{s:{overviewStats:{overall,overallRR:tierRR(overall)},statMatches}});
