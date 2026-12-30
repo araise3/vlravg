@@ -2,7 +2,7 @@ import {Fragment,memo,useCallback,useEffect,useMemo,useState} from 'react';
 import {ChevronDown,Shield} from 'lucide-react';
 import {
   avgLabel,avgLabelShort,dayHeaderLabel,loadMatchMapMetadata,loadMoreMatches,matchAward,placeText,
-  lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,replayClutchView,rrSigned,tierRR,
+  lobbyRankText,matchCardPlayerRank,playerRouteUrl,rClass,replayClutchView,rrMove,rrSigned,tierRR,
 } from '@/engine/core.mjs';
 import {exactMatch} from '@/engine/exact-ranks.mjs';
 import {useEngine,useExactDay,useExactRanks,useIsMobile,useMetadata} from '@/app/hooks.js';
@@ -272,13 +272,23 @@ function KdaValue({stats}){
   return <>{stats.kills}<span className="mc-kda-separator">/</span><span className="mc-deaths">{stats.deaths}</span><span className="mc-kda-separator">/</span>{stats.assists}</>;
 }
 
+// What the RR change did to the rank, where that differs from the payout.
+export function rrChangeText(m,shielded){
+  const move=rrMove(m);
+  if(!move)return 'No RR data for this match';
+  if(shielded)return 'A Rank Shield kept your rank, so this loss took no RR from it';
+  if(move.rankUp)return `Recorded RR change for this match. A new rank starts at 10 RR or more, so your rank moved ${rrSigned(move.change,0)}`;
+  if(move.floor)return `Recorded RR change for this match. Your rank only moved ${rrSigned(move.change,0)}: ${m.myPostTierId<m.myPreTierId?'a drop starts at 70 RR or more':'a loss stops at 0 RR'}`;
+  return 'Recorded RR change for this match';
+}
+
 // The RR change, then the performance bonus and refund as smaller figures
 // right after it ("+16+4", `rrExtras`), each with its own hint.
 function RRChange({m,v,className}){
   const {myRR}=m;
   const extras=rrExtras(m);
   const change=(
-    <Hint asChild content={myRR==null?'No RR data for this match':v.shielded?'Rank Shield protected your displayed rank; this recorded RR loss still applied':'Recorded RR change for this match'}>
+    <Hint asChild content={rrChangeText(m,v.shielded)}>
       <span className={cn('match-rr-change',myRR!=null&&(myRR>0?'gain':myRR<0?'loss':'zero'),v.shielded&&'shielded',!extras.length&&className)}>
         {/* No change is grey and unsigned, "0" not "+0" (17 Dec 2026, on request). */}
         {v.shielded&&<Shield aria-hidden="true"/>}{myRR!=null?(myRR>0?'+':'')+myRR:'—'}
@@ -559,6 +569,14 @@ export function kdTone(kd){
   const shown=Number(kd.toFixed(2));
   return shown>1?'text-positive':shown<1?'text-negative':null;
 }
+// What a day's net RR is made of, for its hint. Without the parts it is the
+// matches alone.
+export function dayRRText(move){
+  const parts=[['shield','kept by a Rank Shield'],['floor','of losses stopped at 0 RR'],['rankUp','for starting a new rank at 10 RR'],['refund','refunded'],['other','in other changes']]
+    .filter(([key])=>move?.[key]).map(([key,text])=>`${rrSigned(move[key],0)} ${text}`);
+  if(move?.dodges)parts.push(`${rrSigned(move.dodged,0)} for ${move.dodges===1?'a dodge':move.dodges+' dodges'}`);
+  return parts.length?`Net RR, how far your rank moved this day: ${rrSigned(move.paid,0)} paid by the matches, ${parts.join(', ')}`:'Net RR: how far your rank moved this day';
+}
 // `exact` is the day's average lobby from Vesper's ranks (useExactDay), if every
 // match of the day has them; only then the lobby has its RR.
 export function dayRecapItems(stat,exact=null){
@@ -575,7 +593,7 @@ export function dayRecapItems(stat,exact=null){
       {key:'record',label:'Record',value:matches?true:null,
         hint:decided?`${Math.round(stat.wins/decided*100)}% win rate: wins divided by wins plus losses; draws excluded`:'No decided matches this day'},
       {key:'rr',label:'RR',unit:'RR',value:net==null?null:rrSigned(net,0),tone:net==null||net===0?null:net>0?'text-positive':'text-negative',
-        hint:net==null?'No RR data is available for this day':covered(stat.rrCount,'Net RR: every recorded RR change this day, Rank Shield losses included')},
+        hint:net==null?'No RR data is available for this day':covered(stat.rrCount,dayRRText(stat.rrMove))},
     ],
     performance:[
       {key:'lobby',label:'Lobby',unit:'lobby',value:lobby==null?null:avgLabel(lobbyTier),short:lobby==null?null:avgLabelShort(lobbyTier),tone:lobby==null?null:RANK_TEXT[rClass(lobbyTier)],rr:lobby==null?null:exact?.rr??null,

@@ -254,7 +254,7 @@ test('party aggregation attaches your stats only to your same-team party teammat
     statMatches:[{players:[me,friend,stranger,opponent],myPartyId:'party',myRR:21,won:true,
       myStats:{kills:10,deaths:20,score:4000,rounds_played:20,acs:200,performanceScore:250}}],
     document:{getElementById:()=>({style:{}})},computeEncounters:()=>[],
-    currentTeammateIdentity:p=>p,
+    currentTeammateIdentity:p=>p,rrMoved:m=>m.myRR,
     emit:()=>{}};
   const start=html.indexOf('function buildTeammates('),end=html.indexOf('\n// This is a transparent screening heuristic',start);
   const rows=runInNewContext(html.slice(start,end)+'\nbuildTeammates();allTeammates',context);
@@ -324,9 +324,9 @@ test('servers: the Duos column order and widths, plus your net RR on each server
   assert.match(html,/class="[^"]*text-positive[^"]*" title="4 of 4 matches have a recorded RR change"[^>]*>\+42</);
   assert.match(html,/class="[^"]*text-negative[^"]*" title="3 of 4 matches have a recorded RR change"[^>]*>−15</);
   assert.match(html,/title="0 of 4 matches have a recorded RR change"[^>]*>—</);
-  // The engine sums every recorded change per server.
+  // The engine sums how far each match moved the rank per server.
   const source=readFileSync(new URL('../src/engine/core.mjs',import.meta.url),'utf8');
-  assert.match(source,/if\(Number\.isFinite\(m\.myRR\)\)\{row\.rrTotal\+=m\.myRR;row\.rrCount\+\+;\}/);
+  assert.match(source,/if\(Number\.isFinite\(m\.myRR\)\)\{row\.rrTotal\+=rrMoved\(m\);row\.rrCount\+\+;\}/);
 });
 
 test('encounters: a database-style table with search, a same-team / opposing filter, team share and numbered pages',async()=>{

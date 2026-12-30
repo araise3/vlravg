@@ -29,7 +29,7 @@ test('table headers and match cards carry their explanations as hints, not title
   const matches=source('app/pages/Matches.jsx');
   assert.doesNotMatch(matches,/title=\{myRR==null/);
   // Both cards share one RRChange component.
-  assert.equal((matches.match(/<Hint asChild content=\{myRR==null\?'No RR data/g)||[]).length,1);
+  assert.equal((matches.match(/<Hint asChild content=\{rrChangeText\(m,/g)||[]).length,1);
 });
 
 test('progress bars: a null value is the indeterminate sliding segment, a number sets aria-valuenow',async()=>{

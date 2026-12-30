@@ -1,7 +1,7 @@
 import {Fragment,memo,useRef,useState} from 'react';
 import {
   avgLabel,avgLabelShort,rColor,buildRRScoreRows,computeRRStats,rrDuoInfo,rrMovementRows,rrMovementXAxis,
-  RR_MARGIN_REFERENCE,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
+  RR_MARGIN_REFERENCE,rrPayoutEstimates,rrPayoutEvenPoint,rrPayoutSegments,rrPositionFromElo,rrRankRows,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrMoved,rrSessionRows,RR_SESSION_BREAK_MS,rrScopedMatches,rrSigned,
   scoreMarginDistribution,setRRRange,winRateLabel,winRateTone,
 } from '@/engine/core.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
@@ -175,8 +175,8 @@ export function RRTrendChart({matches,range}){
   for(let i=0;i<ordered.length;){
     const info=duoInfos[i];
     if(!info){i++;continue;}
-    let end=i,net=ordered[i].myRR;
-    while(end+1<ordered.length&&!gapAfter.has(end)&&duoInfos[end+1]?.key===info.key){end++;net+=ordered[end].myRR;}
+    let end=i,net=rrMoved(ordered[i]);
+    while(end+1<ordered.length&&!gapAfter.has(end)&&duoInfos[end+1]?.key===info.key){end++;net+=rrMoved(ordered[end]);}
     if(end>i){
       const run={start:i,end,count:end-i+1,net,name:info.name};
       duoRuns.push(run);
@@ -185,8 +185,8 @@ export function RRTrendChart({matches,range}){
     i=end+1;
   }
   const duoCount=duoInfos.filter(Boolean).length;
-  const duoNet=ordered.reduce((sum,m,i)=>sum+(duoInfos[i]?m.myRR:0),0);
-  const running=ordered.reduce((sum,m)=>sum+m.myRR,0);
+  const duoNet=ordered.reduce((sum,m,i)=>sum+(duoInfos[i]?rrMoved(m):0),0);
+  const running=ordered.reduce((sum,m)=>sum+rrMoved(m),0);
   const points=ordered.map(m=>({match:m,value:m.myPostRR}));
   const values=points.map(p=>p.value);
   const high=Math.max(...values);
@@ -500,7 +500,7 @@ export function RRSessionChart({matches}){
           )}
         </div>
       </ChartFrame>
-      <p className="text-xs text-muted-foreground">A new session starts after a break of more than {RR_SESSION_BREAK_MS/3600000} hours. Net RR counts every recorded change, placements and 5-stacks included.</p>
+      <p className="text-xs text-muted-foreground">A new session starts after a break of more than {RR_SESSION_BREAK_MS/3600000} hours. Net RR is how far your rank moved in these matches, placements and 5-stacks included. Dodges are not part of it.</p>
     </div>
   );
 }
@@ -583,7 +583,7 @@ export function RRSummary({matches,net,netCount,dodges=[]}){
   const dash=<span className="text-muted-foreground/60">–</span>;
   const tiles=[
     {label:'Net RR',value:net==null?'—':rrSigned(net,0),tone:net==null?'text-muted-foreground':toneClass(net,0),wide:true,
-      title:'Sum of every recorded RR change in this range, placements and 5-stacks included',
+      title:'How far your rank moved in these matches, placements and 5-stacks included. Losses stopped by a Rank Shield or at 0 RR, rank-up bonuses and refunds count as they showed on your rank.',
       foot:net==null?'No recorded changes':`across ${plural(netCount,'match','matches')}`},
     {label:'RR / Win',value:summary.avgGain==null?'—':rrSigned(summary.avgGain,1),tone:summary.avgGain==null?'text-muted-foreground':'text-positive',
       title:'Average RR from eligible wins; excludes placements, unrated ranks and full 5-stacks',foot:plural(wins,'win','wins')},
@@ -612,7 +612,7 @@ export function RRSummary({matches,net,netCount,dodges=[]}){
     {label:'Refunds',
       value:adjust.refundRR?rrSigned(adjust.refundRR,0):'0',
       tone:adjust.refundRR?toneClass(adjust.refundRR,0):'text-muted-foreground',
-      title:'RR that Riot gave back in this range, for example when a player in that match was later banned. Refunds are added on top of the match payout, so they are not part of Net RR.',
+      title:'RR that Riot gave back in this range, for example when a player in that match was later banned. Refunds are added on top of the match payout and are part of Net RR.',
       foot:adjust.refunds?plural(adjust.refunds,'refunded match','refunded matches'):'No refunds'},
   ];
   return (
@@ -955,7 +955,7 @@ export function RRPage(){
   const hasRR=ready&&matches.length>0;
   const ranges=s.rrRanges;
   const scoped=rrScopedMatches(matches,ranges.summary);
-  const running=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).reduce((sum,m)=>sum+m.myRR,0);
+  const running=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).reduce((sum,m)=>sum+rrMoved(m),0);
   const trendCount=scoped.filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).length;
   const anyTrend=trendCount>0;
   const trendGames=rrScopedMatches(matches,ranges.trend).filter(m=>Number.isFinite(m.myRR)&&Number.isFinite(m.myPostRR)).length;

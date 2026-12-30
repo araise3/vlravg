@@ -35,8 +35,8 @@ payout per win and per loss moves across the act.
   it is a pattern in your recorded payouts, not a measured change in hidden
   MMR.
 - Excluded: placements, unrated ranks and full 5-stacks, matching the RR
-  summary averages. The RR summary's Net RR still counts every recorded
-  change.
+  summary averages. The RR summary's Net RR still counts every match,
+  by how far it moved the rank.
 - Fixtures: `demo` pays a flat +35/−30, so its lines are flat. `climb` has
   drifting payouts (gains about +26 to +16, losses about −12 to −20) to
   exercise the chart.

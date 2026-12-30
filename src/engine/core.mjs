@@ -297,13 +297,49 @@ let _rrDodges=[];
 function rrDodgeEntry(h){
   if(h?.match_length!==0||!Number.isFinite(h.last_change))return null;
   const atMs=Date.parse(h.date);
-  return {matchId:h.match_id,atMs:Number.isFinite(atMs)?atMs:null,change:h.last_change,
+  // Below its full size the penalty stops at 0 RR, so the reported positions
+  // say what the rank really lost.
+  const start=reportedRRStart(parseRRDetails(h)),end=reportedRRStart({beforeTier:h.tier?.id??null,beforeRR:Number.isFinite(h.rr)?h.rr:null});
+  return {matchId:h.match_id,atMs:Number.isFinite(atMs)?atMs:null,change:h.last_change,moved:start!=null&&end!=null?end-start:h.last_change,
     seasonId:typeof h.season?.id==='string'?h.season.id:null};
 }
 // The selected act's dodges (all of them before an act is known).
 function rrActDodges(){
   const act=TARGET_SEASON.toLowerCase();
   return _rrDodges.filter(d=>!act||d.seasonId?.toLowerCase()===act);
+}
+// How far a match moved the displayed rank (30 Dec 2026, on request, from
+// Riot's rules in docs/rr-update-details.md). Net RR everywhere uses it.
+// last_change is only the payout: a loss stops at 0 RR, a Rank Shield keeps
+// the rank, a drop starts at no less than 70 RR, a new rank at no less than
+// 10 RR, and refunds come on top. Payout statistics (RR per win and loss, the
+// movement chart, score margins) keep last_change.
+// The positions before and after are only trusted when Riot reported both.
+// Without them (older records, placements) the shield and refund still count.
+// null without recorded RR.
+function rrMove(m){
+  if(!Number.isFinite(m.myRR))return null;
+  const paid=m.myRR,refund=Number.isFinite(m.myRefundedRR)?m.myRefundedRR:0,shielded=!!m.myDerankProtected&&paid<0;
+  const parts={paid,refund,shield:0,floor:0,rankUp:0,other:0};
+  const d=m.myRRDetails,tier=m.myPostTierId;
+  if(!(d?.beforeTier>=3&&d.beforeRR!=null&&Number.isFinite(m.myPreRR)&&Number.isFinite(m.myPostRR))){
+    if(shielded)parts.shield=-paid;
+    return{change:paid+refund+parts.shield,...parts};
+  }
+  const change=m.myPostRR-m.myPreRR,rest=change-paid-refund;
+  if(rest>0&&shielded)parts.shield=rest;
+  else if(rest>0&&paid<0)parts.floor=rest;
+  else if(rest>0&&tier>d.beforeTier)parts.rankUp=rest;
+  else parts.other=rest;
+  return{change,...parts};
+}
+const rrMoved=m=>rrMove(m)?.change??null;
+// A day's net RR: its matches plus its dodges, and what it is made of.
+function rrDayMove(matches,dodges=[]){
+  const moves=matches.map(rrMove).filter(Boolean),sum=key=>moves.reduce((total,move)=>total+move[key],0);
+  const dodged=dodges.reduce((total,d)=>total+(d.moved??d.change),0);
+  return{total:sum('change')+dodged,count:moves.length,paid:sum('paid'),shield:sum('shield'),floor:sum('floor'),
+    rankUp:sum('rankUp'),refund:sum('refund'),other:sum('other'),dodged,dodges:dodges.length};
 }
 // match_id -> was_derank_protected from the same /api/mmr-history entries.
 // Riot's Rank Shield: last_change still applies its normal negative payout
@@ -3904,7 +3940,7 @@ function renderServers(matches){
     }
     if(Number.isFinite(stats?.performanceScore)){row.performanceSum+=stats.performanceScore;row.performanceCount++;}
     // Net recorded RR on this server, every match counted (like the party-size table).
-    if(Number.isFinite(m.myRR)){row.rrTotal+=m.myRR;row.rrCount++;}
+    if(Number.isFinite(m.myRR)){row.rrTotal+=rrMoved(m);row.rrCount++;}
     if(m.avgRank!=null){
       row.lobbySum+=m.avgRank;
       row.lobbyCount++;
@@ -4073,7 +4109,7 @@ function buildTeammates(){
       tmap[key].games++;
       if(m.won===true||m.won===false)tmap[key].decided++;
       if(m.won===true)tmap[key].wins++;
-      if(Number.isFinite(m.myRR)){tmap[key].rrTotal+=m.myRR;tmap[key].rrCount++;}
+      if(Number.isFinite(m.myRR)){tmap[key].rrTotal+=rrMoved(m);tmap[key].rrCount++;}
       tmap[key].kills+=p._kills||0;
       tmap[key].deaths+=p._deaths||0;
       if(m.avgRank!=null){tmap[key].rankSum+=m.avgRank;tmap[key].rankCount++;if(m.exact?.lobby)tmap[key].exactLobbies.push(m.exact.lobby);}
@@ -4222,7 +4258,7 @@ function buildKdRankBuckets(bucketFn,{includeLobby,matches=statMatches}={}){
     if(!rb[t])rb[t]={totalKills:0,totalDeaths:0,wins:0,decided:0,total:0,label:info.label,icon:info.icon,acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,lobbySum:0,lobbyCount:0,exactLobbies:[],exactTeams:[],exactEnemies:[],teamRankSum:0,teamRankCount:0,enemyRankSum:0,enemyRankCount:0,rrTotal:0,rrCount:0,dmgSum:0,adrRounds:0,adrCount:0};
     rb[t].total++;
     if(m.won===true||m.won===false)rb[t].decided++;
-    if(Number.isFinite(m.myRR)){rb[t].rrTotal+=m.myRR;rb[t].rrCount++;}
+    if(Number.isFinite(m.myRR)){rb[t].rrTotal+=rrMoved(m);rb[t].rrCount++;}
     if(includeLobby&&m.avgRank!=null){rb[t].lobbySum+=m.avgRank;rb[t].lobbyCount++;}
     if(m.exact?.lobby)rb[t].exactLobbies.push(m.exact.lobby);
     if(m.exact?.team&&m.exact.enemy){rb[t].exactTeams.push(m.exact.team);rb[t].exactEnemies.push(m.exact.enemy);}
@@ -4552,8 +4588,8 @@ function rrScopedMatches(matches,range){
 // RR by session: matches with a recorded RR change and a start time, in play
 // order, split into play sessions wherever more than RR_SESSION_BREAK_MS passes
 // between one match's end (start + duration, or RR_SESSION_MATCH_MS when the
-// duration is unknown) and the next match's start. Net RR counts every
-// recorded change, placements and 5-stacks included, like the summary's Net RR.
+// duration is unknown) and the next match's start. Net RR is how far the rank
+// moved (rrMove), placements and 5-stacks included, like the summary's Net RR.
 // Replaced "RR payout over time" on 21 Nov 2026: payout size barely moves
 // within an act (docs/rr-and-hidden-mmr.md), the number of wins does.
 const RR_SESSION_BREAK_MS=3*3600000;
@@ -4571,7 +4607,7 @@ function rrSessionRows(matches,breakMs=RR_SESSION_BREAK_MS){
     }
     current.matches.push(m);
     current.endMs=Math.max(current.endMs,end);
-    current.net+=m.myRR;
+    current.net+=rrMoved(m);
     if(m.won===true)current.wins++;else if(m.won===false)current.losses++;else current.draws++;
   });
   return sessions.map((s,i)=>{
@@ -4614,7 +4650,7 @@ function rrDodgesInRange(dodges,scoped,range){
 // "RR penalties" (dodges + AFK) and "Refunds" tiles, over every match in the
 // range (like Net RR):
 // - dodges: their exact last_change; no match exists, so Net RR lacks them.
-// - refunds: refunded_rr, applied on top of last_change, so Net RR lacks them.
+// - refunds: refunded_rr, applied on top of last_change and part of Net RR.
 // - AFK penalties: afk_penalty summed as reported; its magnitude is used
 //   because only positive values have been observed and the schema documents
 //   no sign. It may already be inside last_change (undocumented).
@@ -4958,16 +4994,17 @@ function renderMatches(){
       mhDayStats[k].count++;
       mhDayStats[k].rated.push(m);
     }
-    // myRR is Riot's last_change — the real payout for that match. On a
-    // Rank Shield loss this still carries its normal negative value even
-    // though the badge didn't drop, so summing it already accounts for
-    // shielded losses correctly without any special-casing here.
-    if(m.myRR!=null){
-      mhDayStats[k].rrTotal+=m.myRR;
-      mhDayStats[k].rrCount++;
-    }
   });
-  for(const k in dayMatches)mhDayStats[k].perf=dayPerformance(dayMatches[k]);
+  // Net RR is how far the rank moved that day (rrMove), dodges included.
+  // Until 30 Dec 2026 it summed last_change, which counts a loss that a Rank
+  // Shield or 0 RR stopped in full and leaves out rank-up bonuses and refunds.
+  const dayDodges={};
+  rrActDodges().forEach(d=>{if(d.atMs!=null)(dayDodges[new Date(d.atMs).toDateString()]||=[]).push(d);});
+  for(const k in dayMatches){
+    const move=rrDayMove(dayMatches[k],dayDodges[k]);
+    mhDayStats[k].rrTotal=move.total;mhDayStats[k].rrCount=move.count;mhDayStats[k].rrMove=move;
+    mhDayStats[k].perf=dayPerformance(dayMatches[k]);
+  }
   emit();
 }
 // One day's K/D, ACS, ADR, KAST and PS as numbers, weighted the same way as
@@ -5076,7 +5113,7 @@ export {
   nameHistoryActRange,computeWintradeSignals,decidedWinRate,
   winRateLabel,winRateTone,rrSigned,computeRRStats,isRREligible,rrPositionFromElo,
   rrMovementRows,rrMovementXAxis,rrPayoutEstimates,rrMarginAdjusted,RR_MARGIN_REFERENCE,rrPayoutEvenPoint,rrPayoutSegments,rrScopedMatches,RR_RANGES,RR_SESSION_RANGES,
-  rrDuoInfo,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,lobbyTeamsChartRows,
+  rrDuoInfo,rrMove,rrMoved,rrDayMove,rrSessionRows,RR_SESSION_BREAK_MS,rrReportedStats,rrAdjustmentStats,rrDodgesInRange,rrDodgeEntry,buildRRScoreRows,rrRankRows,clutchTotals,clutchBreakdown,roundAttackers,lobbyTeamsChartRows,
   lobbyTeamsGapLabel,METADATA_RETRY_MS,loadMatchMapMetadata,loadAgentMetadata,parseAgentMetadata,matchAward,pickMvps,placeText,matchCardPlayerRank,dayHeaderLabel,
   scoreMarginDistribution,dayPerformance,clusterRegion,rrTransferCandidate,rrWindowIds,
 };

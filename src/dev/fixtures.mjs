@@ -117,6 +117,9 @@ export function loadFixture(stressCase='demo'){
     rr.dodges=[[-6,1],[-10,5]].map(([change,after],k)=>({match_id:'fixture-dodge-'+k,match_length:0,last_change:change,
       date:new Date(Date.UTC(2026,10,15,22,30)-after*7200000+1800000).toISOString(),season:{short:'e10a6',id:'fixture-act'}}));
     rr.refunded['fixture-3']=12;
+    // Riot adds a refund to the rank, on top of the payout.
+    rr.post['fixture-3']+=12;
+    if(rr.details['fixture-3'])rr.details['fixture-3'].rr=rr.post['fixture-3']%100;
   }
   const names=stressCase==='empty'?[]:stressNames.map((name,i)=>({name,tag,first_seen:stressCase==='malformed'&&i===3?null:new Date(Date.UTC(2026,8,1+i)).toISOString(),last_seen:new Date(Date.UTC(2026,9,1+i)).toISOString(),ended_at:i?new Date(Date.UTC(2026,9,1+i)).toISOString():null}));
   loadFixtureAnalysis({

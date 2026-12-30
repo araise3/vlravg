@@ -241,7 +241,7 @@ test('the day recap: record and net RR, then lobby, K/D, ACS, ADR, KAST and PS, 
   assert.equal(result[1].tone,'text-positive');
   // Win rate is wins over decided matches; partial coverage is named in the hint.
   assert.match(result[0].hint,/^67% win rate/);
-  assert.equal(result[1].hint,'Net RR: every recorded RR change this day, Rank Shield losses included; 3 of 4 matches have data');
+  assert.equal(result[1].hint,'Net RR: how far your rank moved this day; 3 of 4 matches have data');
   assert.match(performance.find(i=>i.key==='kast').hint,/; 3 of 4 matches have data$/);
   assert.doesNotMatch(performance.find(i=>i.key==='acs').hint,/matches have data/);
   // Without data: dashes, not zeros.

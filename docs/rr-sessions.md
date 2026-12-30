@@ -19,8 +19,8 @@ so the new chart shows the net result of each sitting.
   more than `RR_SESSION_BREAK_MS` (3 hours) passes between one match's end and
   the next match's start. A match ends at its start plus `durationMs`, or 40
   minutes when the duration is unknown. Each session carries its start and end,
-  its matches, W–L–D, its net RR (every recorded change, placements and
-  5-stacks included, like the summary's Net RR) and the rank after its last match.
+  its matches, W–L–D, its net RR (how far the rank moved, see
+  `rr-update-details.md`, placements and 5-stacks included) and the rank after its last match.
 - **Chart** (`RRSessionChart`/`RRSessionCard` in `src/app/pages/RR.jsx`; since
   22 Nov 2026 the card is shown at the top of Match History, not the RR
   Breakdown): one

@@ -55,7 +55,7 @@ test('adjustments sum dodges, refunds and reported AFK penalties and count fract
 });
 test('dodges are MMR-history entries with a zero match length, scoped to the RR range by date',()=>{
   const entry=api.rrDodgeEntry({match_id:'d',match_length:0,last_change:-6,date:'2026-11-15T20:00:00Z',season:{id:'ACT'}});
-  assert.deepEqual({...entry},{matchId:'d',atMs:Date.parse('2026-11-15T20:00:00Z'),change:-6,seasonId:'ACT'});
+  assert.deepEqual({...entry},{matchId:'d',atMs:Date.parse('2026-11-15T20:00:00Z'),change:-6,moved:-6,seasonId:'ACT'});
   // A played match, an older record without match_length and a missing change are not dodges.
   assert.equal(api.rrDodgeEntry({match_id:'m',match_length:1922269,last_change:16}),null);
   assert.equal(api.rrDodgeEntry({match_id:'old',last_change:-6}),null);

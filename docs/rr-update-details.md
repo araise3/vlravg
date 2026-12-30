@@ -21,6 +21,35 @@ only when the match response lacks its own duration. The RR page shows total
 reported performance bonus and the number of eligible games with bonus data for
 the selected range. A reported zero counts as coverage; null does not.
 
+### Net RR follows the rank
+
+Since 30 Dec 2026 (on request) Net RR is how far the displayed rank moved, not
+the sum of `last_change`. `rrMove` in `src/engine/core.mjs` takes the reported
+position after a match minus the one before it and names the difference to the
+payout:
+
+- **Rank Shield.** A protected loss keeps its negative `last_change`, but the
+  rank stays at 0 RR.
+- **0 RR and drops.** A loss stops at 0 RR, and a drop starts at no less than
+  70 RR in the rank below.
+- **Rank-up.** A new rank starts at no less than 10 RR. Immortal and Radiant
+  count on past 100 instead.
+- **Refunds.** `refunded_rr` comes on top of `last_change`.
+
+Without both reported positions (older records, placements) the payout, the
+shield and the refund still count, and nothing is guessed from other games.
+Checked against the 28 Dec 2026 export: of 2,523,393 rated updates with both
+positions, all but 2 (both −100 RR without a payout) are explained by these
+rules, and 269,365 of them moved the rank by something other than their payout.
+Of 14,112 drops out of a first tier that was entered in the data, 14,082 came
+after exactly two protected losses.
+
+It is used by the day recap, RR by session, the RR trend's running total and
+duo runs, the summary's Net RR, and the RR of teammates, party sizes and
+servers. The day recap also counts that day's dodges and lists every part in
+its hint. The averages per win and loss, RR movement, RR by rank and score
+margins stay on `last_change`, because they describe what Riot pays.
+
 ### RR penalties and Refunds tiles
 
 Two RR summary tiles show RR moved outside the normal match payout, across
@@ -46,12 +75,12 @@ amount's source:
   (1,907), −10 (78), −16 (18) or −20 (1), never with an AFK or party penalty.
   That fits Riot's escalating queue-dodge penalty. Their RR is exact
   `last_change`. Because no match exists, they never reach `processMatch` and
-  Net RR omits them; the engine keeps them apart (`_rrDodges`, filtered to the
+  the summary's Net RR omits them (the day recap counts them); the engine keeps them apart (`_rrDodges`, filtered to the
   selected act). "All" counts every act dodge; 50/30/20 count dodges on or after
   the oldest scoped match's start. Older records without `match_length` cannot
   be told apart and are not counted.
-- **Refunds.** `refunded_rr`, which Riot applies on top of `last_change`, so Net
-  RR omits it too.
+- **Refunds.** `refunded_rr`, which Riot applies on top of `last_change`. Part of
+  Net RR since 30 Dec 2026.
 - **AFK penalties.** The sum of reported `afk_penalty` magnitudes; only positive
   values (2, 4, 8, 16) have been observed and the schema gives no sign. In the
   same D1 sample, AFK-penalised players usually lost more than their non-AFK
