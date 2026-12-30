@@ -4099,7 +4099,7 @@ function buildTeammates(){
       // Only count players who were in the same party (duo/trio/5-stack)
       if(!m.myPartyId||p.party_id!==m.myPartyId)return;
       const key=p.puuid||`${p.name}#${p.tag}`;
-      if(!tmap[key])tmap[key]={name:p.name,tag:p.tag,key,lastSeen:-1,games:0,wins:0,decided:0,kills:0,deaths:0,rankSum:0,rankCount:0,exactLobbies:[],acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,placeSum:0,placeCount:0,rrTotal:0,rrCount:0,results:[],
+      if(!tmap[key])tmap[key]={name:p.name,tag:p.tag,key,lastSeen:-1,games:0,wins:0,decided:0,kills:0,deaths:0,rankSum:0,rankCount:0,exactLobbies:[],acsSum:0,acsCount:0,performanceSum:0,performanceCount:0,placeSum:0,placeCount:0,rrTotal:0,rrCount:0,
         myKills:0,myDeaths:0,myAcsSum:0,myAcsCount:0,myPerformanceSum:0,myPerformanceCount:0};
       if((m.startedAtMs||0)>tmap[key].lastSeen){
         const identity=currentTeammateIdentity(p);
@@ -4107,7 +4107,6 @@ function buildTeammates(){
         tmap[key].lastSeen=m.startedAtMs||0;
       }
       tmap[key].games++;
-      tmap[key].results.push({at:m.startedAtMs||0,won:m.won??null});
       if(m.won===true||m.won===false)tmap[key].decided++;
       if(m.won===true)tmap[key].wins++;
       if(Number.isFinite(m.myRR)){tmap[key].rrTotal+=rrMoved(m);tmap[key].rrCount++;}

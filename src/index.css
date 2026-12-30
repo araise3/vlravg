@@ -360,18 +360,17 @@
 @media (max-width: 600px) { .lobby-seg button { padding-inline: 7px; } }
 .lobby-tip { min-width: 176px; }
 
-/* The teammate donut and its match strips on Duos. All six colours pass the
+/* The teammate donut and its win and loss bars on Duos. All six colours pass the
    dataviz palette checker on --card, slot 6 beside slot 1 too. */
 :root { --duo-1: #2b7fff; --duo-2: #ff2d8a; --duo-3: #a04dff; --duo-4: #ff5a1f; --duo-5: #00aeb5; --duo-6: #4caf00; --duo-other: #8b8b94; }
 .duo-chart .part { transition: opacity .16s; }
 .duo-chart .part.dim { opacity: .3; }
 .duo-donut .slice { fill: var(--part); stroke: var(--part); stroke-linejoin: round; }
 .duo-donut .slice.ring { fill: none; }
-.duo-strip path { fill: none; }
-.duo-strip .axis { stroke: rgb(255 255 255 / .1); }
-.duo-strip .win { stroke: var(--part); }
-.duo-strip .loss { stroke: rgb(255 255 255 / .26); }
-.duo-strip .draw { stroke: rgb(255 255 255 / .6); }
+.duo-bar { display: flex; gap: 2px; height: 10px; }
+.duo-bar > * { border-radius: 3px; background: var(--part); }
+.duo-bar .loss { background: color-mix(in srgb, var(--part) 30%, transparent); }
+.duo-bar .draw { background: rgb(255 255 255 / .16); }
 @media (prefers-reduced-motion: reduce) { .duo-chart .part { transition: none; } }
 .lobby-tip-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 3px; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); }
 .lobby-tip-row.main { margin-top: 0; font-size: 12px; font-weight: 500; color: #f4f4f5; }

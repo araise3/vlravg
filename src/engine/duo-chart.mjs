@@ -6,21 +6,20 @@ export const DUO_CHART_MIN_SHARE=.03;
 
 // `teammates`: the engine's allTeammates. `parties`: its partySizeData, where
 // size 1 is solo. A match with two teammates counts for both, so the slices
-// split `total` (matches times teammates), not `matches`. Each item's
-// `results` run from its oldest match to its newest. null when no teammate has
-// enough matches to be named.
+// split `total` (matches times teammates), not `matches`. null when no
+// teammate has enough matches to be named.
 export function duoChart(teammates,parties){
   const sorted=[...teammates].sort((a,b)=>b.games-a.games||b.wins-a.wins);
-  const total=sorted.reduce((sum,t)=>sum+t.games,0);
+  const total=sorted.reduce((all,t)=>all+t.games,0);
   const least=Math.max(DUO_CHART_MIN_MATCHES,total*DUO_CHART_MIN_SHARE);
   const named=sorted.filter(t=>t.games>=least).slice(0,DUO_CHART_MAX);
   if(!named.length)return null;
-  const oldestFirst=list=>[...list].sort((a,b)=>a.at-b.at).map(result=>result.won);
+  const sum=(list,of)=>list.reduce((all,t)=>all+of(t),0);
   const items=named.map((t,i)=>({key:t.key,name:t.name,tag:t.tag,slot:i+1,games:t.games,wins:t.wins,losses:t.decided-t.wins,
-    rrTotal:t.rrTotal,rrCount:t.rrCount,results:oldestFirst(t.results||[])}));
+    rrTotal:t.rrTotal,rrCount:t.rrCount}));
   const rest=sorted.slice(named.length);
-  if(rest.length)items.push({key:'other',other:rest.length,slot:0,games:rest.reduce((sum,t)=>sum+t.games,0),
-    results:oldestFirst(rest.flatMap(t=>t.results||[]))});
+  if(rest.length)items.push({key:'other',other:rest.length,slot:0,games:sum(rest,t=>t.games),
+    wins:sum(rest,t=>t.wins),losses:sum(rest,t=>t.decided-t.wins)});
   let at=0;
   for(const item of items){item.share=item.games/total;item.from=at;at+=item.share;item.to=at;}
   items.at(-1).to=1;
@@ -42,25 +41,4 @@ export function donutSlice(from,to,{inner,outer,gap,round}){
   const angles=radius=>[from*turn+cut(radius),to*turn-cut(radius)];
   const [a0,a1]=angles(a),[b0,b1]=angles(b),large=(from,to)=>to-from>Math.PI?1:0;
   return {stroke:2*r,d:`M${onCircle(b0,b)}A${b} ${b} 0 ${large(b0,b1)} 1 ${onCircle(b1,b)}L${onCircle(a1,a)}A${a} ${a} 0 ${large(a0,a1)} 0 ${onCircle(a0,a)}Z`};
-}
-
-// How many matches a row of `width` can show and how far apart they stand: the
-// same for every row, so a longer strip means more matches.
-export const STRIP_PITCH_MIN=4,STRIP_PITCH_MAX=11;
-export function stripScale(items,width){
-  const most=Math.max(...items.map(item=>item.results.length));
-  const shown=Math.min(most,Math.max(1,Math.floor(width/STRIP_PITCH_MIN)));
-  return {shown,pitch:Math.min(STRIP_PITCH_MAX,width/shown),cut:shown<most};
-}
-
-// One mark per match from the oldest to the newest: a win stands on the middle
-// line, a loss hangs from it, a draw is a dot on it. Only the newest `shown`.
-export function matchStrip(results,{pitch,shown,height}){
-  const middle=height/2,lines={win:'',loss:'',draw:''};
-  results.slice(-shown).forEach((won,i)=>{
-    const x=((i+.5)*pitch).toFixed(1);
-    const [kind,a,b]=won===true?['win',middle-1.5,1]:won===false?['loss',middle+1.5,height-1]:['draw',middle-1,middle+1];
-    lines[kind]+=`M${x} ${a}V${b}`;
-  });
-  return lines;
 }

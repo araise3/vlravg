@@ -1,17 +1,14 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {donutSlice,duoChart,DUO_CHART_MAX,matchStrip,stripScale,STRIP_PITCH_MAX,STRIP_PITCH_MIN} from '../src/engine/duo-chart.mjs';
-import {closeRenderer,load,renderHtml} from './helpers/react-render.mjs';
+import {donutSlice,duoChart,DUO_CHART_MAX} from '../src/engine/duo-chart.mjs';
+import {closeRenderer,renderHtml} from './helpers/react-render.mjs';
 
 after(closeRenderer);
 
-const mate=(name,games,wins=0,decided=games)=>({key:name,name,tag:'EU',games,wins,decided,rrTotal:12,rrCount:games,
-  // Newest first, as the engine reads the matches.
-  results:Array.from({length:games},(_,i)=>({at:1000-i,won:i<wins?true:i<decided?false:null}))});
+const mate=(name,games,wins=0,decided=games)=>({key:name,name,tag:'EU',games,wins,decided,rrTotal:12,rrCount:games});
 const party=(tier,total)=>({tier,total});
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} is not ${b}`);
 const render=(teammates,parties)=>renderHtml('/src/app/pages/DuoChart.jsx','DuoChart',{teammates,parties});
-const marksIn=path=>(path.match(/M/g)||[]).length;
 
 test('slices go by matches together, the rest folds into one, and they fill the circle',()=>{
   const chart=duoChart([mate('rare',1),mate('b',30,15),mate('a',50,30),mate('few',2),mate('c',17,9)],[party(1,20),party(2,60),party(3,20)]);
@@ -30,13 +27,9 @@ test('at most six teammates get a colour',()=>{
   assert.equal(chart.items.at(-1).other,3);
 });
 
-test('results run from the oldest match to the newest, also over several others',()=>{
-  const one=(key,at,won)=>({...mate(key,1),results:[{at,won}]});
-  const chart=duoChart([mate('a',40,1,39),one('x',30,true),one('y',10,false),one('z',20,null)],[party(2,43)]);
-  assert.equal(chart.items[0].results[0],null);
-  assert.equal(chart.items[0].results.at(-1),true);
-  assert.deepEqual([chart.items[0].wins,chart.items[0].losses],[1,38]);
-  assert.deepEqual(chart.items[1].results,[false,null,true]);
+test('losses leave out draws, and the others are added up',()=>{
+  const {items}=duoChart([mate('a',90,40,85),mate('x',1,1),mate('y',2,0,1),mate('z',1,0)],[party(2,94)]);
+  assert.deepEqual(items.map(i=>[i.key,i.games,i.wins,i.losses]),[['a',90,40,45],['other',4,1,2]]);
 });
 
 test('no chart without a teammate met twice',async()=>{
@@ -68,35 +61,24 @@ test('a sliver of a slice does not turn inside out',()=>{
   }
 });
 
-test('a win stands up, a loss hangs down, a draw sits on the line',()=>{
-  const marks=matchStrip([true,false,null,true],{pitch:10,shown:4,height:24});
-  assert.deepEqual(marks,{win:'M5.0 10.5V1M35.0 10.5V1',loss:'M15.0 13.5V23',draw:'M25.0 11V13'});
-});
-
-test('strips share one scale and keep the newest matches when they do not fit',()=>{
-  const items=[{results:Array(50).fill(true)},{results:Array(20).fill(true)}];
-  assert.deepEqual(stripScale(items,300),{shown:50,pitch:6,cut:false});
-  assert.equal(stripScale([{results:[true,false]}],300).pitch,STRIP_PITCH_MAX);
-  const scale=stripScale(items,100);
-  assert.deepEqual(scale,{shown:25,pitch:STRIP_PITCH_MIN,cut:true});
-  const marks=matchStrip([...Array(40).fill(false),...Array(24).fill(true),null],{...scale,height:24});
-  assert.deepEqual([marksIn(marks.win),marksIn(marks.loss),marksIn(marks.draw)],[24,0,1]);
+test('the card draws a slice and a row with its record per teammate',async()=>{
+  const html=await render([mate('Alex',50,30),mate('Mika',30,10,29),mate('Noor',2,2),mate('Zoe',18,9),mate('x',1)],[party(1,20),party(2,99),party(3,1)]);
+  assert.equal(html.match(/class="slice"/g).length,4);
+  const rows=[...html.matchAll(/<li [\s\S]*?<\/li>/g)].map(m=>m[0]);
+  const texts=rows.map(row=>[...row.matchAll(/>([^<>]+)</g)].map(m=>m[1]));
+  assert.deepEqual(texts,[['Alex','50','30–20','60.0%'],['Mika','30','10–19–1','34.5%'],['Zoe','18','9–9','50.0%'],['2 others','3','2–1','66.7%']]);
+  // The bar is as long as the matches, and its parts as wins, losses and draws.
+  assert.deepEqual(rows.map(row=>row.match(/class="duo-bar" style="width:([\d.]+)%/)[1]),['100.00','60.00','36.00','6.00']);
+  assert.deepEqual([...rows[1].matchAll(/class="(win|loss|draw)" style="flex:(\d+) /g)].map(m=>[m[1],m[2]]),[['win','10'],['loss','19'],['draw','1']]);
+  assert.match(rows[0],/text-positive/);assert.match(rows[1],/text-negative/);assert.doesNotMatch(rows[2],/text-positive|text-negative/);
+  assert.match(html,/>100<\/span><span[^>]*>of 120 matches</);
+  // The picture is hidden from screen readers; the group's label has every number.
+  assert.match(html,/role="group" aria-label="100 matches by teammate\. Alex#EU: 50 matches, 30 won, 20 lost, \+12 RR\. .*2 other teammates: 3 matches, 2 won, 1 lost\. Arrow keys/);
+  assert.match(html,/A match with several counts for each of them\./);
 });
 
 test('one teammate is a full ring',async()=>{
   const html=await render([mate('Alex',2,1)],[party(2,2)]);
   assert.match(html,/<circle class="slice ring"/);
   assert.doesNotMatch(html,/counts for each/);
-});
-
-test('the engine hands over one result per match with a teammate',async()=>{
-  const {loadFixture}=await load('/src/dev/fixtures.mjs'),{getSnapshot}=await load('/src/engine/core.mjs');
-  await loadFixture('duos');
-  const {allTeammates}=getSnapshot();
-  assert.ok(allTeammates.length>6);
-  for(const t of allTeammates){
-    assert.equal(t.results.length,t.games);
-    assert.equal(t.results.filter(r=>r.won===true).length,t.wins);
-    assert.equal(t.results.filter(r=>r.won!=null).length,t.decided);
-  }
 });
