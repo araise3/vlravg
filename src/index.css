@@ -480,7 +480,7 @@
    aligned from card to card. The map splash is a faded backdrop on the
    right; the result colours the left edge and a faint wash behind the tile. */
 .mc-row { position: relative; isolation: isolate; display: grid; width: 100%; padding: 10px 16px 10px 14px; text-align: left; cursor: pointer;
-  --mc-gap: 32px; grid-template-columns: minmax(0, 172px) 76px calc(218px + var(--mc-gap)) minmax(0, 1fr) 155px 72px 16px; align-items: center; column-gap: 0;
+  grid-template-columns: minmax(0, 172px) 76px calc(218px + var(--mc-gap, 20px)) calc(var(--mc-server, 102px) + var(--mc-gap, 20px)) calc(var(--mc-lobby, 139px) + var(--mc-gap, 20px)) minmax(72px, 1fr) 16px; align-items: center; column-gap: 0;
   border-left: 3px solid var(--result-color); background: linear-gradient(90deg, color-mix(in oklab, var(--result-color) 10%, transparent), transparent 34%); }
 /* The row's button lies under its cells, so the map can be a link (28 Dec 2026). */
 .mc-toggle { position: absolute; inset: 0; z-index: -1; cursor: pointer; }
@@ -494,11 +494,11 @@
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%); }
 .match-card:hover .mc-backdrop img, .match-card[data-state="open"] .mc-backdrop img { opacity: .3; }
 /* Spacing follows how related cells are: agent and map sit together (12px),
-   K/D/A, ACS and PS form one performance group (14px apart), and the groups
-   (who and where, result, performance, server, RR) are 32px apart; the
-   average lobby sits 16px after the server. The lobby and RR tracks are fixed
-   and fit "Ascendant 3 88 RR" and a shielded "-18" in its box, which ran into
-   each other in a shared remainder (28 Dec 2026). */
+   K/D/A, ACS and PS form one performance group (14px apart). Performance, server
+   and lobby each start --mc-gap after the group before. That gap and the
+   widths of server and lobby come from the texts in the list
+   (match-columns.js, 1 Jan 2027); the values in .mc-row are for before that.
+   The RR track fits a shielded "-18" in its box. */
 .mc-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* The result belongs with the map, so it follows the lead cell 16px later;
    the other groups are --mc-gap apart. The lead column is capped at 140px,
@@ -507,8 +507,8 @@
    stretch. */
 .mc-outcome { margin-left: 16px; }
 .mc-outcome-tag { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-.mc-perf, .mc-server { margin-left: var(--mc-gap); }
-.mc-lobby { margin-left: 16px; }
+.mc-perf, .mc-server, .mc-lobby { margin-left: var(--mc-gap, 20px); }
+[data-servers="short"] .mc-server-region { display: none; }
 .mc-rr { margin-left: 12px; }
 .mc-chevron { margin-left: 14px; }
 /* K/D/A, ACS and PS (ADR was a fourth column 23-24 Nov 2026) in fixed
@@ -536,13 +536,9 @@
 .mc-outcome .m-result-tag { font-size: 9.5px; }
 .mc-rr { align-items: flex-end; }
 .mc-lobby-val { font-size: 14px; font-weight: 600; }
-/* Server names run up to "US West (N. California)" (about 152px here). Its
-   column is the one that gives way: the other columns' minimums fit their
-   longest values (K/D/A, PS with place, "Ascendant 3"). Since the lead
-   column grew for the start time and the performance group took ADR (both
-   23 Nov 2026) the widest card (910px) has about 101px here: short names
-   ("Frankfurt", "Stockholm") fit, longer ones are cut with an ellipsis like
-   on narrower cards and keep the full name in the tooltip. */
+/* Server names run up to "US West (N. California)" (about 152px here). They
+   show whole where the longest in the list fits, else as the place alone
+   (match-columns.js). The ellipsis is only for a place too long even then. */
 .mc-server-val { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
 .mc-tile-rank { position: absolute; right: -6px; bottom: -6px; display: flex; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .75)); }
 .mc-rr .match-rr-change { font-size: 17px; line-height: 1.25; }

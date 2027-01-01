@@ -202,6 +202,13 @@ end of `src/index.css` (they outrank Tailwind's utility layer):
   218px plus the gap, with K/D/A, ACS and PS in 94/44/44px columns 18px
   apart; spare width goes to server, lobby and RR. On a 910px card with a
   long server name the visible gaps run 52, 47, 34, 33, 47, 47 and 43px.
+  Since 1 Jan 2027 (on request: server names were cut beside an empty stretch kept
+  for a lobby with RR) the server and lobby columns are as wide as the longest text
+  in the list, the same on every card, and the rest goes evenly to the gaps before
+  performance, server and lobby (`src/app/match-columns.js`). Where the full server
+  names do not fit, which at 910px is beside exact lobbies, every card shows the
+  place alone ("Illinois" for "US Central (Illinois)") and the tooltip the full name.
+  `?fixture=servers` has long names.
   Cards of 880px and less (800px until ADR joined, when the server column
   would have been squeezed to a few letters; 23 Nov 2026, on request: columns may shift and
   move closer instead of cutting or hiding values) drop the server column

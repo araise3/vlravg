@@ -39,7 +39,7 @@ test('the closed desktop card is one short row of labelled cells: agent, map ove
   // columns, so the three sit evenly apart and line up from card to card (24 Nov
   // 2026, on request: stretched columns left 21px after K/D/A but 39px after ACS).
   assert.match(css,/\.mc-perf \{ display: grid; grid-template-columns: 94px 44px 44px; column-gap: 18px;/);
-  assert.match(css,/grid-template-columns: minmax\(0, 172px\) 76px calc\(218px \+ var\(--mc-gap\)\) minmax\(0, 1fr\) 155px 72px 16px/);
+  assert.match(css,/grid-template-columns: minmax\(0, 172px\) 76px calc\(218px \+ var\(--mc-gap, 20px\)\) calc\(var\(--mc-server, 102px\) \+ var\(--mc-gap, 20px\)\) calc\(var\(--mc-lobby, 139px\) \+ var\(--mc-gap, 20px\)\) minmax\(72px, 1fr\) 16px/);
   assert.match(narrow,/\.mc-perf \{ flex: 0 1 auto; grid-template-columns: minmax\(auto, 94px\) minmax\(auto, 44px\) minmax\(auto, 44px\);/);
   assert.deepEqual([...narrow.matchAll(/([.\w -]+) \{ display: none; \}/g)].map(m=>m[1].trim()),['.mc-server']);
   // The average lobby is the full rank name in the rank colour, without an icon, between server and RR.

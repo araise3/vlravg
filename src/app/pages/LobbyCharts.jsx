@@ -4,6 +4,7 @@ import {LOBBY_CHART_MIN,LOBBY_METRICS,lobbyAxis,lobbyPerformance,lobbyRankBands,
 import {exactAverage,rankPoints} from '@/engine/exact-ranks.mjs';
 import {RANK_ICONS} from '@/engine/rank-icons.mjs';
 import {useElementWidth,useIsMobile,useMetadata} from '@/app/hooks.js';
+import {useMatchColumns} from '@/app/match-columns.js';
 import {MatchCard} from '@/app/pages/Matches.jsx';
 import {RankIcon} from '@/app/shared.jsx';
 import {rrTrendDateTicks} from '@/app/pages/RR.jsx';
@@ -237,6 +238,11 @@ export function LobbyPerformanceChart({points,metric,trends=['all','win','loss']
   );
 }
 
+// Inside the dialog, so it measures the card's own room there.
+function OneMatch({match,children}){
+  return <div {...useMatchColumns([match])}>{children}</div>;
+}
+
 function OpenedMatch({match,s,onClose}){
   const maps=useMetadata(loadMatchMapMetadata),agents=useMetadata(loadAgentMetadata);
   return (
@@ -244,7 +250,7 @@ function OpenedMatch({match,s,onClose}){
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 pt-12 sm:max-w-[960px]">
         <DialogTitle className="sr-only">{match?`${matchLabel(match)}, ${dateLabel(match)}`:'Match'}</DialogTitle>
         <DialogDescription className="sr-only">The match with both teams.</DialogDescription>
-        {match&&<MatchCard m={match} s={s} maps={maps} agents={agents} open onOpenChange={open=>!open&&onClose()}/>}
+        {match&&<OneMatch match={match}><MatchCard m={match} s={s} maps={maps} agents={agents} open onOpenChange={open=>!open&&onClose()}/></OneMatch>}
       </DialogContent>
     </Dialog>
   );

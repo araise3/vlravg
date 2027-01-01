@@ -2,7 +2,8 @@
 // enter processMatch as v4 API-shaped matches; no API request is made.
 // Open http://localhost:5173/?fixture=demo (or worst, draws, malformed, one,
 // empty, loading, error, climb (Immortal 1 to Radiant over 106 games), crowd
-// or crowd<n> (varied players), duos or duos<n> (regular teammates), or a match count such as 120).
+// or crowd<n> (varied players), duos or duos<n> (regular teammates), servers
+// (long server names), or a match count such as 120).
 import {loadFixtureAnalysis} from '@/engine/core.mjs';
 
 export function loadFixture(stressCase='demo'){
@@ -17,7 +18,9 @@ export function loadFixture(stressCase='demo'){
   // rare, so the Duos chart has several slices, an Other and a solo win rate.
   const duos=/^duos\d*$/.test(stressCase);
   const duosCount=duos?Number(stressCase.slice(4))||72:0;
-  const demo=stressCase==='demo'||crowd||duos;
+  // servers: the demo data with short and long server names.
+  const servers=stressCase==='servers';
+  const demo=stressCase==='demo'||crowd||duos||servers;
   const duoMates=['Alex','Alex','Alex','Alex','WanderingWarrior','WanderingWarrior','WanderingWarrior','Mika','Mika','Noor','Noor','Zoë','Khamzat Chimaev','Boa'];
   const duoMate=(i,j)=>i%23===4?'Guest'+i:duoMates[(i*5+j*3)%duoMates.length];
   const stressWorst=!demo&&!climb;
@@ -114,7 +117,7 @@ export function loadFixture(stressCase='demo'){
       }
     }
     const roundData=demo||climb?clutchRounds(i,players,myRounds,enemyRounds):{};
-    return{...roundData,metadata:{match_id:matchId,map:{name:['Abyss','Ascent','Sunset','Lotus','Breeze'][i%5]},cluster:stressWorst?'Singapore':'Frankfurt',started_at:new Date(Date.UTC(2026,10,15,22,30)-i*(climb?27000000:7200000)).toISOString(),game_length_in_ms:(overtime?105:35)*60000,season:{short:'e10a6',id:'fixture-act'}},players,teams:[{team_id:'Red',rounds:{won:myRounds}},{team_id:'Blue',rounds:{won:enemyRounds}}]};
+    return{...roundData,metadata:{match_id:matchId,map:{name:['Abyss','Ascent','Sunset','Lotus','Breeze'][i%5]},cluster:servers?['US Central (Illinois)','US West (N. California)','Frankfurt','US East (N. Virginia)'][i%4]:stressWorst?'Singapore':'Frankfurt',started_at:new Date(Date.UTC(2026,10,15,22,30)-i*(climb?27000000:7200000)).toISOString(),game_length_in_ms:(overtime?105:35)*60000,season:{short:'e10a6',id:'fixture-act'}},players,teams:[{team_id:'Red',rounds:{won:myRounds}},{team_id:'Blue',rounds:{won:enemyRounds}}]};
   }
   const count=['empty','loading','error'].includes(stressCase)?0:stressCase==='one'?1:climb?climbCount:crowd?crowdCount:duos?duosCount:/^\d+$/.test(stressCase)?Number(stressCase):stressWorst?30:12;
   const raw=Array.from({length:count},(_,i)=>stressRawMatch(i));

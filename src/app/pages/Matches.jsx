@@ -7,6 +7,7 @@ import {
 import {exactMatch} from '@/engine/exact-ranks.mjs';
 import {useEngine,useExactDay,useExactRanks,useIsMobile,useMetadata} from '@/app/hooks.js';
 import {EmptyState,Hint,PageHeading,PlacementToggle,RankIcon} from '@/app/shared.jsx';
+import {serverNameParts,useMatchColumns} from '@/app/match-columns.js';
 import {RRSessionCard} from '@/app/pages/RR.jsx';
 import {AgentIcon,agentTint,useAgentArt} from '@/app/agent-icon.jsx';
 import {ReplaySection} from '@/app/replay-section.jsx';
@@ -472,6 +473,13 @@ export const MatchLogCard=memo(function MatchLogCard({m,s,maps,agents,open,onTog
   return <MatchCard m={m} s={s} maps={maps} agents={agents} open={open} onOpenChange={onOpenChange}/>;
 });
 
+// The region around the place steps back where the names don't fit whole
+// (match-columns.js); the cell's tooltip always has the full name.
+function ServerName({name}){
+  const [region,place,end]=serverNameParts(name);
+  return <>{region&&<span className="mc-server-region">{region}</span>}{place}{end&&<span className="mc-server-region">{end}</span>}</>;
+}
+
 // The map's splash as a faded backdrop on the card's right side, so the map
 // reads at a glance without its own panel. Decorative.
 function MapBackdrop({art}){
@@ -522,7 +530,7 @@ function DesktopMatchCard({m,s,maps,agents,open,onOpenChange}){
           </span>
           <span className="mc-cell mc-server">
             <span className="mc-performance-lbl">Server</span>
-            <span className="mc-performance-val mc-server-val" title={m.serverName||undefined}>{m.serverName||'—'}</span>
+            <span className="mc-performance-val mc-server-val" title={m.serverName||undefined}>{m.serverName?<ServerName name={m.serverName}/>:'—'}</span>
           </span>
           <span className="mc-cell mc-lobby">
             <span className="mc-performance-lbl">Lobby</span>
@@ -683,6 +691,7 @@ export function MatchesPage(){
   const hasMatches=ready&&s.allMatches.length>0;
   const data=s.mhData;
   const slice=data.slice(0,s.mhVisible);
+  const columns=useMatchColumns(data);
   const remaining=Math.max(0,data.length-s.mhVisible);
   let lastDay=null;
   return (
@@ -698,7 +707,7 @@ export function MatchesPage(){
             <span>Match log</span>
             <span>Newest first. Select a match for your rank change and the roster.</span>
           </div>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2.5" {...columns}>
             {slice.map((m,index)=>{
               const dayKey=m.startedAtMs!=null?new Date(m.startedAtMs).toDateString():'unknown';
               const header=dayKey!==lastDay?<DayHeader ms={m.startedAtMs} stat={s.mhDayStats[dayKey]} first={index===0}/>:null;
